@@ -79,7 +79,7 @@ int main() {
   pilot.creative = true;
   pilot.in.action = Action::Primary;
   pilot.step(lab.w, lab.people);
-  CHECK(lab.w.flights.size() == 1 && lab.w.flights.front().kind == 28);
+  CHECK(lab.w.flights.size() == 1 && lab.w.flights.front().kind == Projectile::FluxCannon);
   auto end = lab.w.flights.front().end;
   lab.w.advance(36);
   CHECK(lab.w.get(end) == Air);

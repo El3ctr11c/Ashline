@@ -123,16 +123,16 @@ void Player::fly(World &w, const map<string, Player> &people) {
   if (a == Action::Primary && creative && !toolDelay) { // flux cannon
     Cell hit;
     if (fluxContact(w, hit)) {
-      w.flights.push_back({{x, y + 1.6, z}, hit, w.time, 28});
+      w.flights.push_back({{x, y + 1.6, z}, hit, w.time, Projectile::FluxCannon});
       toolDelay = 90;
-      emit(28, feet());
+      emit(Cue::FluxCannon, feet());
     }
   }
   if (a == Action::DropBomb && w.raids && !w.dropDelay) {
     Cell q = feet();
     while (q[1] > 1 && !w.get(q))
       --q[1];
-    w.flights.push_back({{x, y, z}, q, w.time, 27});
+    w.flights.push_back({{x, y, z}, q, w.time, Projectile::SupplyDrop});
     w.dropDelay = 300;
   }
 }

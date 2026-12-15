@@ -18,7 +18,7 @@ void Effects::toggle() {
   if (stream)
     SDL_SetAudioStreamGain(stream, muted ? 0 : volume);
 }
-void Effects::cue(int type, float pan, float gain) {
+void Effects::cue(Cue type, float pan, float gain) {
   if (stream && voices.size() < 32)
     voices.push_back({type, pan, gain});
 }
@@ -34,7 +34,7 @@ void Effects::update(Game &g, string id) {
     rain *= .18;
   if (thunderstorm(g.clock) && g.clock % 1800 >= 85 && g.clock % 1800 < 115 &&
       lastStorm != g.clock / 1800) {
-    cue(19, .24, .54);
+    cue(Cue::Thunder, .24, .54);
     lastStorm = g.clock / 1800;
   }
   double river = g.w.rivers ? max(0., 1. - max(0., g.w.bank(p.x, p.z)) / 10.) : 0;
@@ -51,7 +51,7 @@ void Effects::update(Game &g, string id) {
     for (auto &b : g.w.bursts)
       if (b.start == lastBurst) {
         auto [pan, gain] = spatial(b.center);
-        cue(15, pan, sqrt(gain));
+        cue(Cue::Blast, pan, sqrt(gain));
       }
   }
   double drone = 0;
@@ -74,9 +74,9 @@ void Effects::update(Game &g, string id) {
       auto q = p.feet();
       q[1]--;
       int b = g.w.get(q);
-      cue(b == Board || b == Log     ? 3
-          : b == Grass || b == Earth ? 4
-                                     : 1,
+      cue(b == Board || b == Log     ? Cue::Wood
+          : b == Grass || b == Earth ? Cue::Footstep
+                                     : Cue::Break,
           0, .35);
       stride = 0;
     }
@@ -119,50 +119,50 @@ void Effects::update(Game &g, string id) {
       for (auto &v : voices) {
         double t = v.frame++ / 48000., a = 0;
         switch (v.type) {
-        case 1:
+        case Cue::Break:
           a = (.32 * noise + .15 * sin(tau * 142 * t)) * exp(-24 * t);
           break;
-        case 2:
+        case Cue::Place:
           a = (.29 * sin(tau * 85 * t) + .18 * noise) * exp(-22 * t);
           break;
-        case 3:
+        case Cue::Wood:
           a = (.14 * sin(tau * 238 * t) + .11 * sin(tau * 353 * t) +
                noise * .24) *
               exp(-26 * t);
           break;
-        case 4:
+        case Cue::Footstep:
           a = (noise * .31 + wind * .27) * exp(-17 * t);
           break;
-        case 13:
-        case 14:
-          a = .2 * sin(tau * (v.type == 13 ? 280 : 160) * (1 - exp(-6 * t))) *
+        case Cue::Pulse:
+        case Cue::Nova:
+          a = .2 * sin(tau * (v.type == Cue::Pulse ? 280 : 160) * (1 - exp(-6 * t))) *
               exp(-12 * t);
           break;
-        case 28:
+        case Cue::FluxCannon:
           a = (.26 * sin(tau * (92 * t + 7 * (1 - exp(-28 * t)))) +
                .25 * wind) *
               exp(-8 * t);
           break;
-        case 21:
+        case Cue::Knife:
           a = .32 * noise * sin(min(3.14159, t * 19)) * exp(-6 * t);
           break;
-        case 22:
-        case 23:
+        case Cue::CometRocket:
+        case Cue::EmberRocket:
           a = (.26 * noise +
-               .16 * sin(tau * (v.type == 22 ? 94 : 64) * (t + 3 * t * t))) *
+               .16 * sin(tau * (v.type == Cue::CometRocket ? 94 : 64) * (t + 3 * t * t))) *
               exp(-10 * t);
           break;
-        case 19:
+        case Cue::Thunder:
           a = (wind * 1.12 + .08 * sin(6.28 * (39 * t + 6 * sin(t * 2)))) *
               (.63 + .37 * cos(t * 11)) * exp(-1.32 * t);
           break;
-        case 15:
+        case Cue::Blast:
           a = (.55 * wind + .23 * noise +
                .3 * sin(tau * (45 * t + 4 * (1 - exp(-25 * t))))) *
               exp(-4.7 * t);
           break;
-        default:
-          a = .11 * sin(tau * (v.type == 12 ? 720 : 480) * t) * exp(-30 * t);
+        default: // Click, Creative: a short beep
+          a = .11 * sin(tau * (v.type == Cue::Creative ? 720 : 480) * t) * exp(-30 * t);
         }
         a *= v.gain * min(1., t * 600);
         mix[0] += a * (1 - v.pan);
@@ -172,7 +172,9 @@ void Effects::update(Game &g, string id) {
         data[2 * i + ch] = tanh(mix[ch]);
     }
     erase_if(voices, [](auto &v) {
-      return v.frame > (v.type == 19 ? 135000 : v.type == 15 ? 48000 : 17000);
+      return v.frame > (v.type == Cue::Thunder ? 135000
+                       : v.type == Cue::Blast ? 48000
+                                              : 17000);
     });
     if (!SDL_PutAudioStreamData(stream, data, sizeof(data)))
       break;

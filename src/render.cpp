@@ -443,7 +443,7 @@ static void skyTraffic(Game &g, Player &p, int tick) {
   }
   for (auto &shot : w.flights) {
     int elapsed = age(tick, shot.birth);
-    if (shot.kind == 27) {
+    if (shot.kind == Projectile::SupplyDrop) {
       double f = elapsed / 165.;
       double h = lerp(shot.start[1], shot.end[1] + .5, f * f);
       part(shot.start[0], h, shot.start[2], .56, .95, .56, 0x292f33);
@@ -454,14 +454,14 @@ static void skyTraffic(Game &g, Player &p, int tick) {
       continue;
     for (int j = 0; j <= 7; j++) {
       double t = max(0., (elapsed - j) / 36.);
-      double r = (shot.kind == 28 ? 2.5 : 1) * (.13 - .011 * j);
+      double r = (shot.kind == Projectile::FluxCannon ? 2.5 : 1) * (.13 - .011 * j);
       double x = lerp(shot.start[0], shot.end[0] + .5, t),
              y = lerp(shot.start[1], shot.end[1] + .5, t),
              z = lerp(shot.start[2], shot.end[2] + .5, t);
       part(x, y, z, 2 * r, 2 * r, 2 * r,
            j == 0            ? 0xffedc4
-           : shot.kind == 28 ? 0x44ffcf
-           : shot.kind == 22 ? 0x81ede7
+           : shot.kind == Projectile::FluxCannon  ? 0x44ffcf
+           : shot.kind == Projectile::CometRocket ? 0x81ede7
                              : 0xff6927);
     }
   }
@@ -1008,10 +1008,12 @@ static void inventory(const Player &p, int selected, int width, int height) {
 
 // First-person view model of the held tool, plus the flash of its last shot.
 static void arcadeView(const Player &p, int clock, Tool tool) {
-  static int last = -1, birth = 0, kind = 0;
+  static int last = -1, birth = 0;
+  static Cue kind = Cue::None; // weapon flash being drawn, if any
   static Cell hit;
   if (last != p.serial) {
-    if (last != -1 && p.fx >= 13 && p.fx <= 15) {
+    if (last != -1 &&
+        (p.fx == Cue::Pulse || p.fx == Cue::Nova || p.fx == Cue::Blast)) {
       birth = clock;
       kind = p.fx;
       hit = p.impact;
@@ -1019,12 +1021,12 @@ static void arcadeView(const Player &p, int clock, Tool tool) {
     last = p.serial;
   }
   double t = ((clock - birth + 72000) % 72000) / 60.;
-  auto accent = [](int v) {
-    return v == 13 ? 0x64f4ff : v == 14 ? 0xcb95ff : 0xff9944;
+  auto accent = [](Cue v) {
+    return v == Cue::Pulse ? 0x64f4ff : v == Cue::Nova ? 0xcb95ff : 0xff9944;
   };
   if (t >= .55)
-    kind = 0;
-  if (kind && t < .55) {
+    kind = Cue::None;
+  if (kind != Cue::None && t < .55) {
     double x = hit[0] + .5, y = hit[1] + .5, z = hit[2] + .5;
     if (t < .1) {
       color(accent(kind));
@@ -1038,7 +1040,7 @@ static void arcadeView(const Player &p, int clock, Tool tool) {
     }
     for (int i = 0; i < 32; i++) {
       double a = i * 2.4,
-             r = (kind == 15 ? 9 : 4) * t * (.6 + .35 * cos(i * 3.)),
+             r = (kind == Cue::Blast ? 9 : 4) * t * (.6 + .35 * cos(i * 3.)),
              s = .12 * (1 - t / .55);
       box(x + r * cos(a), y + r * sin(i * 7.) - 3 * t * t, z + r * sin(a), s, s,
           i % 3 ? accent(kind) : 0xffefce);
@@ -1049,7 +1051,7 @@ static void arcadeView(const Player &p, int clock, Tool tool) {
   glClear(GL_DEPTH_BUFFER_BIT);
   glPushMatrix();
   glLoadIdentity();
-  glTranslated(.31, -.29, -.61 + (kind && t < .14 ? .045 : 0));
+  glTranslated(.31, -.29, -.61 + (kind != Cue::None && t < .14 ? .045 : 0));
   glRotated(17, 0, 1, 0);
   if (tool == Tool::Knife) {
     part(0, -.20, 0, .06, .23, .055, 0x805637);
@@ -1079,7 +1081,7 @@ static void arcadeView(const Player &p, int clock, Tool tool) {
   } else {
     part(0, -.12, 0, .17, .18, .39, 0x293539);
     part(0, .06, .03, .156, .064, .28, 0xc5c7ae);
-    int c = accent(int(primaryAction(tool))); // Pulse or Nova
+    int c = accent(tool == Tool::Pulse ? Cue::Pulse : Cue::Nova);
     part(0, .035, 0, .181, .028, .34, c);
     for (int i = 0; i < (tool == Tool::Pulse ? 2 : 4); i++)
       part(0, -.055, -.19 - i * .042, .135, .135, .028, c);

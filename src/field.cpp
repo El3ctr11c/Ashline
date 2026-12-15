@@ -97,13 +97,13 @@ void Player::fieldAction(World &w, Action action) {
     if (!creative)
       --bag[Log];
     ++meals;
-    emit(5, feet());
+    emit(Cue::Click, feet());
     return;
   }
   if (action == Action::EatMeal && meals > 0 && food < 99.9) {
     --meals;
     food = min(100., food + 48);
-    emit(5, feet());
+    emit(Cue::Click, feet());
     return;
   }
   if (toolDelay)
@@ -122,7 +122,7 @@ void Player::fieldAction(World &w, Action action) {
     } else
       w.hunt(a);
     toolDelay = 24;
-    emit(21, feet());
+    emit(Cue::Knife, feet());
     return;
   }
   if (!creative ||
@@ -131,9 +131,11 @@ void Player::fieldAction(World &w, Action action) {
   Cell to, q;
   if (!target(w, to, q, 44))
     return;
-  w.flights.push_back({{x, y + 1.5, z}, to, w.time, int(action)});
+  bool comet = action == Action::CometRocket;
+  w.flights.push_back({{x, y + 1.5, z}, to, w.time,
+                       comet ? Projectile::CometRocket : Projectile::EmberRocket});
   toolDelay = 60;
-  emit(int(action), to);
+  emit(comet ? Cue::CometRocket : Cue::EmberRocket, to);
 }
 void World::advance(int tick) {
   time = tick;
@@ -143,9 +145,11 @@ void World::advance(int tick) {
     faunaChanged = true;
   erase_if(bursts, [&](auto &b) { return age(tick, b.start) > 60; });
   erase_if(flights, [&](auto &f) {
-    if (age(tick, f.birth) < (f.kind == 27 ? 165 : 36))
+    // Supply drops fall slowly (165 ticks); everything else lands in 36.
+    bool drop = f.kind == Projectile::SupplyDrop;
+    if (age(tick, f.birth) < (drop ? 165 : 36))
       return false;
-    int r = f.kind == 27 ? 3 : f.kind == 22 ? 2 : 4;
+    int r = drop ? 3 : f.kind == Projectile::CometRocket ? 2 : 4;
     blast(f.end, r);
     bursts.push_back({f.end, tick});
     return true;

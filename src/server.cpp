@@ -144,7 +144,7 @@ int main(int argc, char **argv) try {
     for (auto &f : g.w.flights)
       if (age(g.clock, f.birth) == 1) {
         ostringstream s;
-        s << "R " << f.birth << " " << f.kind;
+        s << "R " << f.birth << " " << int(f.kind);
         for (auto x : f.start)
           s << " " << x;
         for (auto x : f.end)

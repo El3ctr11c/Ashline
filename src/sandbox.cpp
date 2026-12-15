@@ -41,14 +41,16 @@ void World::checkSupport(Cell removed) {
 
 // Creative effects share terrain edits with the sky events.
 void Player::arcade(World &w, Action weapon) {
-  int kind = int(weapon); // effect cue number, same as the action number
+  Cue cue = weapon == Action::FirePulse  ? Cue::Pulse
+            : weapon == Action::FireNova ? Cue::Nova
+                                         : Cue::Blast;
   if (!creative || toolDelay)
     return;
   Animal animal;
   if (findAnimal(w, 32, animal) && !animal.dead) {
     w.hunt(animal);
     toolDelay = 16;
-    emit(kind, {int(floor(animal.feet[0])), int(floor(animal.feet[1])),
+    emit(cue, {int(floor(animal.feet[0])), int(floor(animal.feet[1])),
                 int(floor(animal.feet[2]))});
     return;
   }
@@ -56,7 +58,7 @@ void Player::arcade(World &w, Action weapon) {
   if (!target(w, hit, prior, 32))
     return;
   toolDelay = weapon == Action::FirePulse ? 10 : weapon == Action::FireNova ? 24 : 48;
-  emit(kind, hit);
+  emit(cue, hit);
   int r = weapon == Action::FirePulse ? 0 : weapon == Action::FireNova ? 1 : 3;
   w.blast(hit, r);
 }

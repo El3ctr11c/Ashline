@@ -378,7 +378,7 @@ void Player::step(World &w, const map<string, Player> &people) {
     if (w.allowCreative) {
       creative = !creative;
       vy = 0;
-      emit(12, feet());
+      emit(Cue::Creative, feet());
     }
   }
   if (!creative)
@@ -526,7 +526,7 @@ void Player::step(World &w, const map<string, Player> &people) {
   if (a == Action::Primary && creative && p[1] > 0) {
     w.put(p, Air);
     w.checkSupport(p);
-    emit(1, p);
+    emit(Cue::Break, p);
     Cell above{p[0], p[1] + 1, p[2]};
     if (crop(w.get(above)) || w.get(above) == Pump)
       w.put(above, Air);
@@ -553,7 +553,7 @@ void Player::step(World &w, const map<string, Player> &people) {
       w.machines.at(panel).charge = opening;
       w.machineChanges.insert(panel);
     }
-    emit(3, p);
+    emit(Cue::Wood, p);
     return;
   }
   if (machine(b) && (a == Action::Use || a == Action::Take ||
@@ -565,19 +565,19 @@ void Player::step(World &w, const map<string, Player> &people) {
       rest = 35;
     }
     operate(w, p, a);
-    emit(a == Action::Primary ? 1 : 5, p);
+    emit(a == Action::Primary ? Cue::Break : Cue::Click, p);
     return;
   }
   if (a >= Action::Use) { // pumps, berries, planting (survival.cpp)
     interact(w, a, p, people);
-    emit(5, p);
+    emit(Cue::Click, p);
     return;
   }
   if (a == Action::Primary && p[1] > 0) {
     if (energy < 2)
       return;
     energy -= 2;
-    emit(b == Log || b == Board ? 3 : 1, p);
+    emit(b == Log || b == Board ? Cue::Wood : Cue::Break, p);
     rest = 35;
     if (crop(b)) {
       if (b == Berry)
@@ -625,7 +625,7 @@ void Player::step(World &w, const map<string, Player> &people) {
       return;
     }
     w.put(q, slot);
-    emit(2, q);
+    emit(Cue::Place, q);
     if (machine(slot)) {
       auto r = plans[slot - Generator];
       if (!creative) {

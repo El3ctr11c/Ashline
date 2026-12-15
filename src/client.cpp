@@ -59,7 +59,7 @@ int main(int argc, char **argv) try {
             weatherOption();
           if (k == SDLK_UP || k == SDLK_DOWN) {
             cursor = (cursor + (k == SDLK_UP ? 6 : 1)) % 7;
-            effects.cue(5);
+            effects.cue(Cue::Click);
           }
           if (k == SDLK_RETURN)
             choice = array{"solo.db",    "--relay", "--river", "--lab",
@@ -297,7 +297,7 @@ int main(int argc, char **argv) try {
         if (k == SDLK_N)
           music.skip();
         if (k == SDLK_I || k == SDLK_TAB) {
-          effects.cue(5);
+          effects.cue(Cue::Click);
           tool = Tool::None;
           menu = menu ? 0 : machine(in.slot) ? in.slot : Generator;
           in.action = Action::None;
@@ -404,9 +404,11 @@ int main(int argc, char **argv) try {
           throw runtime_error("Invalid wildlife snapshot");
         if (type == 'R') {
           Flight f;
-          if (!(s >> f.birth >> f.kind >> f.start[0] >> f.start[1] >>
+          int kind;
+          if (!(s >> f.birth >> kind >> f.start[0] >> f.start[1] >>
                 f.start[2] >> f.end[0] >> f.end[1] >> f.end[2]))
             throw runtime_error("Invalid effect");
+          f.kind = Projectile(kind);
           g.w.flights.push_back(f);
         }
         if (type == 'D' && !readFleet(s, g.w))

@@ -30,7 +30,7 @@ void Player::wire(World &w, Action action) {
   if (action == Action::WireUse || action == Action::WireRotate) {
     if (outputPin(m.type)) {
       operate(w, p, action == Action::WireUse ? Action::Use : Action::Rotate);
-      emit(5, p);
+      emit(Cue::Click, p);
       feedback = 0;
     } else
       feedback = 4;
@@ -50,7 +50,7 @@ void Player::wire(World &w, Action action) {
                                                : int(m.sources.size()) - 1);
     w.machineChanges.insert(p);
     feedback = 3;
-    emit(5, p);
+    emit(Cue::Click, p);
     return;
   }
   if (lead[1] < 0) {
@@ -60,7 +60,7 @@ void Player::wire(World &w, Action action) {
     }
     lead = p;
     feedback = 0;
-    emit(5, p);
+    emit(Cue::Click, p);
     return;
   }
   if (!w.machines.contains(lead) || !outputPin(w.get(lead))) {
@@ -116,7 +116,7 @@ void Player::wire(World &w, Action action) {
   w.machineChanges.insert(p);
   lead = noPin;
   feedback = 10;
-  emit(5, p);
+  emit(Cue::Click, p);
 }
 void World::signals() {
   // Topological evaluation gives multi-gate circuits a single simulation tick.

@@ -113,10 +113,41 @@ struct Burst {
   Cell center;
   int start;
 };
+// Things that fly through the air and act when they land. They travel in
+// "R" network messages as their number, so values are fixed.
+enum class Projectile : int {
+  CometRocket = 22, // creative rocket, radius-2 blast
+  EmberRocket = 23, // creative rocket, radius-4 blast
+  SupplyDrop = 27,  // Sky Front drop from an airship, radius-3 blast
+  FluxCannon = 28,  // creative airship cannon, radius-4 blast
+};
 struct Flight {
   Point start;
   Cell end;
-  int birth, kind;
+  int birth; // world tick when it was launched
+  Projectile kind;
+};
+
+// Short sound + visual events. When something happens, the simulation calls
+// Player::emit(cue, where); clients notice the player's `serial` changed and
+// play the cue (effects.cpp) or draw a flash (render.cpp). The number is
+// replicated and saved with the player, so values are fixed.
+enum class Cue : int {
+  None = 0,
+  Break = 1,     // rock or soil broken
+  Place = 2,     // block placed
+  Wood = 3,      // wood hit, door opened
+  Footstep = 4,  // soft ground footstep (local only)
+  Click = 5,     // generic use / UI click
+  Creative = 12, // creative mode toggled
+  Pulse = 13,    // creative weapons
+  Nova = 14,
+  Blast = 15, // also every explosion (World::bursts)
+  Thunder = 19, // (local only)
+  Knife = 21,
+  CometRocket = 22,
+  EmberRocket = 23,
+  FluxCannon = 28,
 };
 constexpr int dayTicks = 72000;
 inline int age(int now, int born) { return (now - born + dayTicks) % dayTicks; }
@@ -198,10 +229,12 @@ struct Player {
   int berries = 1, seeds = 2, flask = 2, deaths = 0;
   int rest = 0, notice = 0;
   bool sprint = false, creative = false;
-  int fx = 0, serial = 0, toolDelay = 0;
-  Cell impact{};
-  void emit(int kind, Cell point) {
-    fx = kind;
+  Cue fx = Cue::None; // last effect this player caused...
+  int serial = 0;     // ...bumped each time, so clients can spot new ones
+  int toolDelay = 0;
+  Cell impact{}; // ...and where it happened
+  void emit(Cue cue, Cell point) {
+    fx = cue;
     impact = point;
     serial = (serial + 1) % 1000000;
   }

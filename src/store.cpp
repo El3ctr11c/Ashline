@@ -10,7 +10,7 @@ string state(const string &id, const Player &p) {
     << " " << p.berries << " " << p.seeds << " " << p.flask << " " << p.deaths
     << " " << p.rest << " " << p.notice << " " << p.vy << " M1 " << p.bag[Ingot]
     << " " << p.bag[Plate] << " C1 " << p.creative << " " << p.serial << " "
-    << p.fx << " " << p.impact[0] << " " << p.impact[1] << " " << p.impact[2]
+    << int(p.fx) << " " << p.impact[0] << " " << p.impact[1] << " " << p.impact[2]
     << " " << p.lead[0] << " " << p.lead[1] << " " << p.lead[2] << " "
     << p.feedback << " H1 " << p.meat << " " << p.meals << " D1 " << p.helm;
   return s.str();
@@ -35,10 +35,12 @@ bool readState(istream &s, string &id, Player &p) {
     return false;
   if (s.eof())
     return true;
-  if (!(s >> version >> p.creative >> p.serial >> p.fx >> p.impact[0] >>
+  int fx;
+  if (!(s >> version >> p.creative >> p.serial >> fx >> p.impact[0] >>
         p.impact[1] >> p.impact[2]) ||
       version != "C1")
     return false;
+  p.fx = Cue(fx);
   if (s.eof())
     return true;
   if (!(s >> p.lead[0] >> p.lead[1] >> p.lead[2] >> p.feedback))

@@ -4,7 +4,7 @@
 #include <random>
 class Effects {
   struct Voice {
-    int type;
+    Cue type;
     float pan, gain;
     int frame = 0;
   };
@@ -24,6 +24,6 @@ public:
   void toggle();
   void close();
   ~Effects() { close(); }
-  void cue(int type, float pan = 0, float gain = 1);
+  void cue(Cue type, float pan = 0, float gain = 1);
   void update(Game &g, string id);
 };
