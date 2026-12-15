@@ -90,10 +90,12 @@ int main(int argc, char **argv) try {
           p.creative = p.creative && g.w.allowCreative;
           while (p.blocked(g.w))
             p.y++;
-          c.output =
-              "W " + to_string(g.w.seed) + " " + to_string(g.w.allowCreative) +
-              " " + to_string(g.w.rivers) + " " + to_string(g.w.biomes) + " " +
-              to_string(g.w.varied) + " " + to_string(g.w.richTerrain) + " " + to_string(g.w.groves) + " " + to_string(g.w.coasts) + " " + to_string(g.w.climate) + "\n";
+          c.output = "W " + to_string(g.w.seed) + " " +
+                     to_string(g.w.allowCreative) + " " +
+                     to_string(g.w.rivers) + " " + to_string(g.w.biomes) + " " +
+                     to_string(g.w.varied) + " " + to_string(g.w.richTerrain) +
+                     " " + to_string(g.w.groves) + " " + to_string(g.w.coasts) +
+                     " " + to_string(g.w.climate) + "\n";
           c.output += "A " + wildlifeState(g.w) + "\n";
           for (auto &[pos, b] : g.w.edits)
             c.output += edit(pos, b);
@@ -115,8 +117,11 @@ int main(int argc, char **argv) try {
             break;
           }
           int speed;
+          unsigned look;
           if (s >> speed)
             i.creativeSpeed = clamp(speed, Input::minSpeed, Input::maxSpeed);
+          if (s >> look) // the robot's look, checked by unpacking it
+            i.avatar = Avatar::unpack(look).pack();
           i.action = Action(action);
           auto &old = g.people[c.id].in;
           // Keep an action the simulation hasn't consumed yet.

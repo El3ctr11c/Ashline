@@ -44,15 +44,23 @@ struct ClientState {
   InventoryDrag drag;
   bool atBench = false;
   int craftId = 0; // recipe requested for the upcoming tick
-  int menu = 0; // highlighted inventory item, or 0 when closed
+  int menu = 0;    // highlighted inventory item, or 0 when closed
+  // The inventory's ROBOT tab: open instead of an item page, and which of
+  // its rows is highlighted. `avatar` is our robot's look (Avatar::pack),
+  // kept in ashline-avatar.cfg.
+  bool robotPage = false;
+  int robotRow = 0;
+  unsigned avatar = 0;
+  void loadAvatar();
+  void saveAvatar() const;
   bool creativeBar = false, barReady = false, waitRelease = false;
   bool saveBar = true, pinned = false;
   void syncBar(bool creative);
   void selectSlot(int index);
-  bool help = true;    // show the controls panel
-  bool minimap = true; // show the map in the corner
+  bool help = true;                            // show the controls panel
+  bool minimap = true;                         // show the map in the corner
   CameraView camera = CameraView::FirstPerson; // F7
-  bool running = true;         // false ends the game loop
+  bool running = true;                         // false ends the game loop
   bool pauseRequested = false; // Esc was pressed: open the pause menu
   double mouseSpeed = 1;       // mouse look sensitivity, from Settings
   bool ready = true;           // online: false until the first snapshot arrives

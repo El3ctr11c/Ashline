@@ -51,7 +51,8 @@ inline const std::vector<ItemPage> &catalog(bool creative) {
        {item(Tool::Berries), item(Tool::Flask), item(Tool::Seeds),
         item(Tool::Meat), item(Tool::Meal), item(Tool::PumpPlan)}},
       {"BUILD",
-       {Cobble, StoneBrick, Timber, Thatch, Plaster, Ramp, Slab, Door, Window, Redwood, MossStone}},
+       {Cobble, StoneBrick, Timber, Thatch, Plaster, Ramp, Slab, Door, Window,
+        Redwood, MossStone}},
       {"CAMP", {Bench, Forge, Campfire, Crate, Pipe, Tank}},
       {"FACTORY",
        {Generator, Cable, Battery, Drill, Furnace, Belt, Press, Shipyard}},
@@ -130,9 +131,13 @@ struct InventoryDrag {
 struct InventoryLayout {
   static constexpr int width = 840, height = 480, columns = 6;
   static constexpr int left = 24, tabs = 64, grid = 108, bar = 372;
-  static constexpr int tabWidth = 113, cellWidth = 132, cellHeight = 88,
+  static constexpr int tabWidth = 99, cellWidth = 132, cellHeight = 88,
                        slotWidth = 79;
   static constexpr int craftX = 584, craftY = 291, craftW = 230, craftH = 40;
+  // The ROBOT tab: a preview on the left, one row per choice on the right
+  // (Avatar::Choices of them, then RANDOMIZE).
+  static constexpr int robotX = 310, robotY = 112, robotW = 506, robotRowH = 30,
+                       robotRows = Avatar::Choices + 1;
   float scale, x, y;
   InventoryLayout(int w, int h)
       : scale(std::min({1.f, w / 872.f, h / 512.f})),

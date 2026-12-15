@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 // ===========================================================================
 //  render_parts.hpp  —  how the renderer's .cpp files call each other
 // ===========================================================================
@@ -52,10 +53,32 @@ struct HudView {
   std::string region;
   bool snow;
   double rain;
-  bool found; // is the crosshair on a block?
-  Cell hit;   // ...and if so, which one
+  bool found;             // is the crosshair on a block?
+  Cell hit;               // ...and if so, which one
+  bool robotPage = false; // inventory: the ROBOT tab (see ViewOptions)
+  int robotRow = 0;
+  unsigned avatar = 0;
 };
 void drawHud(const HudView &view);
+
+// --- robot.cpp ---------------------------------------------------------------
+// How a robot stands this frame. Angles are in degrees; index 0 of the arm
+// arrays is the left arm, 1 the right.
+struct RobotPose {
+  double stride = 0;    // legs swing this far forward and back
+  double breath = 0;    // chest rise, in metres
+  double headPitch = 0; // nod up or down to follow the look direction
+  double shoulder[2] = {0, 0}, elbow[2] = {8, 8};
+  double rightRoll = 0; // right arm tilted out from the body
+  int clock = 0;
+  std::function<void()> hand; // draws what the right hand holds, if set
+};
+// Draws a robot standing at the origin and facing -z.
+void robot(const Avatar &look, const RobotPose &pose);
+// A slowly turning robot on the HUD, centred at (cx, cy), `size` pixels
+// per metre.
+void robotPreview(const Avatar &look, float cx, float cy, float size,
+                  int clock);
 
 // The OpenGL texture of block b (chunks.cpp); 0 if it has none (yet).
 GLuint blockTexture(int b);

@@ -12,11 +12,21 @@
 #include "effects.hpp"
 #include "music.hpp"
 #include <fstream>
+#include <random>
 using namespace std;
 
 static const char *layoutFile(bool creative) {
   return creative ? "ashline-hotbar-creative.cfg"
                   : "ashline-hotbar-survival.cfg";
+}
+// Our robot's look is a personal preference, kept across worlds.
+void ClientState::loadAvatar() {
+  unsigned code;
+  if (ifstream("ashline-avatar.cfg") >> code)
+    avatar = Avatar::unpack(code).pack();
+}
+void ClientState::saveAvatar() const {
+  ofstream("ashline-avatar.cfg") << avatar << "\n";
 }
 void ClientState::selectSlot(int index) {
   bar.active = index;
@@ -74,6 +84,23 @@ static void requestCraft(ClientState &c) {
   }
 }
 
+// The ROBOT tab: step one part of the look to its next (+1) or previous
+// (-1) option, or roll a whole new robot on the RANDOMIZE row.
+static void changeRobot(ClientState &c, int row, int step, Effects &effects) {
+  Avatar look = Avatar::unpack(c.avatar);
+  if (row == Avatar::Choices) {
+    static mt19937 rng(random_device{}());
+    for (int i = 0; i < Avatar::Choices; i++)
+      look.pick[i] = rng() % Avatar::options[i];
+  } else {
+    int n = Avatar::options[row];
+    look.pick[row] = (look.pick[row] + step + n) % n;
+  }
+  c.avatar = look.pack();
+  c.saveAvatar();
+  effects.cue(Cue::Click);
+}
+
 static void inventoryMouse(const SDL_Event &e, ClientState &c,
                            Effects &effects) {
   bool down = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
@@ -104,8 +131,9 @@ static void inventoryMouse(const SDL_Event &e, ClientState &c,
   auto &pages = catalog(c.creativeBar);
   bool grid = col >= 0 && col < ui.columns * ui.cellWidth && y >= ui.grid &&
               y < ui.grid + 2 * ui.cellHeight;
-  int tab = col >= 0 && col < int(pages.size()) * ui.tabWidth && y >= ui.tabs &&
-                    y < ui.tabs + 32
+  // One tab per item page, then the ROBOT tab.
+  int tab = col >= 0 && col < int(pages.size() + 1) * ui.tabWidth &&
+                    y >= ui.tabs && y < ui.tabs + 32
                 ? col / ui.tabWidth
                 : -1;
   int slot =
@@ -113,6 +141,17 @@ static void inventoryMouse(const SDL_Event &e, ClientState &c,
           ? col / ui.slotWidth
           : -1;
 
+  if (c.robotPage) {
+    grid = false; // the editor covers the item grid
+    int row = (y - ui.robotY) / ui.robotRowH;
+    if (x >= ui.robotX && x < ui.robotX + ui.robotW && y >= ui.robotY &&
+        row < ui.robotRows) {
+      c.robotRow = row;
+      if (down) // left half steps back, right half steps forward
+        changeRobot(c, row, x < ui.robotX + ui.robotW / 2 ? -1 : 1, effects);
+      return;
+    }
+  }
   if (down)
     drag = {};
   if (drag.id || drag.source >= 0) {
@@ -150,7 +189,9 @@ static void inventoryMouse(const SDL_Event &e, ClientState &c,
   if (up)
     return;
   if (down && tab >= 0) {
-    c.menu = pages[tab].items.front();
+    c.robotPage = tab == int(pages.size());
+    if (!c.robotPage)
+      c.menu = pages[tab].items.front();
     c.pinned = false;
   } else if (grid) {
     auto &ids = pages[pageFor(c.menu, c.creativeBar)].items;
@@ -165,17 +206,36 @@ static void inventoryMouse(const SDL_Event &e, ClientState &c,
     drag = {c.bar.slots[slot], slot, x, y};
 }
 
-static void inventoryKey(ClientState &c, SDL_Keycode key) {
+static void inventoryKey(ClientState &c, SDL_Keycode key, Effects &effects) {
   auto &pages = catalog(c.creativeBar);
   int page = pageFor(c.menu, c.creativeBar);
+  int count = pages.size() + 1; // the item pages, then ROBOT
+  if (c.robotPage) {
+    if (key == SDLK_Q || key == SDLK_E) {
+      c.robotPage = false;
+      c.menu = pages[key == SDLK_Q ? count - 2 : 0].items.front();
+    }
+    if (key == SDLK_UP || key == SDLK_DOWN)
+      c.robotRow = (c.robotRow + (key == SDLK_UP ? -1 : 1) +
+                    InventoryLayout::robotRows) %
+                   InventoryLayout::robotRows;
+    if (key == SDLK_LEFT || key == SDLK_RIGHT)
+      changeRobot(c, c.robotRow, key == SDLK_LEFT ? -1 : 1, effects);
+    if ((key == SDLK_RETURN || key == SDLK_KP_ENTER) &&
+        c.robotRow == Avatar::Choices)
+      changeRobot(c, c.robotRow, 1, effects);
+    return;
+  }
   auto &ids = pages[page].items;
   int i = ranges::find(ids, c.menu) - ids.begin(), n = ids.size();
   constexpr int cols = InventoryLayout::columns;
   c.pinned = false;
   if (key == SDLK_Q || key == SDLK_E) {
-    int count = pages.size();
-    c.menu =
-        pages[(page + (key == SDLK_Q ? count - 1 : 1)) % count].items.front();
+    int next = (page + (key == SDLK_Q ? count - 1 : 1)) % count;
+    if (next == count - 1)
+      c.robotPage = true;
+    else
+      c.menu = pages[next].items.front();
     return;
   }
   if (key == SDLK_LEFT)
@@ -263,6 +323,7 @@ void handleEvent(const SDL_Event &e, ClientState &c, Game &g, Music &music,
     effects.cue(Cue::Click);
     c.atBench = false;
     menu = menu ? 0 : c.bar.inventorySelection();
+    c.robotPage = false;
     c.pinned = false;
     c.waitRelease = true;
     in.action = Action::None;
@@ -272,12 +333,12 @@ void handleEvent(const SDL_Event &e, ClientState &c, Game &g, Music &music,
               : k >= SDLK_1 && k <= SDLK_9 ? int(k - SDLK_1)
                                            : -1;
   if (menu) {
-    if (k == SDLK_RETURN && c.atBench)
+    if (k == SDLK_RETURN && c.atBench && !c.robotPage)
       requestCraft(c);
-    else if (index >= 0)
+    else if (index >= 0 && !c.robotPage)
       bindSlot(c, index, effects);
     else
-      inventoryKey(c, k);
+      inventoryKey(c, k, effects);
     return;
   }
   if (index >= 0) {

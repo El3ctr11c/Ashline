@@ -3,6 +3,7 @@
 #include "hotbar.hpp"
 #include "terrain.hpp"
 #include <iostream>
+#include <sstream>
 using namespace std;
 #define CHECK(x)                                                               \
   if (!(x))                                                                    \
@@ -199,6 +200,20 @@ int main() {
           !std::filesystem::exists(world.file + "-wal"));
     CHECK(!deleteWorld(world.file)); // already gone
     std::filesystem::remove_all(root);
+  }
+  {
+    // A robot's look survives packing, saving and sending; junk is tamed.
+    Avatar look;
+    look.pick = {1, 3, 2, 2, 2, 2};
+    CHECK(Avatar::unpack(look.pack()).pick == look.pick);
+    CHECK(Avatar().pack() == 0); // the default robot is all zeros
+    CHECK(Avatar::unpack(0xffffff).pack() == 0); // out-of-range parts reset
+    Player bot;
+    bot.in.avatar = look.pack();
+    istringstream line(state("bot", bot));
+    string name;
+    Player copy;
+    CHECK(readState(line, name, copy) && copy.in.avatar == look.pack());
   }
   cout << "Simulation passed\n";
 }

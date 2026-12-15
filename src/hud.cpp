@@ -366,9 +366,50 @@ static void hotbar(const Player &p, const Hotbar &bar, int width, int height) {
   glPopMatrix();
 }
 
+// The ROBOT tab: a turning preview of your robot, and a row for each part
+// of its look. Click the left or right half of a row (or use the arrow
+// keys) to step through that part's options.
+static void robotEditor(const Avatar &look, int row, int clock) {
+  constexpr int gold = 0xffb64e, cream = 0xf6efd9, dim = 0xa1b3ad;
+  using L = InventoryLayout;
+  int bottom = L::robotY + L::robotRows * L::robotRowH;
+  rect(L::left, L::grid, 270, bottom - L::grid, 0x253638);
+  rect(L::left + 2, L::grid + 2, 266, bottom - L::grid - 4, 0x0f1b1e);
+  label(L::left + 12, L::grid + 10, "COLONY UNIT", dim, 1);
+  robotPreview(look, L::left + 135, (L::grid + bottom) / 2 + 4, 98, clock);
+  label(L::left + 12, bottom - 18, "BUILT TO SETTLE. BUILT FOR WAR.", dim, 1);
+  for (int i = 0; i < L::robotRows; i++) {
+    int y = L::robotY + i * L::robotRowH;
+    bool focus = i == row;
+    rect(L::robotX, y, L::robotW, L::robotRowH - 3, focus ? gold : 0x253638);
+    rect(L::robotX + 2, y + 2, L::robotW - 4, L::robotRowH - 7,
+         focus ? 0x35423b : 0x142225);
+    if (i == Avatar::Choices) {
+      label(L::robotX + L::robotW / 2 - 54, y + 8, "RANDOMIZE",
+            focus ? gold : cream);
+      continue;
+    }
+    label(L::robotX + 14, y + 8, Avatar::choiceNames[i], focus ? gold : cream);
+    int swatch = i == Avatar::Plating ? look.plating()
+                 : i == Avatar::Trim  ? look.trim()
+                 : i == Avatar::Glow  ? look.glow()
+                                      : -1;
+    if (swatch >= 0) {
+      rect(L::robotX + 196, y + 5, 26, 16, 0x05090a);
+      rect(L::robotX + 198, y + 7, 22, 12, swatch);
+    }
+    string name = look.optionName(i);
+    int mid = L::robotX + 370;
+    label(L::robotX + 250, y + 8, "-", focus ? gold : dim);
+    label(mid - 6 * int(name.size()), y + 8, name, cream);
+    label(L::robotX + L::robotW - 26, y + 8, "+", focus ? gold : dim);
+  }
+}
+
 static void inventory(const Player &p, const Hotbar &bar,
                       const InventoryDrag &drag, bool atBench, int selected,
-                      int width, int height) {
+                      int width, int height, bool robotPage, int robotRow,
+                      unsigned avatar, int clock) {
   InventoryLayout ui(width, height);
   constexpr int gold = 0xffb64e, cream = 0xf6efd9, dim = 0xa1b3ad,
                 mint = 0x89d6ab;
@@ -384,10 +425,12 @@ static void inventory(const Player &p, const Hotbar &bar,
   int page = pageFor(selected, p.creative);
   if (page < 0)
     page = 0;
-  for (int i = 0; i < int(pages.size()); i++) {
+  if (robotPage) // the extra tab after the item pages
+    page = pages.size();
+  for (int i = 0; i <= int(pages.size()); i++) {
     int x = ui.left + i * ui.tabWidth;
     rect(x, ui.tabs, ui.tabWidth - 4, 32, i == page ? 0x34463e : 0x18292b);
-    string title = pages[i].name;
+    string title = i < int(pages.size()) ? pages[i].name : "ROBOT";
     label(x + ui.tabWidth / 2 - 6 * int(title.size()) - 2, ui.tabs + 9, title,
           i == page ? gold : dim);
   }
@@ -395,8 +438,10 @@ static void inventory(const Player &p, const Hotbar &bar,
   if (dragging && drag.source >= 0 && drag.overPack)
     rect(ui.left - 3, ui.grid - 3, ui.columns * ui.cellWidth, 2 * ui.cellHeight,
          mint);
-  auto &ids = pages[page].items;
-  for (int i = 0; i < ui.columns * 2; i++) {
+  if (robotPage)
+    robotEditor(Avatar::unpack(avatar), robotRow, clock);
+  auto &ids = robotPage ? pages[0].items : pages[page].items;
+  for (int i = 0; i < ui.columns * 2 && !robotPage; i++) {
     int x = ui.left + i % ui.columns * ui.cellWidth,
         y = ui.grid + i / ui.columns * ui.cellHeight;
     bool focus = i < int(ids.size()) && ids[i] == selected;
@@ -428,8 +473,9 @@ static void inventory(const Player &p, const Hotbar &bar,
             1);
     }
   }
-  string info = itemName(selected);
-  if (hasRecipe(selected)) {
+  string info = robotPage ? "" : itemName(selected);
+  if (robotPage) {
+  } else if (hasRecipe(selected)) {
     const auto &r = recipeFor(selected);
     if (atBench) {
       auto ingredient = [&](int b, int need) {
@@ -461,7 +507,7 @@ static void inventory(const Player &p, const Hotbar &bar,
   else if (selected > 0)
     info += "   /   " + to_string(p.bag[selected]) + " IN PACK";
   label(24, 296, info, gold);
-  if (hasRecipe(selected))
+  if (!robotPage && hasRecipe(selected))
     label(24, 318, recipeFor(selected).description, dim, 1);
   label(24, 337, "HOTBAR", cream);
   label(180, 337,
@@ -503,7 +549,8 @@ void drawHud(const HudView &v) {
   int cx = width / 2, cy = height / 2, ink = 0x111b1d, cream = 0xfff4d8,
       gold = 0xffb64e;
   if (menu) {
-    inventory(p, v.bar, v.drag, v.atBench, menu, width, height);
+    inventory(p, v.bar, v.drag, v.atBench, menu, width, height, v.robotPage,
+              v.robotRow, v.avatar, g.clock);
     return;
   }
   if (v.front) {

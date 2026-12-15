@@ -1,4 +1,5 @@
 #pragma once
+#include "avatar.hpp"
 // ===========================================================================
 //  input.hpp  —  what a player can ask the simulation to do
 // ===========================================================================
@@ -171,6 +172,7 @@ struct Input {
   int keys = 0;              // Move:: bits
   double yaw = 0, pitch = 0; // look direction in radians
   Action action = Action::None;
-  int slot = 1; // selected block, or recipe ID for Action::Craft
+  int slot = 1;            // selected block, or recipe ID for Action::Craft
   int creativeSpeed = 100; // percent of normal free movement
+  unsigned avatar = 0;     // how this player's robot looks (Avatar::pack)
 };

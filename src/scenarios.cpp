@@ -64,6 +64,10 @@ ClientState initialClientState(const Launch &l, const Scenario &s) {
     c.ready = false; // wait for the server's first snapshot
   }
   c.tool = s.tutorial ? Tool::Wiring : Tool::None;
+  if (!l.capture) // captures show the default robot...
+    c.loadAvatar();
+  else if (const char *look = getenv("ASHLINE_AVATAR")) // ...unless told
+    c.avatar = Avatar::unpack(strtoul(look, nullptr, 10)).pack();
   c.menu = l.scene == "power"       ? Sequencer
            : l.scene == "inventory" ? Generator
                                     : 0;
@@ -78,6 +82,11 @@ ClientState initialClientState(const Launch &l, const Scenario &s) {
   if (l.scene == "bench") {
     c.atBench = true;
     c.menu = item(Tool::Sword);
+  }
+  if (l.scene == "robot") { // the inventory's ROBOT tab
+    c.menu = Soil;
+    c.robotPage = true;
+    c.robotRow = Avatar::Head;
   }
   if (l.scene == "sword")
     c.tool = Tool::Sword;

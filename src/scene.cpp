@@ -889,13 +889,18 @@ void arcadeView(const Player &p, int clock, Tool tool) {
                    .12 * pose.swing);
   glRotated(14 - 10 * pose.thrust, 0, 1, 0);
   glRotated(-35 * pose.swing, 1, 0, 0);
+  // Your own robot arm: an armoured forearm with a lit hydraulic line, a
+  // dark wrist and a jointed hand, in your avatar's colours.
+  Avatar me = Avatar::unpack(p.in.avatar);
   glPushMatrix();
   glRotated(24, 1, 0, 0);
-  part(0, -.095, .29, .16, .16, .44, 0x97502f);
-  part(0, -.09, .12, .17, .16, .09, 0x53392b);
+  part(0, -.095, .29, .16, .16, .44, me.plating());
+  part(0, .066, .29, .035, .012, .36, me.glow());
+  part(0, -.09, .12, .14, .14, .09, me.trim());
   glPopMatrix();
-  part(0, -.075, 0, .16, .15, .19, 0x392e29);
-  part(-.068, .012, -.025, .056, .07, .1, 0x604638);
+  part(0, -.075, 0, .15, .15, .19, me.trim());
+  part(0, -.04, -.1, .13, .05, .06, me.plating());
+  part(-.068, .012, -.025, .05, .07, .1, me.trim());
   heldItem(p, tool, pose);
   glPopMatrix();
 }
@@ -921,47 +926,25 @@ void survivor(const string &name, const Player &b, int clock, Tool tool,
   bool carry = local && b.hasTool(tool) && b.in.slot != Air &&
                (tool != Tool::None || b.creative || isMachine(b.in.slot) ||
                 b.bag[b.in.slot]);
-  glPushMatrix();
-  glTranslated(b.x, b.y, b.z);
-  glRotated(-b.in.yaw * 57.29578, 0, 1, 0);
-  part(0, .74, 0, .51, .66 + breath, .36, 0xb9713e);
-  part(0, .75, 0, .55, .12, .4, 0x3f3934);
-  part(0, .94, .22, .43, .44, .21, 0x40514a);
-  // Shoulder straps and jacket trim visible in the front view.
-  part(0, .87, -.186, .024, .51 + breath, .02, 0x713e2b);
-  part(0, 1.34 + breath, -.184, .29, .075, .055, 0x82452e);
+  RobotPose look;
+  look.clock = clock;
+  look.breath = breath;
+  look.stride = arm;
+  look.headPitch = b.in.pitch * 36;
   for (int side : {-1, 1}) {
-    part(side * .185, .94, -.19, .068, .468 + breath, .046, 0x394940);
-    part(side * .185, 1.385 + breath, 0, .068, .03, .4, 0x394940);
-    part(side * .185, 1.105, -.22, .081, .056, .026, 0xcb9753);
-    part(side * .185, 1.119, -.236, .054, .028, .01, 0x34423d);
+    int i = side > 0;
+    bool holding = i && carry;
+    look.shoulder[i] = holding ? 20 - arm * .2 + b.in.pitch * 32 +
+                                     55 * pose.thrust + 28 * pose.swing -
+                                     9 * pose.kick
+                               : -side * arm;
+    look.elbow[i] = holding ? 62 - 47 * pose.thrust + 12 * pose.kick : 8;
   }
-  for (int side : {-1, 1}) {
-    glPushMatrix();
-    glTranslated(side * .14, .77, 0);
-    glRotated(side * arm, 1, 0, 0);
-    part(0, -.64, 0, .22, .64, .24, 0x414845);
-    part(0, -.77, -.04, .23, .16, .34, 0x282723);
-    glPopMatrix();
-    glPushMatrix();
-    bool holding = side == 1 && carry;
-    glTranslated(side * .335, 1.35 + breath, 0);
-    if (holding)
-      glRotated(18, 0, 0, 1);
-    double shoulder = holding
-                          ? 20 - arm * .2 + b.in.pitch * 32 + 55 * pose.thrust +
-                                28 * pose.swing - 9 * pose.kick
-                          : -side * arm;
-    double elbow = holding ? 62 - 47 * pose.thrust + 12 * pose.kick : 8;
-    glRotated(shoulder, 1, 0, 0);
-    part(0, -.30, 0, .16, .33, .21, 0x97502f);
-    glTranslated(0, -.28, 0);
-    glRotated(elbow, 1, 0, 0);
-    part(0, -.25, 0, .15, .29, .18, 0xb9713e);
-    part(0, -.29, 0, .16, .075, .19, 0x53392b);
-    glTranslated(0, -.34, 0);
-    part(0, -.085, 0, .16, .18, .19, 0x392e29);
-    if (holding) {
+  if (carry) {
+    look.rightRoll = 18;
+    double shoulder = look.shoulder[1], elbow = look.elbow[1];
+    // Turn the held item back to face forward from the hand.
+    look.hand = [&, shoulder, elbow] {
       glRotated(-shoulder - elbow + b.in.pitch * 55 - arm * .15 -
                     32 * pose.swing,
                 1, 0, 0);
@@ -972,35 +955,11 @@ void survivor(const string &name, const Player &b, int clock, Tool tool,
         glRotated(15 * (1 - pose.thrust), 1, 0, 0);
       }
       heldItem(b, tool, pose);
-    }
-    glPopMatrix();
+    };
   }
-  glTranslated(0, 1.43 + breath, 0);
-  glRotated(b.in.pitch * 36, 1, 0, 0);
-  // The face points along local -Z. Keep the features large enough to
-  // read at the retro renderer's reduced resolution.
-  part(0, 0, 0, .37, .31, .38, 0xd6a17b);
-  part(0, .065, .137, .38, .20, .14, 0x49332b);
-  bool blink = clock % 257 < 7 && clock > 7;
-  for (int side : {-1, 1}) {
-    part(side * .19, .082, 0, .059, .085, .082, 0xbc8060);
-    part(side * .17, .143, -.07, .042, .107, .22, 0x50362b);
-    part(side * .084, .181, -.198, .084, .022, .022, 0x4c3329);
-    if (!blink) {
-      part(side * .081, .114, -.197, .072, .05, .02, 0xffedd1);
-      part(side * .075, .11, -.211, .039, .056, .014, 0x233235);
-      part(side * .075 - .007, .146, -.22, .014, .016, .009, 0xffffff);
-    } else
-      part(side * .081, .13, -.2, .066, .014, .018, 0x47342b);
-    part(side * .123, .082, -.195, .052, .018, .014, 0xc78064);
-  }
-  part(0, .075, -.196, .042, .036, .045, 0xc58965);
-  part(0, .035, -.196, .079, .014, .018, 0x7b4134);
-  // Folded cap with a brass badge and a short brim.
-  part(0, .225, 0, .416, .134, .425, 0x51635a);
-  part(0, .222, 0, .426, .049, .438, 0x344841);
-  part(0, .213, -.235, .4, .022, .104, 0x40544b);
-  part(0, .243, -.221, .067, .057, .016, 0xe8ad53);
-  part(0, .255, -.232, .036, .031, .009, 0x855831);
+  glPushMatrix();
+  glTranslated(b.x, b.y, b.z);
+  glRotated(-b.in.yaw * 57.29578, 0, 1, 0);
+  robot(Avatar::unpack(b.in.avatar), look);
   glPopMatrix();
 }

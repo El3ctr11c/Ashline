@@ -20,13 +20,16 @@ string state(const string &id, const Player &p) {
   for (int b = Generator; b < Count; b++)
     if (b != Ingot && b != Plate && p.bag[b])
       more.push_back(b);
-  if (!more.empty() || p.tools) { // written only when needed: older lines stay the same
+  // Written only when needed, so older lines stay the same.
+  if (!more.empty() || p.tools || p.in.avatar) {
     s << " B2 " << more.size();
     for (int b : more)
       s << " " << b << " " << p.bag[b];
   }
-  if (p.tools)
+  if (p.tools || p.in.avatar)
     s << " T1 " << p.tools;
+  if (p.in.avatar)
+    s << " A1 " << p.in.avatar;
   return s.str();
 }
 bool readState(istream &s, string &id, Player &p) {
@@ -78,6 +81,8 @@ bool readState(istream &s, string &id, Player &p) {
     p.bag[b] = amount;
   }
   if (!s.eof() && (!(s >> version >> p.tools) || version != "T1"))
+    return false;
+  if (!s.eof() && (!(s >> version >> p.in.avatar) || version != "A1"))
     return false;
   return true;
 }
@@ -141,12 +146,15 @@ Store::Store(string file, Game &g, int seed, bool solo) : solo(solo) {
           &g.w, nullptr))
     throw runtime_error("Invalid machine save");
   if (solo) {
-    sql("CREATE TABLE IF NOT EXISTS daylight(id INTEGER PRIMARY KEY, offset_ticks)");
-    if (sqlite3_exec(db, "SELECT offset_ticks FROM daylight WHERE id=1",
-                     [](void *d, int, char **v, char **) {
-                       static_cast<World *>(d)->sunOffset = atoi(v[0]);
-                       return 0;
-                     }, &g.w, nullptr))
+    sql("CREATE TABLE IF NOT EXISTS daylight(id INTEGER PRIMARY KEY, "
+        "offset_ticks)");
+    if (sqlite3_exec(
+            db, "SELECT offset_ticks FROM daylight WHERE id=1",
+            [](void *d, int, char **v, char **) {
+              static_cast<World *>(d)->sunOffset = atoi(v[0]);
+              return 0;
+            },
+            &g.w, nullptr))
       throw runtime_error("Cannot read daylight setting");
   }
   g.w.time = g.clock;

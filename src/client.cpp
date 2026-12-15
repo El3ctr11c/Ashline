@@ -330,6 +330,7 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
     }
     auto &player = g.people.at(c.id);
     c.in.creativeSpeed = menu.options.creativeSpeed;
+    c.in.avatar = c.avatar;
     c.syncBar(player.creative);
     followHelmChanges(c, player, g, launch);
     if (player.helm < 0 && c.tool != toolFor(c.bar.selected()))
@@ -395,9 +396,10 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
       if (blend)
         blendMotion(g, beforeLastTick, latest,
                     accumulator * TicksPerSecond); // fraction of a tick
-      ViewOptions view{c.help, c.minimap, c.camera,
-                       c.menu, c.tool,    c.bar,
-                       c.drag, c.atBench, launch.scene == "title"};
+      ViewOptions view{c.help,      c.minimap,  c.camera,
+                       c.menu,      c.tool,     c.bar,
+                       c.drag,      c.atBench,  launch.scene == "title",
+                       c.robotPage, c.robotRow, c.avatar};
       draw(g, c.id, width, height, view, paused ? &menu : nullptr);
       if (blend)
         restoreMotion(g, latest); // the simulation continues from here

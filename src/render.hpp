@@ -21,15 +21,18 @@ struct Frontend;
 
 // What to show besides the world itself.
 struct ViewOptions {
-  bool help = false;        // the controls panel (H)
-  bool minimap = false;     // the map in the corner (O)
+  bool help = false;                           // the controls panel (H)
+  bool minimap = false;                        // the map in the corner (O)
   CameraView camera = CameraView::FirstPerson; // F7
-  int menu = 0; // highlighted item, or 0 when closed
+  int menu = 0;           // highlighted item, or 0 when closed
   Tool tool = Tool::None; // what the player holds (changes HUD and view model)
   Hotbar bar;
   InventoryDrag drag;
   bool atBench = false;
   bool titleView = false; // the title screen backdrop: no HUD, no view model
+  bool robotPage = false; // inventory: the ROBOT tab is open...
+  int robotRow = 0;       // ...with this row highlighted...
+  unsigned avatar = 0;    // ...editing this look
 };
 
 // Draws one frame for player `id` into a width x height window. `panel`,
