@@ -47,8 +47,7 @@ void Player::respawn(World &w) {
   food = 55;
   water = 55;
   energy = 100;
-  x = z = .5;
-  y = 19;
+  x = w.spawn[0], y = w.spawn[1], z = w.spawn[2];
   vy = 0;
   // Avoid a repeated fatal fall if the origin has been excavated.
   while (blocked(w))

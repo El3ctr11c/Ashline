@@ -21,12 +21,17 @@ class Store {
   sqlite3 *db = nullptr;
   void sql(std::string query);
   bool solo;
+  Point spawn{.5, 19, .5}; // where load() puts players new to this world
 
 public:
   Store(std::string file, Game &g, int seed, bool solo = false);
   ~Store() { sqlite3_close(db); }
   Player load(std::string id);
   void save(Game &g);
+  // Writes a copy of this world to `file` as a custom map: the seed,
+  // terrain and everything built, but no characters. Players of the map
+  // start at `spawn`. Save first so the copy is up to date.
+  void exportMap(const std::string &file, Point spawn);
 };
 struct Link {
   intptr_t fd = -1;

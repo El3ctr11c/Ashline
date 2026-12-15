@@ -36,17 +36,22 @@ void Frontend::open(Page p) {
     seed = to_string(rollSeed());
   if (p == Library)
     saves = savedWorlds("worlds");
+  if (p == Maps)
+    saves = savedMaps("maps");
 }
 int Frontend::count() const {
   switch (page) {
   case Create:
     return 5;
   case Library:
+  case Maps:
     return min(5, int(saves.size()) - offset) + 2;
   case Scenarios:
     return 7;
   case Paused:
-    return solo ? 5 : 4;
+    return solo ? 6 : 4;
+  case Home:
+    return 7;
   case Settings:
     return 8;
   default:
@@ -88,8 +93,8 @@ void Frontend::event(SDL_Event &e, SDL_Window *win) {
       return;
     direction = x < 322 ? -1 : 1;
     key = SDLK_RETURN;
-    // My Worlds: the X at the right end of a world's row deletes it.
-    if (page == Library && x >= 392 && row < count() - 2)
+    // My Worlds / Custom Maps: the X at the right end of a row deletes it.
+    if (listing() && x >= 392 && row < count() - 2)
       key = SDLK_DELETE;
   } else if (e.type == SDL_EVENT_KEY_DOWN) {
     key = e.key.key;
@@ -121,9 +126,9 @@ void Frontend::event(SDL_Event &e, SDL_Window *win) {
     confirmDelete = -1;
     return;
   }
-  // My Worlds: Delete (or the X) asks first; Enter or Delete again on the
-  // same world confirms, and anything else cancels.
-  if (page == Library) {
+  // My Worlds / Custom Maps: Delete (or the X) asks first; Enter or
+  // Delete again on the same one confirms, and anything else cancels.
+  if (listing()) {
     bool world = row < count() - 2;
     int index = offset + row;
     bool del = key == SDLK_DELETE || key == SDLK_BACKSPACE || key == SDLK_X;
@@ -132,7 +137,7 @@ void Frontend::event(SDL_Event &e, SDL_Window *win) {
     if (confirm) {
       string name = saves[index].name;
       bool gone = deleteWorld(saves[index].file);
-      saves = savedWorlds("worlds");
+      saves = page == Maps ? savedMaps("maps") : savedWorlds("worlds");
       confirmDelete = -1;
       int pages = max(1, (int(saves.size()) + 4) / 5);
       offset = min(offset, 5 * (pages - 1));
@@ -196,10 +201,12 @@ void Frontend::event(SDL_Event &e, SDL_Window *win) {
     else if (row == 1)
       open(Library);
     else if (row == 2)
-      choice = "solo.db";
+      open(Maps);
     else if (row == 3)
-      open(Scenarios);
+      choice = "solo.db";
     else if (row == 4)
+      open(Scenarios);
+    else if (row == 5)
       open(Settings);
     else
       quit = true;
@@ -211,7 +218,9 @@ void Frontend::event(SDL_Event &e, SDL_Window *win) {
     else if (solo && row == 2) {
       toggleDaylight = true;
       closed = true;
-    } else if (row == count() - 2)
+    } else if (solo && row == 3)
+      exportMap = true; // the client saves it and sets `message`
+    else if (row == count() - 2)
       toTitle = true;
     else
       quit = true;
@@ -221,15 +230,21 @@ void Frontend::event(SDL_Event &e, SDL_Window *win) {
     else
       choice = array{"--relay",    "--river", "--lab",
                      "--workshop", "--front", "--atlas"}[row];
-  } else if (page == Library) {
+  } else if (listing()) {
     if (row == count() - 1 && !adjust)
       open(Home);
     else if (adjust || row == count() - 2) {
       int pages = max(1, (int(saves.size()) + 4) / 5);
       offset = 5 * ((offset / 5 + direction + pages) % pages);
       row = 0;
-    } else
+    } else if (page == Library)
       choice = saves[offset + row].file;
+    else // a map: start a new world from a copy of it
+      try {
+        choice = worldFromMap(saves[offset + row].file, "worlds");
+      } catch (const exception &) {
+        message = "COULD NOT OPEN THIS MAP";
+      }
   } else if (page == Create) {
     if (row == 2)
       creative = !creative;
@@ -321,22 +336,22 @@ void Frontend::draw(int w, int h) const {
   rect(0, 0, 450, 4, gold);
   label(29, 24,
         array{"ASHLINE", "NEW WORLD", "MY WORLDS", "SCENARIOS", "SETTINGS",
-              "PAUSED"}[page],
+              "PAUSED", "CUSTOM MAPS"}[page],
         paper, 6);
   label(30, 84,
         array{"LOCAL PLAY", "TERRAIN SEED / 32 BIT", "LOCAL SAVES",
               "PRACTICE WORLDS", "AUDIO / INPUT / VIDEO",
-              "PROGRESS SAVES WHEN YOU QUIT"}[page],
+              "PROGRESS SAVES WHEN YOU QUIT", "SHARED MAP FILES"}[page],
         mint);
   vector<string> rows;
   if (page == Home)
-    rows = {"NEW WORLD", "MY WORLDS", "SURVIVAL / MAIN SAVE",
+    rows = {"NEW WORLD", "MY WORLDS", "CUSTOM MAPS", "SURVIVAL / MAIN SAVE",
             "SCENARIOS", "SETTINGS",  "QUIT"};
   if (page == Paused) {
     rows = {"RESUME", "SETTINGS", "QUIT TO TITLE", "QUIT GAME"};
     if (solo)
       rows.insert(rows.begin() + 2,
-                  night ? "SWITCH TO DAY" : "SWITCH TO NIGHT");
+                  {night ? "SWITCH TO DAY" : "SWITCH TO NIGHT", "EXPORT MAP"});
   }
   if (page == Scenarios)
     rows = {"RELAY YARD", "RIVER VALLEY", "CREATIVE LAB", "WORKSHOP",
@@ -345,14 +360,15 @@ void Frontend::draw(int w, int h) const {
     rows = {"SEED   " + (seed.empty() ? "TYPE SEED" : seed), "REROLL SEED    R",
             creative ? "MODE   CREATIVE" : "MODE   SURVIVAL", "CREATE WORLD",
             "BACK"};
-  if (page == Library) {
+  if (listing()) {
     for (int j = offset; j < min(offset + 5, int(saves.size())); j++)
       rows.push_back(confirmDelete == j
                          ? "DELETE " + saves[j].name + "?"
                          : saves[j].name + "   " + to_string(saves[j].seed));
-    rows.push_back(saves.empty() ? "NO SAVED WORLDS"
-                                 : "PAGE " + to_string(offset / 5 + 1) + " / " +
-                                       to_string((saves.size() + 4) / 5));
+    rows.push_back(saves.empty()
+                       ? page == Maps ? "NO MAPS YET" : "NO SAVED WORLDS"
+                       : "PAGE " + to_string(offset / 5 + 1) + " / " +
+                             to_string((saves.size() + 4) / 5));
     rows.push_back("BACK");
   }
   if (page == Settings)
@@ -372,11 +388,11 @@ void Frontend::draw(int w, int h) const {
       rect(24, y, 402, rowHeight() - 3, 0x354c47);
       rect(24, y, 4, rowHeight() - 3, gold);
     }
-    bool asking = page == Library && confirmDelete == offset + i;
+    bool asking = listing() && confirmDelete == offset + i;
     if (asking)
       rect(24, y, 402, rowHeight() - 3, 0x6b2a24);
     label(41, y + 12, rows[i], asking ? paper : i == row ? gold : paper);
-    if (page == Library && i < count() - 2 && !asking) // the delete button
+    if (listing() && i < count() - 2 && !asking) // the delete button
       label(400, y + 12, "X", i == row ? 0xff6a55 : 0x8a6a62);
     if (page == Settings && i == 6) {
       int speed = options.creativeSpeed;
@@ -405,8 +421,9 @@ void Frontend::draw(int w, int h) const {
                 : page == Create   ? "TYPE SEED   R RANDOM   ESC BACK"
                 : page == Settings ? "LEFT/RIGHT ADJUST   ESC BACK"
                 : page == Library  ? "ENTER LOAD   DEL DELETE"
+                : page == Maps     ? "ENTER PLAY   DEL DELETE"
                                    : "UP/DOWN   ENTER   ESC";
-  if (page == Library && confirmDelete >= 0)
+  if (listing() && confirmDelete >= 0)
     hint = "ENTER TO DELETE   UP/DOWN KEEP";
   label(28, 439, message.empty() ? hint : message,
         message.empty() ? paper : gold);
@@ -430,6 +447,25 @@ void Frontend::draw(int w, int h) const {
           gold);
     label(477, 123, "F10   SETTINGS", mint);
     label(477, 158, "F3    WEATHER FX", mint);
+  } else if (page == Maps) {
+    rect(458, 0, 324, 290, ink, .93);
+    rect(458, 0, 324, 4, mint);
+    label(476, 26, "HOW MAPS WORK", paper, 3);
+    // At this size 25 characters fit across the panel.
+    int y = 70;
+    for (auto [text, c] : {pair{"PLAYING A MAP STARTS", mint},
+                           {"A NEW WORLD FROM IT.", mint},
+                           {"", 0},
+                           {"PAUSE / EXPORT MAP SAVES", paper},
+                           {"YOUR WORLD AS A MAP.", paper},
+                           {"PLAYERS START WHERE", paper},
+                           {"YOU STOOD.", paper},
+                           {"", 0},
+                           {"SHARE .ASHMAP FILES", gold},
+                           {"FROM THE MAPS FOLDER.", gold}}) {
+      label(476, y, text, c);
+      y += *text ? 22 : 12;
+    }
   } else if (page == Home) {
     rect(461, 387, 319, 93, ink, .88);
     label(479, 406, "F10  SETTINGS", mint);

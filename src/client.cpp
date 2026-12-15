@@ -270,6 +270,12 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
   // The pause menu. Offline the world stops while it is open; online the
   // server keeps going, so we keep sending (empty) input.
   bool paused = false;
+  // Captures can show a menu page over the game (ASHLINE_MENU = a
+  // Frontend::Page number), to check how menus look.
+  if (const char *page = getenv("ASHLINE_MENU"); page && launch.capture) {
+    paused = menu.playing = menu.solo = true;
+    menu.open(Frontend::Page(atoi(page)));
+  }
   SessionEnd end = SessionEnd::QuitGame;
 
   // --- Game loop: one iteration per drawn frame -----------------------------
@@ -315,6 +321,23 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
       paused = false;
       menu.closed = false;
       SDL_SetWindowRelativeMouseMode(platform.window, true);
+    }
+    if (menu.exportMap) { // pause menu: save this world as a custom map
+      menu.exportMap = false;
+      if (db) {
+        auto &me = g.people.at(c.id);
+        try {
+          db->save(g);
+          string file = nextMapFile("maps");
+          db->exportMap(file, {me.x, me.y, me.z});
+          string name = filesystem::path(file).filename().string();
+          for (auto &ch : name)
+            ch = toupper((unsigned char)ch);
+          menu.message = "SAVED MAPS/" + name;
+        } catch (const exception &) {
+          menu.message = "COULD NOT SAVE THE MAP";
+        }
+      }
     }
     if (menu.toTitle || menu.quit) {
       end = menu.toTitle ? SessionEnd::ToTitle : SessionEnd::QuitGame;

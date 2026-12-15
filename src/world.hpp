@@ -194,6 +194,9 @@ struct World {
   bool climate = false; // terrain v8: biomes follow heat, rain and ruggedness
   bool tallPines = false; // terrain v9: pines 7-9 m tall instead of 5
   bool allowCreative = true;
+  // Where new and respawning players appear. Custom maps choose their own
+  // (Store reads it from the save's map_spawn table).
+  Point spawn{.5, 19, .5};
   bool raids = false; // Sky Front: airships bomb the ground (flight.cpp)
   bool chase = false; // local view preference, never replicated
   // Solo daylight can shift independently of weather and elapsed timers.

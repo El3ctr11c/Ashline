@@ -259,5 +259,39 @@ int main() {
     CHECK(forest.fellTree(wall) == 1 &&
           forest.get({wall[0], wall[1] + 1, wall[2]}) == Log);
   }
+  {
+    // Custom maps: export a world, list it, and start a new world from it.
+    auto root = std::filesystem::temp_directory_path() / "ashline-map-test";
+    std::filesystem::remove_all(root);
+    auto worlds = root / "worlds", maps = root / "maps";
+    auto made = nextWorld(worlds, 4343);
+    string mapFile;
+    {
+      Game g;
+      Store db(made.file, g, 4343);
+      auto &maker = g.people["maker"];
+      maker = db.load("maker");
+      maker.bag[Rock] = 50;
+      g.w.put({3, 40, 3}, Brick); // something built
+      db.save(g);
+      mapFile = nextMapFile(maps);
+      db.exportMap(mapFile, {12.5, 30, -7.5});
+    }
+    std::filesystem::rename(mapFile, maps / "castle_run.ashmap");
+    auto listed = savedMaps(maps);
+    CHECK(listed.size() == 1 && listed[0].name == "CASTLE RUN" &&
+          listed[0].seed == 4343);
+    string started = worldFromMap(listed[0].file, worlds);
+    CHECK(std::filesystem::exists(listed[0].file)); // the map stays
+    {
+      Game g;
+      Store db(started, g, 1);
+      CHECK(g.w.seed == 4343 && g.w.get({3, 40, 3}) == Brick);
+      CHECK(g.w.spawn == (Point{12.5, 30, -7.5}));
+      Player maker = db.load("maker"); // characters are not in the map
+      CHECK(maker.bag[Rock] == 0 && maker.x == 12.5 && maker.z == -7.5);
+    }
+    std::filesystem::remove_all(root);
+  }
   cout << "Simulation passed\n";
 }

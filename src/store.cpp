@@ -159,6 +159,19 @@ Store::Store(string file, Game &g, int seed, bool solo) : solo(solo) {
       throw runtime_error("Cannot read daylight setting");
   }
   g.w.time = g.clock;
+  // Custom maps (exportMap) carry their own spawn point.
+  sql("CREATE TABLE IF NOT EXISTS map_spawn(x,y,z)");
+  if (sqlite3_exec(
+          db, "SELECT x,y,z FROM map_spawn LIMIT 1",
+          [](void *d, int, char **v, char **) {
+            auto &at = *static_cast<Point *>(d);
+            for (int i = 0; i < 3; i++)
+              at[i] = clamp(atof(v[i]), -1e6, 1e6);
+            return 0;
+          },
+          &spawn, nullptr))
+    throw runtime_error("Cannot read spawn point");
+  g.w.spawn = spawn;
   sql("CREATE TABLE IF NOT EXISTS fleet(id INTEGER PRIMARY KEY,data TEXT)");
   if (g.w.richTerrain) // airships are built, not found (the save may say more)
     for (auto &ship : g.w.ships)
@@ -188,7 +201,7 @@ Store::Store(string file, Game &g, int seed, bool solo) : solo(solo) {
 }
 Player Store::load(string id) {
   Player p;
-  p.y = 19;
+  p.x = spawn[0], p.y = spawn[1], p.z = spawn[2];
   p.in.pitch = .075;
   sqlite3_stmt *s = nullptr;
   if (sqlite3_prepare_v2(db, "SELECT data FROM players WHERE id=?", -1, &s,
@@ -207,6 +220,29 @@ Player Store::load(string id) {
   p.lead = noPin;
   p.feedback = 0;
   return p;
+}
+void Store::exportMap(const string &file, Point at) {
+  // VACUUM INTO writes a compact copy of the whole database.
+  char *q = sqlite3_mprintf("VACUUM INTO %Q", file.c_str());
+  string copy = q;
+  sqlite3_free(q);
+  sql(copy);
+  sqlite3 *map = nullptr;
+  if (sqlite3_open(file.c_str(), &map) != SQLITE_OK) {
+    sqlite3_close(map);
+    throw runtime_error("Cannot write map");
+  }
+  // A map has no characters (each player starts fresh at its spawn) and
+  // no solo-only settings.
+  ostringstream s;
+  s << setprecision(17) << "PRAGMA journal_mode=DELETE;"
+    << "DELETE FROM players;DROP TABLE IF EXISTS daylight;"
+    << "DELETE FROM map_spawn;INSERT INTO map_spawn VALUES(" << at[0] << ","
+    << at[1] << "," << at[2] << ")";
+  int rc = sqlite3_exec(map, s.str().c_str(), nullptr, nullptr, nullptr);
+  sqlite3_close(map);
+  if (rc != SQLITE_OK)
+    throw runtime_error("Cannot write map");
 }
 void Store::save(Game &g) {
   sql("BEGIN IMMEDIATE");
