@@ -14,6 +14,8 @@ extern const int finishes[];
 // Extra texture slots after Sand. These are only looks chosen while
 // meshing (snow on terrain, meadow grass, snowy pines), never saved blocks.
 constexpr int redwoodEnd = Count; // texture only, never a saved block
+constexpr int dryGrass = Count + 1, bogGrass = Count + 2; // savanna, marsh
+constexpr int TextureSlots = Count + 3;
 constexpr int frost = Sand + 1, pasture = Sand + 2, winterPine = Sand + 3;
 
 // Set the current OpenGL colour; `f` scales brightness.
@@ -29,5 +31,5 @@ void label(int x, int y, std::string word, int c, int s = 2);
 // Axis-aligned box: corner (x, y, z), size r x h x r.
 void box(double x, double y, double z, double r, double h, int c);
 // Shaded box centred on x/z, standing on y: w wide, h tall, depth deep.
-void part(double x, double y, double z, double w, double h, double depth,
-          int c, GLuint texture = 0);
+void part(double x, double y, double z, double w, double h, double depth, int c,
+          GLuint texture = 0);

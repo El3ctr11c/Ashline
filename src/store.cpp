@@ -92,12 +92,13 @@ Store::Store(string file, Game &g, int seed, bool solo) : solo(solo) {
   // sites.
   sql("CREATE TABLE IF NOT EXISTS terrain_version(v INTEGER);"
       "INSERT INTO terrain_version SELECT CASE WHEN EXISTS(SELECT 1 FROM "
-      "sqlite_master WHERE type='table' AND name='meta') THEN 1 ELSE 6 END "
+      "sqlite_master WHERE type='table' AND name='meta') THEN 1 ELSE 7 END "
       "WHERE NOT EXISTS(SELECT 1 FROM terrain_version)");
   if (sqlite3_exec(
           db, "SELECT v FROM terrain_version",
           [](void *d, int, char **v, char **) {
             static_cast<World *>(d)->groves = atoi(v[0]) >= 6;
+            static_cast<World *>(d)->coasts = atoi(v[0]) >= 7;
             static_cast<World *>(d)->richTerrain = atoi(v[0]) >= 5;
             static_cast<World *>(d)->varied = atoi(v[0]) >= 4;
             static_cast<World *>(d)->biomes = atoi(v[0]) >= 3;

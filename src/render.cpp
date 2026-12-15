@@ -151,6 +151,10 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
     PROFILE("river");
     riverSurface(w, p, g.clock);
   }
+  {
+    PROFILE("sea");
+    seaSurface(w, p, g.clock);
+  }
   glDisable(GL_LIGHTING);
   glDisable(GL_LIGHT0);
   glDisable(GL_LIGHT1);

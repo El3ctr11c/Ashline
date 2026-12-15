@@ -90,4 +90,32 @@ int main() {
     CHECK(legacy.w.generate({10, 0}) == w.generate({10, 0}));
   }
   filesystem::remove(file);
+
+  // Terrain 7: seas, beaches, islands, marsh and savanna.
+  World coast;
+  coast.richTerrain = coast.groves = coast.coasts = true;
+  CHECK(coast.sea(0, 0) == 0 && coast.sea(0, 150) == 0); // spawn is inland
+  CHECK(coast.biome(160, -160) == Biome::Savanna);
+  CHECK(coast.biome(-160, 160) == Biome::Marsh);
+  // South of spawn on seed 73: land, then a sand beach, then open sea.
+  int beach = 0;
+  for (int z = 300; z < 420 && !beach; z++)
+    if (coast.sea(0, z) > 0 && coast.height(0, z) <= WaterLevel + 1 &&
+        coast.height(0, z) + 1 >= WaterLevel)
+      beach = z;
+  CHECK(beach > 300);
+  CHECK(coast.get({0, coast.height(0, beach), beach}) == Sand);
+  CHECK(coast.biome(0, 450) == Biome::Ocean || coast.biome(0, 450) == Biome::Island);
+  CHECK(coast.water(0.5, 450.5) && coast.swimming(0.5, 15, 450.5));
+  // Islands rise out of the sea somewhere within a kilometre.
+  int islands = 0;
+  for (int x = -1000; x < 1000; x += 16)
+    for (int z = -1000; z < 1000; z += 16)
+      islands += coast.biome(x, z) == Biome::Island &&
+                 coast.height(x, z) + 1 > WaterLevel;
+  CHECK(islands > 20);
+  // Older worlds keep their terrain: no coasts unless the save says so.
+  World old;
+  old.richTerrain = old.groves = true;
+  CHECK(old.sea(0, 450) == 0 && !old.water(0.5, 450.5));
 }

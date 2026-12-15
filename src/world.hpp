@@ -46,9 +46,9 @@ struct Recipe {
 };
 extern const Recipe recipes[Count - Generator];
 const Recipe &recipeFor(int id); // valid block or tool recipe
-std::string cost(int type); // e.g. "4 ROCK + 2 IRON", for the HUD
+std::string cost(int type);      // e.g. "4 ROCK + 2 IRON", for the HUD
 int forgeOre(int product);
-bool hasRecipe(int type);   // can `type` be built from materials?
+bool hasRecipe(int type); // can `type` be built from materials?
 // --- Wildlife, projectiles and explosions (field.cpp) ---------------------
 // Animals are not stored: wildlife() works out where each one is from the
 // seed, the clock and nearby players, so the server and every client agree
@@ -138,9 +138,28 @@ struct Airship {
 unsigned positionHash(int x, int z, int seed);
 
 // --- Landscape (worldgen.cpp) ---------------------------------------------
-enum class Biome { Forest, Snow, Desert, Mountain, Meadow, Sequoia, Wildflowers };
-inline constexpr const char *regionNames[] = {"FOREST", "SNOWFIELDS", "DESERT",
-                                              "MOUNTAINS", "MEADOW", "SEQUOIA GROVE", "WILDFLOWER VALE"};
+// The last three are never region kinds: they are where the sea takes over
+// (terrain version 7), so biome() reports them instead.
+enum class Biome {
+  Forest,
+  Snow,
+  Desert,
+  Mountain,
+  Meadow,
+  Sequoia,
+  Wildflowers,
+  Marsh,   // low, flat wetland full of pools, reeds and dead trees
+  Savanna, // dry golden grass with flat-topped trees
+  Ocean,
+  Beach,
+  Island
+};
+inline constexpr const char *regionNames[] = {
+    "FOREST",  "SNOWFIELDS",    "DESERT",          "MOUNTAINS",
+    "MEADOW",  "SEQUOIA GROVE", "WILDFLOWER VALE", "MARSH",
+    "SAVANNA", "OCEAN",         "BEACH",           "ISLAND"};
+// The height of the top of every river, pool and sea.
+inline constexpr double WaterLevel = 17;
 // The original river: its centre line x and its width, both at a given z.
 inline double riverCenter(double z) {
   return 27 + 5 * std::sin(z * .054) + 3 * std::sin(z * .104);
@@ -162,6 +181,7 @@ struct World {
   // switches it on (store.cpp), so tests and old saves keep their terrain.
   bool richTerrain = false;
   bool groves = false; // terrain v6: sequoias and wildflower valleys
+  bool coasts = false; // terrain v7: oceans, beaches, islands, marsh, savanna
   bool allowCreative = true;
   bool raids = false; // Sky Front: airships bomb the ground (flight.cpp)
   bool chase = false; // local view preference, never replicated
@@ -176,7 +196,7 @@ struct World {
     int target = isNight(tick) ? 0 : dayTicks / 2;
     sunOffset = (target + dayTicks - tick) % dayTicks;
   }
-  int time = 0;       // clock of the latest advance()
+  int time = 0; // clock of the latest advance()
 
   // --- Landscape (worldgen.cpp) -------------------------------------------
   Biome biome(int x, int z) const;
@@ -186,6 +206,12 @@ struct World {
   }
   double channel(double z) const;        // x of the river centre at z
   double bank(double x, double z) const; // < 0 inside the river
+  // How much of the open sea (x, z) is in: 0 on land, 1 well out at sea.
+  // Spawn always sits on a big continent; past it lie coasts, the sea and
+  // its islands.
+  double sea(double x, double z) const;
+  // Is there open water (river, marsh pool or sea) over column (x, z)?
+  bool water(double x, double z) const;
   bool swimming(double x, double y, double z) const;
   bool sheltered(Cell p); // is there a roof above p?
 

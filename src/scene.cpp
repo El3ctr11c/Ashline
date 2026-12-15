@@ -130,6 +130,8 @@ void riverSurface(const World &w, const Player &p, int clock) {
            b = w.channel(z + 1) + channel * 144.;
     if (abs(p.x - a) > 76)
       continue;
+    if (w.coasts && w.sea(a, z) > 0)
+      continue; // where the river meets the sea, seaSurface draws the water
     double u = riverWidth(z) + 1.7, v = riverWidth(z + 1) + 1.7;
     for (int n = -12; n < 12; n++) {
       double shimmer = .87 + .055 * cos(z * 3.2 + n * .61 + t * 2) +
@@ -152,6 +154,133 @@ void riverSurface(const World &w, const Player &p, int clock) {
   glEnd();
   glDisable(GL_BLEND);
 }
+
+// --- The sea -----------------------------------------------------------------
+// The water surface is a flat sheet at WaterLevel made of 2 m squares. It
+// only has to cover cells where the ground dips below the water: where the
+// ground is higher, the sheet is hidden underneath it anyway.
+//
+// Deciding which squares are wet needs the ground height at many points,
+// which is slow, so the answers are kept per 16 m tile and only a few new
+// tiles are worked out each frame.
+namespace {
+constexpr int TileSize = 16, Square = 2, Squares = TileSize / Square;
+struct WaterTile {
+  // Water depth of each square in metres; 0 or less means dry.
+  array<float, Squares * Squares> depth{};
+  array<bool, Squares * Squares> marsh{}; // murky marsh water, not sea
+};
+map<pair<int, int>, WaterTile> waterTiles;
+
+WaterTile measureTile(const World &w, int tx, int tz) {
+  WaterTile t;
+  int X = tx * TileSize, Z = tz * TileSize;
+  // Ground height on a 1 m grid covering the tile and its far edges.
+  float ground[TileSize + 1][TileSize + 1];
+  for (int i = 0; i <= TileSize; i++)
+    for (int j = 0; j <= TileSize; j++)
+      ground[i][j] = w.relief(X + i, Z + j);
+  for (int i = 0; i < Squares; i++)
+    for (int j = 0; j < Squares; j++) {
+      int x = X + i * Square, z = Z + j * Square;
+      float lowest = 99, total = 0;
+      for (int a = 0; a <= Square; a++)
+        for (int b = 0; b <= Square; b++) {
+          float g = ground[i * Square + a][j * Square + b];
+          lowest = min(lowest, g);
+          total += g;
+        }
+      double cx = x + 1, cz = z + 1;
+      bool sea = w.sea(cx, cz) > 0,
+           marsh = !sea && w.biome(cx, cz) == Biome::Marsh;
+      // Rivers have their own surface (riverSurface), except at sea.
+      // The ground surface lies about 1 m above relief().
+      if (lowest + 1 >= WaterLevel || !(sea || marsh) ||
+          (marsh && w.rivers && w.bank(cx, cz) < 2))
+        continue;
+      t.depth[i * Squares + j] = max(
+          .05f, float(WaterLevel) - 1 - total / ((Square + 1) * (Square + 1)));
+      t.marsh[i * Squares + j] = marsh;
+    }
+  return t;
+}
+} // namespace
+
+void seaSurface(const World &w, const Player &p, int clock) {
+  if (!w.coasts)
+    return;
+  // A different world (or seed) has different water: start over.
+  static int lastSeed = 0;
+  if (w.seed != lastSeed) {
+    waterTiles.clear();
+    lastSeed = w.seed;
+  }
+  int px = floor(p.x / TileSize), pz = floor(p.z / TileSize);
+  const int reach = 4; // tiles each way: just past the fog
+  // Work out up to three missing tiles, nearest first.
+  int budget = 3;
+  for (int ring = 0; ring <= reach && budget; ring++)
+    for (int i = -ring; i <= ring && budget; i++)
+      for (int j = -ring; j <= ring && budget; j++)
+        if (max(abs(i), abs(j)) == ring &&
+            !waterTiles.count({px + i, pz + j})) {
+          waterTiles[{px + i, pz + j}] = measureTile(w, px + i, pz + j);
+          budget--;
+        }
+  // Forget tiles far behind, so the cache does not grow forever.
+  if (waterTiles.size() > 600)
+    for (auto it = waterTiles.begin(); it != waterTiles.end();)
+      it = max(abs(it->first.first - px), abs(it->first.second - pz)) > 12
+               ? waterTiles.erase(it)
+               : next(it);
+
+  double t = clock / 60.;
+  // Gentle swell: the sheet rises and falls a few centimetres, so the
+  // waterline creeps up and down the beach.
+  auto swell = [&](double x, double z) {
+    return WaterLevel - .02 + .05 * sin(t * 1.1 + x * .21 + z * .13) +
+           .025 * sin(t * 1.9 - x * .37 + z * .29);
+  };
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glNormal3f(0, 1, 0);
+  glBegin(GL_QUADS);
+  for (int i = -reach; i <= reach; i++)
+    for (int j = -reach; j <= reach; j++) {
+      auto found = waterTiles.find({px + i, pz + j});
+      if (found == waterTiles.end())
+        continue;
+      auto &tile = found->second;
+      for (int a = 0; a < Squares; a++)
+        for (int b = 0; b < Squares; b++) {
+          float depth = tile.depth[a * Squares + b];
+          if (depth <= 0)
+            continue;
+          double x = (px + i) * TileSize + a * Square,
+                 z = (pz + j) * TileSize + b * Square;
+          double shimmer =
+              .9 + .06 * sin(x * .7 + t * 1.6) + .05 * cos(z * .9 - t * 1.3);
+          if (tile.marsh[a * Squares + b])
+            color(0x3e4a33, shimmer * .9, .9); // still, peaty water
+          else if (depth < .45)                // breaking surf over the sand
+            color(0x9fc4bd, shimmer * (.9 + .15 * sin(t * 1.1 + x * .21)), .62);
+          else
+            color(depth < 2.5 ? 0x3f7f80
+                  : depth < 5 ? 0x2c5f6c
+                              : 0x1e4659,
+                  shimmer, .84);
+          bool still = tile.marsh[a * Squares + b];
+          for (auto [dx, dz] :
+               {pair{0, 0}, {Square, 0}, {Square, Square}, {0, Square}}) {
+            double y = still ? WaterLevel - .02 : swell(x + dx, z + dz);
+            glVertex3d(x + dx, y, z + dz);
+          }
+        }
+    }
+  glEnd();
+  glDisable(GL_BLEND);
+}
+
 void rainLines(const Player &p, int clock, double rain, bool snow) {
   if (rain <= 0)
     return;

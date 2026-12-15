@@ -18,7 +18,7 @@
 #include <random>
 using namespace std;
 
-static GLuint tex[Count+1]; // one texture per block id (+ finishes)
+static GLuint tex[TextureSlots]; // one texture per block id (+ finishes)
 
 static void upload(int b, const unsigned char *pix) {
   glBindTexture(GL_TEXTURE_2D, tex[b]);
@@ -30,18 +30,22 @@ static void upload(int b, const unsigned char *pix) {
 
 GLuint blockTexture(int b) {
   // Generated texture names also include unpainted items and terrain finishes.
-  return (b >= Soil && b <= Sand) || (b >= Coal && b <= Plaster) || (b>=Redwood && b<=MossStone) ? tex[b] : 0;
+  return (b >= Soil && b <= Sand) || (b >= Coal && b <= Plaster) ||
+                 (b >= Redwood && b <= MossStone)
+             ? tex[b]
+             : 0;
 }
 
 // Paints every block's pixel-art texture (textures.cpp) and uploads it.
 static void textures() {
-  glGenTextures(Count+1, tex);
+  glGenTextures(TextureSlots, tex);
   unsigned char pix[16 * 16 * 3];
   for (int b = 1; b <= winterPine; b++) {
     paintBlockTexture(b, pix);
     upload(b, pix);
   }
-  for (int b : {int(Redwood),int(MossStone),int(SequoiaLeaves),redwoodEnd}) {
+  for (int b : {int(Redwood), int(MossStone), int(SequoiaLeaves), redwoodEnd,
+                dryGrass, bogGrass}) {
     paintBlockTexture(b, pix);
     upload(b, pix);
   }
@@ -65,8 +69,13 @@ static void landscape(World &w, ChunkKey k) {
           (zone == Biome::Mountain && (t.a[1] + t.b[1] + t.c[1]) / 3 >= 38 &&
            t.a[1] >= w.height(x, z) - 3))
         t.material = frost;
-      else if ((zone == Biome::Meadow || zone == Biome::Wildflowers) && t.material == Grass)
+      else if ((zone == Biome::Meadow || zone == Biome::Wildflowers) &&
+               t.material == Grass)
         t.material = pasture;
+      else if (zone == Biome::Savanna && t.material == Grass)
+        t.material = dryGrass;
+      else if (zone == Biome::Marsh && t.material == Grass)
+        t.material = bogGrass;
     }
   sort(faces.begin(), faces.end(),
        [](auto &a, auto &b) { return a.material < b.material; });
@@ -342,14 +351,30 @@ static void vegetation(World &w, ChunkKey k) {
         sin(x * .49) + cos(z * .37) > -.68)
       blossom(x, y, z, w.seed);
     bool ferns = biome == Biome::Sequoia;
+    // Savanna grass grows tall and golden; marsh reeds taller still, some
+    // with brown cattail heads.
+    bool dry = biome == Biome::Savanna, reeds = biome == Biome::Marsh;
+    double tall = reeds ? .55 : dry ? .3 : .08;
+    int tip = ferns   ? 0x59914b
+              : dry   ? (i % 3 ? 0xc9a85a : 0xa88f4c)
+              : reeds ? (i % 3 ? 0x6d7d45 : 0x8a8a52)
+              : i % 4 ? 0xa3a55a
+                      : 0xc5ac60;
     for (int j = 0; j < 6; j++) {
       double a = j * 2.4, dx = cos(a), dz = sin(a), r = (rng() % 100) * .0014;
+      double top = y + tall + (rng() % 100) * .002 * (1 + 3 * (dry || reeds));
       color(0x474926);
       glVertex3d(x + dx * r - .03 * dz, y - .05, z + dz * r + .03 * dx);
       glVertex3d(x + dx * r + .03 * dz, y - .05, z + dz * r - .03 * dx);
-      color(ferns ? 0x59914b : i % 4 ? 0xa3a55a : 0xc5ac60);
-      glVertex3d(x + dx * (r + .08), y + .08 + (rng() % 100) * .002,
-                 z + dz * (r + .08));
+      color(tip);
+      glVertex3d(x + dx * (r + .08), top, z + dz * (r + .08));
+      if (reeds && j < 2 && i % 4 == 0) { // a cattail: a small brown spike
+        double cx = x + dx * (r + .08), cz = z + dz * (r + .08);
+        color(0x5a3b22);
+        glVertex3d(cx - .03, top - .2, cz);
+        glVertex3d(cx + .03, top - .2, cz);
+        glVertex3d(cx, top + .02, cz);
+      }
     }
   }
   glEnd();
@@ -368,7 +393,7 @@ static GLuint compileChunk(World &w, ChunkKey k) {
   glNewList(id, GL_COMPILE);
   int prev = 0;
   for (auto &q : quads) {
-    int texture = q.block == Redwood && q.side/2 == 1 ? redwoodEnd : q.block;
+    int texture = q.block == Redwood && q.side / 2 == 1 ? redwoodEnd : q.block;
     if (texture != prev) {
       if (prev)
         glEnd();
@@ -389,9 +414,9 @@ static GLuint compileChunk(World &w, ChunkKey k) {
         p[j] += a * q.u[j] + b * q.v[j];
       double u = p[q.side / 2 == 0 ? 2 : 0], v = p[q.side / 2 == 1 ? 2 : 1];
       if (texture == Redwood)
-        glTexCoord2d(u*.8,v*.23);
+        glTexCoord2d(u * .8, v * .23);
       else
-        glTexCoord2d(u,v);
+        glTexCoord2d(u, v);
       glVertex3iv(p.data());
     }
   }

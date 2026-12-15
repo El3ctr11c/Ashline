@@ -43,11 +43,27 @@ int patchColor(World &w, int x, int z, int &top) {
     top = y;
     if (w.rivers && w.bank(x + .5, z + .5) < 0 && y <= h)
       return 0x3d7fae; // river water
-    if (b == Grass)
-      return w.snowy(x, z, y) ? 0xe8eef0 : 0x6f9446;
+    if (w.coasts && y <= h && h + 1 < WaterLevel && w.water(x + .5, z + .5)) {
+      if (w.biome(x, z) == Biome::Marsh)
+        return 0x46573c; // marsh pool
+      // The sea: paler in the shallows, darker in deep water.
+      double deep = clamp((WaterLevel - 1 - w.relief(x, z)) / 8, 0., 1.);
+      return int(0x5c + (0x1f - 0x5c) * deep) * 65536 +
+             int(0x9c + (0x50 - 0x9c) * deep) * 256 +
+             int(0xa8 + (0x78 - 0xa8) * deep);
+    }
+    if (b == Grass) {
+      if (w.snowy(x, z, y))
+        return 0xe8eef0;
+      auto zone = w.biome(x, z);
+      return zone == Biome::Savanna ? 0xa89452
+             : zone == Biome::Marsh ? 0x58683a
+                                    : 0x6f9446;
+    }
     if (b == Redwood || b == SequoiaLeaves)
       return 0x204d37;
-    if (b == MossStone) return 0x68764d;
+    if (b == MossStone)
+      return 0x68764d;
     if (b == PineLeaves)
       return 0x2f5a3c;
     if (isMachine(b))

@@ -275,6 +275,25 @@ static void placeCamera(Game &g, Player &p, const Launch &l,
     p.in.pitch = scene == "grove" ? .16 : scene == "flowers" ? -.18 : .46;
     g.clock = 2800;
   }
+  // Terrain 7: the south coast, an island, and the marsh and savanna.
+  if (scene == "beach" || scene == "island" || scene == "sea" ||
+      scene == "marsh" || scene == "savanna") {
+    p.creative = true;
+    struct View {
+      double x, z, up, yaw, pitch;
+    };
+    View v = scene == "beach"    ? View{2, 368, 2.5, 0, -.06}
+             : scene == "island" ? View{254, 350, 3, 4.71, -.08}
+             : scene == "sea"    ? View{2, 322, 12, 3.14, -.3}
+             // marsh pools, then savanna acacias
+             : scene == "marsh" ? View{-146, 172, 7, 0, -.35}
+                                : View{160, -150, 1.5, .4, -.08};
+    p.x = v.x, p.z = v.z;
+    p.y = max(WaterLevel, g.w.relief(floor(v.x), floor(v.z))) + v.up;
+    p.in.yaw = v.yaw;
+    p.in.pitch = v.pitch;
+    g.clock = 2800;
+  }
   if (scene == "stag") {
     p.creative = true;
     p.x = 9;
@@ -301,15 +320,16 @@ void startLocalGame(Game &g, unique_ptr<Store> &db, const Launch &l,
     setupFactory(g, p, s.startLab);
     db->save(g);
   }
-  if (l.capture && (l.scene == "bench" || l.scene == "sword" || l.scene == "forge")) {
+  if (l.capture &&
+      (l.scene == "bench" || l.scene == "sword" || l.scene == "forge")) {
     p.x = p.z = .5;
     p.y = 19;
     p.in.pitch = -.37;
     p.bag[IronOre] = 4;
     p.bag[Sticks] = p.bag[Rock] = 2;
-    g.w.put({0,19,-2}, Bench);
-    g.w.put({1,19,-2}, Forge);
-    auto &forge = g.w.machines.at({1,19,-2});
+    g.w.put({0, 19, -2}, Bench);
+    g.w.put({1, 19, -2}, Forge);
+    auto &forge = g.w.machines.at({1, 19, -2});
     forge.input = 6;
     forge.item = Ingot;
     forge.charge = 8;

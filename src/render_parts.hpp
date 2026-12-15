@@ -17,6 +17,9 @@ void drawChunks();
 // --- scene.cpp --------------------------------------------------------------
 void skyTraffic(Game &g, Player &p, int tick); // airships and projectiles
 void riverSurface(const World &w, const Player &p, int clock);
+// The sea and marsh pools (terrain version 7): water wherever the ground
+// dips below WaterLevel on a coast or in a marsh.
+void seaSurface(const World &w, const Player &p, int clock);
 void rainLines(const Player &p, int clock, double rain, bool snow);
 void machinery(World &w, Player &p, int clock);
 void wires(World &w, const Player &p, int clock, bool editing);

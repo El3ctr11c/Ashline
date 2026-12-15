@@ -35,7 +35,7 @@ void receiveFromServer(RemoteSession &r, Game &g, ClientState &c) {
     s >> type;
     if (type == 'W')
       s >> g.w.seed >> g.w.allowCreative >> g.w.rivers >> g.w.biomes >>
-          g.w.varied >> g.w.richTerrain >> g.w.groves;
+          g.w.varied >> g.w.richTerrain >> g.w.groves >> g.w.coasts;
     if (type == 'E') {
       Cell p;
       int b;

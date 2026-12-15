@@ -24,18 +24,24 @@ struct Region {
   Biome kind;
   double strength;
 };
-static Region region(int x, int z, int seed, bool varied, bool groves) {
+static Region region(int x, int z, int seed, bool varied, bool groves,
+                     bool coasts) {
   if (abs(x) < 54 && abs(z) < 54)
     return {Biome::Forest, 1};
   double phase = (unsigned(seed) % 1000) * .00628;
   double u = x + 12 * sin(z * .034 + phase) + 4 * sin(z * .071);
   double v = z + 12 * cos(x * .027 - phase) + 4 * sin(x * .066);
   int i = round(u / 160), j = round(v / 160);
-  Biome kind = Biome(positionHash(i, j, seed ^ 837) % (groves ? 7 : 5));
+  int kinds = coasts ? 9 : groves ? 7 : 5; // newer terrain, more kinds
+  Biome kind = Biome(positionHash(i, j, seed ^ 837) % kinds);
   if (groves && i == -1 && j == -1)
     kind = Biome::Sequoia;
   if (groves && i == 1 && j == 1)
     kind = Biome::Wildflowers;
+  if (coasts && i == 1 && j == -1)
+    kind = Biome::Savanna;
+  if (coasts && i == -1 && j == 1)
+    kind = Biome::Marsh;
   if (!i && !j)
     kind = Biome::Forest;
   if (!i && j == -1)
@@ -77,8 +83,54 @@ double World::channel(double z) const {
 double World::bank(double x, double z) const {
   return abs(remainder(x - channel(z), 144.)) - riverWidth(z);
 }
+// --- Seas and islands (terrain version 7) -----------------------------------
+
+// Smooth value noise: random values 0..1 at grid points `s` metres apart,
+// blended with a smoothstep so broad shapes have no creases.
+static double smoothNoise(double x, double z, double s, int seed) {
+  x /= s, z /= s;
+  int i = floor(x), j = floor(z);
+  double u = x - i, v = z - j;
+  u = u * u * (3 - 2 * u), v = v * v * (3 - 2 * v);
+  auto r = [&](int a, int b) {
+    return (positionHash(i + a, j + b, seed) % 1000) / 1000.;
+  };
+  return lerp(lerp(r(0, 0), r(1, 0), u), lerp(r(0, 1), r(1, 1), u), v);
+}
+double World::sea(double x, double z) const {
+  if (!coasts)
+    return 0;
+  // "Land potential": high inland, low out at sea. Two scales of noise
+  // give big continents with ragged bays and headlands.
+  double land = .65 * smoothNoise(x, z, 330, seed ^ 0x5ea) +
+                .35 * smoothNoise(x, z, 95, seed ^ 0x5eb);
+  // Everything within about 200 m of spawn is land.
+  land += clamp((270 - hypot(x, z)) / 80, 0., 1.);
+  // Every world has one sure sea past ~300 m, in a direction picked by the
+  // seed (south on the original seed 73), so there is always a coast to find.
+  double a = seed == 73 ? 1.5708 : (positionHash(3, 31, seed) % 628) * .01;
+  land -= .5 * clamp((x * cos(a) + z * sin(a) - 280) / 110, 0., 1.);
+  return clamp((.44 - land) / .3, 0., 1.); // the wider, the gentler the shore
+}
+// How much an island rises from the sea floor here: 0 for open sea, up to
+// 1 at an island's heart. Islands are the peaks of a patchy noise field.
+static double islandLift(const World &w, double x, double z) {
+  double n = .75 * smoothNoise(x, z, 64, w.seed ^ 0x15a) +
+             .25 * smoothNoise(x, z, 23, w.seed ^ 0x15b);
+  double t = clamp((n - .6) / .16, 0., 1.);
+  return t * t * (3 - 2 * t);
+}
 Biome World::biome(int x, int z) const {
-  return biomes ? region(x, z, seed, varied, groves).kind : Biome::Forest;
+  if (!biomes)
+    return Biome::Forest;
+  if (coasts) {
+    double s = sea(x, z);
+    if (s > .5)
+      return islandLift(*this, x, z) > .5 ? Biome::Island : Biome::Ocean;
+    if (s > .2)
+      return Biome::Beach;
+  }
+  return region(x, z, seed, varied, groves, coasts).kind;
 }
 // The top solid cell of column (x, z).
 int World::height(int x, int z) const { return int(round(relief(x, z))); }
@@ -102,7 +154,7 @@ double World::relief(int x, int z) const {
              clamp((hypot(x + 6, z + 14) - 8) / 15., 0., 1.);
   double ground = 18 + d * (23 * noise(48) + 6 * noise(11) - 12);
   if (biomes) {
-    auto [kind, f] = region(x, z, seed, varied, groves);
+    auto [kind, f] = region(x, z, seed, varied, groves, coasts);
     if (kind == Biome::Mountain) {
       double ridge = 1 - abs(sin(.052 * x + .021 * z + 1.9 * noise(43)));
       ground = lerp(ground,
@@ -119,22 +171,57 @@ double World::relief(int x, int z) const {
     else if (kind == Biome::Sequoia)
       ground = lerp(ground, 17 + 6 * noise(48) + 2 * noise(12), f);
     else if (kind == Biome::Wildflowers)
-      ground = lerp(ground, 16 + 3 * noise(24) + 8 * pow(sin(.045 * x + .026 * z + noise(30)), 2), f);
+      ground = lerp(ground,
+                    16 + 3 * noise(24) +
+                        8 * pow(sin(.045 * x + .026 * z + noise(30)), 2),
+                    f);
     else if (kind == Biome::Meadow)
       ground = lerp(ground, 16 + 6 * noise(72) + 2 * noise(16), f);
+    else if (kind == Biome::Marsh) // hummocks just above and below water
+      ground = lerp(ground, 14.9 + 1.8 * noise(15) + 1.1 * noise(6), f);
+    else if (kind == Biome::Savanna) // wide, almost flat plains
+      ground = lerp(ground, 18 + 4 * noise(80) + 1.5 * noise(19), f);
   }
-  if (!rivers)
-    return ground;
-  double edge = bank(x + .5, z + .5);
-  if (edge < 6) {
-    double bed = clamp(16.75 + edge * 1.15, 11., 19.);
-    ground = lerp(bed, ground, clamp((edge - 2) / 4., 0., 1.));
+  if (rivers) {
+    double edge = bank(x + .5, z + .5);
+    if (edge < 6) {
+      double bed = clamp(16.75 + edge * 1.15, 11., 19.);
+      ground = lerp(bed, ground, clamp((edge - 2) / 4., 0., 1.));
+    }
+  }
+  if (coasts) {
+    double s = sea(x, z);
+    if (s > 0) {
+      // Out at sea the ground sinks to a sea floor 6-10 m down, and
+      // islands rise from it. Near the shore the land flattens out just
+      // above the water: that strip is the beach.
+      double floor =
+          8 + 3 * noise(27) +
+          islandLift(*this, x, z) * (14 + 6 * noise(14) + 2 * noise(5));
+      ground = lerp(ground, floor, s * s * (3 - 2 * s));
+      // Pull heights toward 16.3 (a walkable surface 17.3 m up, just above
+      // the water), fully at 16.3 and fading out by 1.3 m below and 4.7 m
+      // above it, so the flattening has no edge.
+      double d = ground - (WaterLevel - .7);
+      double t = clamp(d < 0 ? -d / 1.3 : d / 4.7, 0., 1.);
+      double pull = (1 - t * t * (3 - 2 * t)) * .6 * min(1., s * 4);
+      ground -= d * pull;
+    }
   }
   return ground;
 }
+bool World::water(double x, double z) const {
+  if (rivers && bank(x, z) < .9)
+    return true;
+  if (!coasts)
+    return false;
+  // The walkable ground surface lies about 1 m above relief().
+  return relief(floor(x), floor(z)) + 1 < WaterLevel &&
+         (sea(x, z) > 0 || biome(floor(x), floor(z)) == Biome::Marsh);
+}
 bool World::swimming(double x, double y, double z) const {
-  return rivers && y + .55 < 17 && y > relief(floor(x), floor(z)) - .4 &&
-         bank(x, z) < .9;
+  return y + .55 < WaterLevel && y > relief(floor(x), floor(z)) - .4 &&
+         water(x, z);
 }
 // Is there a roof (any block) above p? Rain does not fall on sheltered
 // players.
@@ -223,8 +310,15 @@ static void groundColumns(const World &w, ChunkBuilder &chunk) {
       auto zone = w.biome(X + x, Z + z);
       bool desert = zone == Biome::Desert;
       bool shore = h < 14 || (w.rivers && w.bank(X + x + .5, Z + z + .5) < 2);
+      // Beaches: sand from the sea floor up to a couple of metres above
+      // the water. Marsh pools have muddy soil bottoms instead.
+      bool beach = w.coasts && h <= WaterLevel + 1 &&
+                   (h < 14 || w.sea(X + x, Z + z) > 0);
+      bool mud = zone == Biome::Marsh && h + 1 < WaterLevel;
       int top = Grass;
-      if (desert || (shore && zone != Biome::Snow))
+      if (mud)
+        top = Soil;
+      else if (desert || beach || (shore && zone != Biome::Snow))
         top = Sand;
       else if (zone == Biome::Mountain && h >= 27)
         top = Rock; // bare rock high in the mountains
@@ -239,7 +333,7 @@ static void groundColumns(const World &w, ChunkBuilder &chunk) {
         if (y == h)
           block = top;
         else if (y > h - 3) // the two layers under the top
-          block = desert ? Sand : top == Rock ? Rock : Soil;
+          block = desert || beach ? Sand : top == Rock ? Rock : Soil;
         else if (w.richTerrain) // ore veins
           block = deepBlock(w, X + x, y, Z + z, h);
         else // deep down: rock, with iron ore in about 1 cell of 29
@@ -262,14 +356,18 @@ static void trees(const World &w, ChunkBuilder &chunk) {
            positionHash(a, b, w.seed) % 68))
         continue;
       auto zone = w.biome(a, b);
-      if (zone == Biome::Desert || zone == Biome::Sequoia || zone == Biome::Wildflowers ||
+      if (zone >= Biome::Savanna ||
+          (zone == Biome::Marsh && positionHash(a, b, w.seed ^ 79) % 4) ||
+          zone == Biome::Desert || zone == Biome::Sequoia ||
+          zone == Biome::Wildflowers ||
           (zone == Biome::Meadow && positionHash(a, b, w.seed ^ 78) % 10))
         continue;
       int h = w.height(a, b);
       if (zone == Biome::Mountain && h >= 29)
         continue;
-      if (h < 15 || (w.rivers && w.bank(a, b) < 2))
-        continue;
+      if (h < 15 || (w.rivers && w.bank(a, b) < 2) ||
+          (w.coasts && h <= WaterLevel + 1 && w.sea(a, b) > 0))
+        continue; // not in rivers or on beaches
       for (int y = 3; y <= 7; y++)
         for (int i = -2; i <= 2; i++)
           for (int j = -2; j <= 2; j++)
@@ -277,6 +375,85 @@ static void trees(const World &w, ChunkBuilder &chunk) {
               chunk.set(x + i, h + y, z + j, PineLeaves);
       for (int y = 1; y <= 5; y++)
         chunk.set(x, h + y, z, Log);
+    }
+}
+
+// Terrain 7: trees of the warm and wet places, all built from logs and
+// leaf blocks.
+//  - Palms on beaches and islands: a trunk that leans near the top and a
+//    crown of drooping fronds.
+//  - Acacias in the savanna: a forked trunk under a wide, flat canopy.
+//  - Snags in the marsh: dead trunks with a broken branch or two.
+// Canopies reach 3 m from the trunk, so columns that far outside the chunk
+// are checked too.
+static void warmTrees(const World &w, ChunkBuilder &chunk) {
+  if (!w.coasts)
+    return;
+  int X = chunk.X, Z = chunk.Z;
+  for (int z = -4; z < ChunkSize + 4; z++)
+    for (int x = -4; x < ChunkSize + 4; x++) {
+      int a = X + x, b = Z + z;
+      unsigned roll = positionHash(a, b, w.seed ^ 0x7a1);
+      auto zone = w.biome(a, b);
+      bool palm = zone == Biome::Beach || zone == Biome::Island;
+      int odds = palm                     ? (zone == Biome::Island ? 45 : 110)
+                 : zone == Biome::Savanna ? 240
+                 : zone == Biome::Marsh   ? 90
+                                          : 0;
+      if (!odds || roll % odds)
+        continue;
+      int h = w.height(a, b);
+      if (w.water(a + .5, b + .5) || (w.rivers && w.bank(a, b) < 2))
+        continue;
+      roll /= odds;
+      // A unit step in one of four directions, for leaning and branches.
+      int di[] = {1, 0, -1, 0}, dj[] = {0, 1, 0, -1};
+      if (palm) {
+        int tall = 5 + roll % 3, lean = roll / 3 % 4;
+        int tx = x, tz = z; // where the trunk ends up
+        for (int y = 1; y <= tall; y++) {
+          if (y == tall - 1) // the lean: the top two logs step sideways
+            tx += di[lean], tz += dj[lean];
+          chunk.set(tx, h + y, tz, Log);
+        }
+        int top = h + tall + 1;
+        chunk.set(tx, top, tz, SequoiaLeaves);
+        for (int i = -1; i <= 1; i++)
+          for (int j = -1; j <= 1; j++) {
+            if (!i && !j)
+              continue;
+            int reach = i && j ? 2 : 3; // diagonal fronds are shorter
+            for (int step = 1; step <= reach; step++)
+              chunk.set(tx + i * step, top - (step == reach), tz + j * step,
+                        SequoiaLeaves);
+          }
+      } else if (zone == Biome::Savanna) {
+        int tall = 3 + roll % 2, top = h + tall;
+        for (int y = 1; y <= tall; y++)
+          chunk.set(x, h + y, z, Log);
+        // Two branches fork up and out from the trunk.
+        int fork = roll / 2 % 4, o = (fork + 2) % 4;
+        chunk.set(x + di[fork], top + 1, z + dj[fork], Log);
+        chunk.set(x + di[o], top + 1, z + dj[o], Log);
+        // The canopy: a wide flat oval, with a smaller layer on top.
+        double rx = 2.6 + (roll / 8 % 3) * .3, rz = 3.4 - (roll / 8 % 3) * .3;
+        for (int i = -3; i <= 3; i++)
+          for (int j = -3; j <= 3; j++) {
+            double r = hypot(i / rx, j / rz);
+            if (r <= 1)
+              chunk.set(x + i, top + 2, z + j, SequoiaLeaves);
+            if (r <= .5)
+              chunk.set(x + i, top + 3, z + j, SequoiaLeaves);
+          }
+      } else { // marsh snag
+        int tall = 3 + roll % 4;
+        for (int y = 1; y <= tall; y++)
+          chunk.set(x, h + y, z, Log);
+        for (int n = 0; n < 1 + int(roll / 4 % 2); n++) {
+          int side = (roll / 8 + n * 2) % 4, y = h + tall - 1 - n;
+          chunk.set(x + di[side], y, z + dj[side], Log);
+        }
+      }
     }
 }
 
@@ -327,6 +504,8 @@ static void railDepots(const World &w, ChunkBuilder &chunk) {
     int rail = round((Z + 8 + 24 - sz) / 112.) * 112 - 24 + sz;
     if (w.groves && w.biome(hub, rail) == Biome::Sequoia)
       return;
+    if (w.coasts && w.sea(hub, rail) > 0)
+      return; // no depots on beaches or at sea
     for (int wing : {-1, 1}) {
       int cx = hub + wing * 6, cz = rail + (wing < 0 ? 5 : -4);
       int floorY = w.height(cx, cz) + 1;
@@ -491,8 +670,9 @@ static void ruins(const World &w, ChunkBuilder &chunk) {
           cz = gz * RuinGrid + 16 + int(roll / 9973 % (RuinGrid - 32));
       if (w.groves && w.biome(cx, cz) == Biome::Sequoia)
         continue;
-      if (hypot(cx, cz) < 30 || (w.rivers && w.bank(cx, cz) < 6))
-        continue; // keep spawn and rivers clear
+      if (hypot(cx, cz) < 30 || (w.rivers && w.bank(cx, cz) < 6) ||
+          (w.coasts && w.sea(cx, cz) > 0))
+        continue; // keep spawn, rivers and coasts clear
       int g = w.height(cx, cz) + 1;
       if (g > WorldHeight - 16)
         continue;
@@ -738,7 +918,8 @@ static void resources(const World &w, ChunkBuilder &chunk) {
         else if (w.richTerrain) { // sticks under trees, stones anywhere
           unsigned litter = positionHash(a, b, w.seed ^ 0x5717);
           auto zone = w.biome(a, b);
-          bool wooded = zone == Biome::Forest || zone == Biome::Snow || zone == Biome::Sequoia;
+          bool wooded = zone == Biome::Forest || zone == Biome::Snow ||
+                        zone == Biome::Sequoia;
           if (litter % (wooded ? 45 : 140) == 0)
             chunk.set(x, h + 1, z, Sticks);
           else if (litter % (zone == Biome::Mountain ? 40 : 90) == 1)
@@ -752,6 +933,7 @@ Chunk World::generate(ChunkKey k) const {
   ChunkBuilder chunk{{}, k[0] * ChunkSize, k[1] * ChunkSize};
   groundColumns(*this, chunk);
   trees(*this, chunk);
+  warmTrees(*this, chunk);
   if (groves)
     sequoiaGrove(*this, chunk);
   pumpingStation(*this, chunk);

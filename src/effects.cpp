@@ -40,6 +40,12 @@ void Effects::update(Game &g, string id) {
   }
   double river =
       g.w.rivers ? max(0., 1. - max(0., g.w.bank(p.x, p.z)) / 10.) : 0;
+  // Near the sea, surf: the water noise swells and fades every few seconds
+  // like waves breaking.
+  if (double shore = g.w.sea(p.x, p.z); shore > 0)
+    river =
+        max(river, min(1., shore * 3) *
+                       (.45 + .4 * pow(.5 + .5 * sin(g.clock / 60. * 1.1), 3)));
   double cs = cos(p.in.yaw), sn = sin(p.in.yaw);
   auto spatial = [&](Cell q) {
     double x = q[0] + .5 - p.x, z = q[2] + .5 - p.z,
@@ -65,7 +71,8 @@ void Effects::update(Game &g, string id) {
   for (auto &[name, player] : g.people) {
     auto [it, fresh] = last.try_emplace(name, player.serial);
     if (!fresh && it->second != player.serial) {
-      auto [pan, gain] = spatial(player.fx == Cue::RifleImpact ? player.feet() : player.impact);
+      auto [pan, gain] = spatial(player.fx == Cue::RifleImpact ? player.feet()
+                                                               : player.impact);
       cue(player.fx, pan, name == id ? 1 : gain);
       it->second = player.serial;
     }

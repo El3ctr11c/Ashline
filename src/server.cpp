@@ -93,7 +93,7 @@ int main(int argc, char **argv) try {
           c.output =
               "W " + to_string(g.w.seed) + " " + to_string(g.w.allowCreative) +
               " " + to_string(g.w.rivers) + " " + to_string(g.w.biomes) + " " +
-              to_string(g.w.varied) + " " + to_string(g.w.richTerrain) + " " + to_string(g.w.groves) + "\n";
+              to_string(g.w.varied) + " " + to_string(g.w.richTerrain) + " " + to_string(g.w.groves) + " " + to_string(g.w.coasts) + "\n";
           c.output += "A " + wildlifeState(g.w) + "\n";
           for (auto &[pos, b] : g.w.edits)
             c.output += edit(pos, b);

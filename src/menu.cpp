@@ -1,6 +1,6 @@
 #include "menu.hpp"
-#include "input.hpp"
 #include "gfx.hpp"
+#include "input.hpp"
 #include <SDL3/SDL_opengl.h>
 #include <fstream>
 using namespace std;
@@ -21,8 +21,8 @@ void Options::load() {
 }
 void Options::save() const {
   ofstream("ashline.cfg") << music << " " << effects << " " << sensitivity
-                          << " " << low << " " << fullscreen << " " << pixels << " " << creativeSpeed
-                          << "\n";
+                          << " " << low << " " << fullscreen << " " << pixels
+                          << " " << creativeSpeed << "\n";
 }
 void Frontend::open(Page p) {
   draggingSpeed = false;
@@ -248,17 +248,21 @@ static void preview(int seed) {
   static optional<int> last;
   static array<int, 72 * 72> pixels;
   if (last != seed) {
-    World w;
+    World w; // with the terrain a new world gets (store.cpp)
+    w.richTerrain = w.groves = w.coasts = true;
     w.seed = seed;
     last = seed;
     for (int j = 0; j < 72; ++j)
       for (int i = 0; i < 72; ++i) {
-        int x = (i - 36) * 9, z = (j - 36) * 9;
+        int x = (i - 36) * 12, z = (j - 36) * 12;
         int h = w.height(x, z);
+        // One colour per Biome, in the enum's order.
         int c = array{0x477960, 0xd2e7e6, 0xd3a259, 0x898182,
-                      0x98b963}[int(w.biome(x, z))];
-        if (w.bank(x, z) < 1)
-          c = 0x397eaa;
+                      0x98b963, 0x2f5c3e, 0xb4c46a, 0x55663f,
+                      0xbfa463, 0x2a5f78, 0xe0d3a0, 0x5e9a5a}[int(
+            w.biome(x, z))];
+        if (w.bank(x, z) < 1 || (h + 1 < WaterLevel && w.water(x, z)))
+          c = h < 12 ? 0x245a7a : 0x397eaa;
         else if (h > 37)
           c = 0xe3e7df;
         double light =
@@ -301,7 +305,8 @@ void Frontend::draw(int w, int h) const {
   if (page == Paused) {
     rows = {"RESUME", "SETTINGS", "QUIT TO TITLE", "QUIT GAME"};
     if (solo)
-      rows.insert(rows.begin() + 2, night ? "SWITCH TO DAY" : "SWITCH TO NIGHT");
+      rows.insert(rows.begin() + 2,
+                  night ? "SWITCH TO DAY" : "SWITCH TO NIGHT");
   }
   if (page == Scenarios)
     rows = {"RELAY YARD", "RIVER VALLEY", "CREATIVE LAB", "WORKSHOP",
@@ -338,7 +343,8 @@ void Frontend::draw(int w, int h) const {
     label(41, y + 12, rows[i], i == row ? gold : paper);
     if (page == Settings && i == 6) {
       int speed = options.creativeSpeed;
-      float fill = 94.f * (speed - Input::minSpeed) / (Input::maxSpeed - Input::minSpeed);
+      float fill = 94.f * (speed - Input::minSpeed) /
+                   (Input::maxSpeed - Input::minSpeed);
       rect(224, y + 16, 94, 5, 0x4d6769);
       rect(224, y + 16, fill, 5, mint);
       rect(221 + fill, y + 11, 6, 15, gold);

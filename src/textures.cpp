@@ -201,10 +201,10 @@ void paint(int b, Canvas &c, mt19937 &rng) {
   }
   case redwoodEnd: {
     Ramp r(0xc07540);
-    for(int y=0;y<N;y++)
-      for(int x=0;x<N;x++) {
-        double d=hypot(x-7.1,y-8.2);
-        c.at(x,y)=d>7.5 ? 0x723926 : r[1+int(d*1.5)%3];
+    for (int y = 0; y < N; y++)
+      for (int x = 0; x < N; x++) {
+        double d = hypot(x - 7.1, y - 8.2);
+        c.at(x, y) = d > 7.5 ? 0x723926 : r[1 + int(d * 1.5) % 3];
       }
     break;
   }
@@ -311,6 +311,16 @@ void paint(int b, Canvas &c, mt19937 &rng) {
     grass(c, Ramp(0x93a95a), rng);
     for (int k = 0; k < 4; k++) // meadow flowers
       c.at(rng() % N, rng() % N) = k % 2 ? 0xf4e27a : 0xf2f0f6;
+    break;
+  case dryGrass: // savanna: sun-bleached straw with darker stalks
+    grass(c, Ramp(0xb39a55), rng);
+    for (int k = 0; k < 6; k++)
+      c.at(rng() % N, rng() % N) = 0x8c7a45;
+    break;
+  case bogGrass: // marsh: dark wet grass with patches of mud
+    grass(c, Ramp(0x5b6b3c), rng);
+    for (int k = 0; k < 9; k++)
+      c.at(rng() % N, rng() % N) = k % 3 ? 0x4a3d2c : 0x39321f;
     break;
   case winterPine: { // pine needles with snow settled on top
     Ramp snow(0xe3ecf4);
