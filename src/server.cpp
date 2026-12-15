@@ -96,8 +96,8 @@ int main(int argc, char **argv) try {
               to_string(g.w.varied) + " " + to_string(g.w.richTerrain) + " " +
               to_string(g.w.groves) + " " + to_string(g.w.coasts) + " " +
               to_string(g.w.climate) + " " + to_string(g.w.tallPines) + " " +
-              to_string(g.w.spawn[0]) + " " + to_string(g.w.spawn[1]) + " " +
-              to_string(g.w.spawn[2]) + "\n";
+              to_string(g.w.cities) + " " + to_string(g.w.spawn[0]) + " " +
+              to_string(g.w.spawn[1]) + " " + to_string(g.w.spawn[2]) + "\n";
           c.output += "A " + wildlifeState(g.w) + "\n";
           for (auto &[pos, b] : g.w.edits)
             c.output += edit(pos, b);
@@ -187,6 +187,8 @@ int main(int argc, char **argv) try {
     if (g.clock % 3 == 0) {
       msg += "T " + to_string(g.clock) + "\n";
       msg += "D " + fleetState(g.w) + "\n";
+      if (!g.w.tanks.empty())
+        msg += "K " + tankState(g.w) + "\n";
       for (auto &[id, p] : g.people)
         msg += "P " + state(id, p) + "\n";
       msg += ".\n";

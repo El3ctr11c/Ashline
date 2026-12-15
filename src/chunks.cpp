@@ -31,7 +31,7 @@ static void upload(int b, const unsigned char *pix) {
 GLuint blockTexture(int b) {
   // Generated texture names also include unpainted items and terrain finishes.
   return (b >= Soil && b <= Sand) || (b >= Coal && b <= Plaster) ||
-                 (b >= Redwood && b <= MossStone)
+                 (b >= Redwood && b <= Asphalt)
              ? tex[b]
              : 0;
 }
@@ -44,8 +44,8 @@ static void textures() {
     paintBlockTexture(b, pix);
     upload(b, pix);
   }
-  for (int b : {int(Redwood), int(MossStone), int(SequoiaLeaves), redwoodEnd,
-                dryGrass, bogGrass}) {
+  for (int b : {int(Redwood), int(MossStone), int(SequoiaLeaves), int(Concrete),
+                int(Asphalt), redwoodEnd, dryGrass, bogGrass}) {
     paintBlockTexture(b, pix);
     upload(b, pix);
   }

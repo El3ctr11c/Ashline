@@ -52,8 +52,8 @@ inline const std::vector<ItemPage> &catalog(bool creative) {
         item(Tool::Meat), item(Tool::Meal), item(Tool::PumpPlan)}},
       {"BUILD",
        {Cobble, StoneBrick, Timber, Thatch, Plaster, Ramp, Slab, Door, Window,
-        Redwood, MossStone}},
-      {"CAMP", {Bench, Forge, Campfire, Crate, Pipe, Tank}},
+        Redwood, Concrete, Asphalt}},
+      {"CAMP", {Bench, Forge, Campfire, Crate, Pipe, Tank, MossStone}},
       {"FACTORY",
        {Generator, Cable, Battery, Drill, Furnace, Belt, Press, Shipyard}},
       {"POWER", {Solar, Wind, Switch, Logic, Sequencer, Lamp}}};

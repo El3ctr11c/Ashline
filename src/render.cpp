@@ -12,6 +12,7 @@
 #include "profile.hpp"
 #include "render_parts.hpp"
 #include "sky.hpp"
+#include "tank.hpp"
 using namespace std;
 
 static bool reduced = false; // F3: fewer weather effects
@@ -50,27 +51,42 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
   glFrustum(-dx, dx, -.065, .065, .09, 100);
   glMatrixMode(GL_MODELVIEW);
   glLoadIdentity();
-  const bool chase = p.piloting() && w.chase;
+  // In a tank the view is over the turret, or (F1) through the gun sight.
+  const BattleTank *tank = nullptr;
+  if (auto it = w.tanks.find(p.driving); p.inTank && it != w.tanks.end())
+    tank = &it->second;
+  const bool sight = tank && w.chase;
+  const bool chase = (p.piloting() && w.chase) || (tank && !sight);
   auto zone = w.biome(floor(p.x), floor(p.z));
   bool snow = w.snowy(floor(p.x), floor(p.z), w.height(floor(p.x), floor(p.z)));
   string region = w.biomes ? regionNames[int(zone)] : "VALLEY";
-  // Aboard an airship the look direction is relative to the ship.
-  double heading = p.aboard >= 0 ? w.ships[p.aboard].yaw : 0;
+  // Aboard an airship or in a tank the look direction is relative to it.
+  double heading = p.aboard >= 0 ? w.ships[p.aboard].yaw : tank ? tank->yaw : 0;
   double yaw = p.in.yaw + heading;
   double pitch = chase ? clamp(p.in.pitch - .39, -1.48, -.15) : p.in.pitch;
   Player eye = p;
   if (chase) {
     // Orbit the hull center, raising the camera above intersecting terrain.
-    eye.x -= 34 * sin(yaw) * cos(pitch);
-    eye.z += 34 * cos(yaw) * cos(pitch);
-    eye.y += 5 - 34 * sin(pitch);
+    // (Closer and lower for a tank than an airship.)
+    double far = tank ? 10 : 34, lift = tank ? 2.4 : 5;
+    if (tank)
+      pitch = clamp(p.in.pitch - .3, -1.2, -.05);
+    eye.x -= far * sin(yaw) * cos(pitch);
+    eye.z += far * cos(yaw) * cos(pitch);
+    eye.y += lift - far * sin(pitch);
     while (eye.y < 64 &&
            w.get({int(floor(eye.x)), int(floor(eye.y + 1)), int(floor(eye.z))}))
       eye.y++;
-    pitch = atan2(p.y + 5 - eye.y, hypot(eye.x - p.x, eye.z - p.z)) - .065;
+    pitch = atan2(p.y + lift - eye.y, hypot(eye.x - p.x, eye.z - p.z)) - .065;
+  }
+  if (sight) { // the gunner's eye, beside the gun
+    Point at = Armor::toWorld(*tank, {0, Armor::PivotY, Armor::PivotZ});
+    eye.x = at[0] + .5 * cos(yaw), eye.y = at[1] + .1 - 1.6,
+    eye.z = at[2] + .5 * sin(yaw);
+    pitch = clamp(p.in.pitch, Armor::GunLow, Armor::GunHigh);
   }
   bool external =
-      view.camera != CameraView::FirstPerson && !chase && !titleView;
+      view.camera != CameraView::FirstPerson && !chase && !titleView && !tank;
   const bool front = external && view.camera == CameraView::Front;
   if (external) {
     if (front) {
@@ -151,6 +167,10 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
     PROFILE("wildlife");
     wildlife(g, p, g.clock);
   }
+  if (w.cities) {
+    PROFILE("tanks");
+    armour(g, p, g.clock);
+  }
   if (w.rivers) {
     PROFILE("river");
     riverSurface(w, p, g.clock);
@@ -169,7 +189,7 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
     wires(w, p, g.clock, tool == Tool::Wiring && p.hasTool(tool));
   }
   for (auto &[name, b] : g.people)
-    if (name != id || external || chase)
+    if (!b.inTank && (name != id || external || chase))
       survivor(name, b, g.clock, name == id ? tool : Tool::None, name == id,
                b.aboard >= 0 ? w.ships[b.aboard].yaw : 0);
   {
@@ -180,14 +200,14 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
   if (!reduced && rain && !under && !w.sheltered(p.feet()))
     rainLines(eye, g.clock, rain, snow);
   glDisable(GL_FOG);
-  if (!titleView && p.station < 0 && !external && !front) {
+  if (!titleView && p.station < 0 && !external && !front && !tank) {
     Player view = p; // drawn in camera space: give it the world look
     view.in.yaw = yaw;
     arcadeView(view, g.clock, tool); // what you hold, in first person
   }
   Cell hit{}, q;
   PROFILE("target + hud");
-  bool found = !front && p.aboard < 0 &&
+  bool found = !front && p.aboard < 0 && !p.inTank &&
                p.target(w, hit, q,
                         tool == Tool::Spear               ? SpearRange
                         : tool == Tool::Wiring            ? 9

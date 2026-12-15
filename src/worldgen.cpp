@@ -9,6 +9,7 @@
 //  not a whole number: blocks.hpp's grid stores the rounded height, and the
 //  smooth terrain (terrain.cpp) uses the exact value to shape slopes.
 #include "world.hpp"
+#include <optional>
 using namespace std;
 
 // See world.hpp. Multiply by large odd constants, then fold high bits down
@@ -140,6 +141,11 @@ static Region climateRegion(const World &w, double x, double z) {
   };
   double heat = map(0x7e1, 340), rain = map(0x3a7, 290),
          rough = map(0x90c, 260);
+  // Terrain 10: a fourth map marks where cities once stood. None near
+  // spawn: it fades in from 200 m.
+  double urban =
+      w.cities ? map(0xc17, 640) - .6 * clamp((260 - hypot(x, z)) / 80, 0., 1.)
+               : 0;
   // One side of the world is warmer than the other (the south on seed 73),
   // like moving toward the equator.
   double a = w.seed == 73 ? 1.5708 : (positionHash(8, 17, w.seed) % 628) * .01;
@@ -179,7 +185,16 @@ static Region climateRegion(const World &w, double x, double z) {
       }
     }
   }
-  double t = clamp(margin / .09, 0., 1.);
+  // A city takes over any land but mountains. Everything fades to plain
+  // ground at its edge, so the city's flat ground never meets a cliff.
+  constexpr double CityEdge = .68;
+  if (urban > CityEdge && kind != Biome::Mountain) {
+    kind = Biome::City;
+    margin = min(urban - CityEdge, .8 - rough);
+  } else if (w.cities)
+    margin = min(margin, CityEdge - urban);
+  // Cities blend over a narrower band, so more of each is flat and paved.
+  double t = clamp(margin / (kind == Biome::City ? .035 : .09), 0., 1.);
   return {kind, t * t * (3 - 2 * t)};
 }
 // The region at (x, z) for this world's terrain version.
@@ -249,6 +264,8 @@ double World::relief(int x, int z) const {
       ground = lerp(ground, 14.9 + 1.8 * noise(15) + 1.1 * noise(6), f);
     else if (kind == Biome::Savanna) // wide, almost flat plains
       ground = lerp(ground, 18 + 4 * noise(80) + 1.5 * noise(19), f);
+    else if (kind == Biome::City) // levelled for building, long ago
+      ground = f >= 1 ? CityLevel : lerp(ground, CityLevel, f);
   }
   if (rivers) {
     double edge = bank(x + .5, z + .5);
@@ -277,6 +294,11 @@ double World::relief(int x, int z) const {
     }
   }
   return ground;
+}
+// Exactly level means fully inside a city, untouched by rivers or the sea.
+bool World::paved(int x, int z) const {
+  return cities && relief(x, z) == CityLevel &&
+         zoneAt(*this, x, z).kind == Biome::City;
 }
 bool World::water(double x, double z) const {
   if (rivers && bank(x, z) < .9)
@@ -390,6 +412,12 @@ static void groundColumns(const World &w, ChunkBuilder &chunk) {
         top = Sand;
       else if (zone == Biome::Mountain && h >= 27)
         top = Rock; // bare rock high in the mountains
+      if (zone == Biome::City && w.paved(X + x, Z + z)) {
+        auto street = [](int a) {
+          return ((a % CityBlock) + CityBlock) % CityBlock < CityStreet;
+        };
+        top = street(X + x) || street(Z + z) ? Asphalt : Concrete;
+      }
       for (int y = 0; y <= h; y++) {
         if (w.richTerrain ? cave(w, X + x, y, Z + z, h)
                           : y > 2 && y < h - 3 &&
@@ -581,8 +609,8 @@ static void railDepots(const World &w, ChunkBuilder &chunk) {
     int rail = round((Z + 8 + 24 - sz) / 112.) * 112 - 24 + sz;
     if (w.groves && w.biome(hub, rail) == Biome::Sequoia)
       return;
-    if (w.coasts && w.sea(hub, rail) > 0)
-      return; // no depots on beaches or at sea
+    if ((w.coasts && w.sea(hub, rail) > 0) || w.biome(hub, rail) == Biome::City)
+      return; // no depots on beaches, at sea or in cities
     for (int wing : {-1, 1}) {
       int cx = hub + wing * 6, cz = rail + (wing < 0 ? 5 : -4);
       int floorY = w.height(cx, cz) + 1;
@@ -745,7 +773,8 @@ static void ruins(const World &w, ChunkBuilder &chunk) {
         continue; // an empty cell
       int cx = gx * RuinGrid + 16 + int(roll / 100 % (RuinGrid - 32)),
           cz = gz * RuinGrid + 16 + int(roll / 9973 % (RuinGrid - 32));
-      if (w.groves && w.biome(cx, cz) == Biome::Sequoia)
+      if ((w.groves && w.biome(cx, cz) == Biome::Sequoia) ||
+          w.biome(cx, cz) == Biome::City)
         continue;
       if (hypot(cx, cz) < 30 || (w.rivers && w.bank(cx, cz) < 6) ||
           (w.coasts && w.sea(cx, cz) > 0))
@@ -1006,6 +1035,204 @@ static void resources(const World &w, ChunkBuilder &chunk) {
     }
 }
 
+// --- Ruined cities (terrain version 10)
+// --------------------------------------- The city is a grid: every CityBlock
+// metres a street CityStreet wide runs each way, and the square between is a
+// lot. Each lot holds what is left of one building, picked by a hash of the
+// lot's grid position:
+//   towers      22-45 m skyscrapers, sheared off and notched by shells
+//   mid-rises   8-15 m blocks, just as battered
+//   rubble      a building that came down: a heap of cobble
+//   plaza       an open square with a shell crater
+// Walls are concrete with rows of window openings; floors every 4 m, with
+// holes. Cobble litters the streets everywhere.
+//
+// Like everything in worldgen, each block is worked out from its column's
+// position alone, so a building is "drawn" the same by every chunk it
+// crosses.
+namespace {
+enum class Lot { Tower, MidRise, Rubble, Plaza };
+struct Building {
+  Lot kind;
+  int lo, hi;       // the footprint, in lot-local cells (both axes)
+  int height;       // full height before the damage
+  double sx, sz;    // the direction the top was sheared away toward
+  Point blast[3];   // centres of shell holes (world x, y, z)
+  double radius[3]; // ...and their sizes
+};
+int cityMod(int a) { return ((a % CityBlock) + CityBlock) % CityBlock; }
+int lotOf(int a) { return (int)std::floor(double(a) / CityBlock); }
+constexpr int Base = int(CityLevel) + 1; // first cell above the paving
+Building building(const World &w, int i, int j) {
+  unsigned roll = positionHash(i, j, w.seed ^ 0xc17);
+  Building b{};
+  int r = roll % 10;
+  b.kind = r < 5   ? Lot::Tower
+           : r < 7 ? Lot::MidRise
+           : r < 9 ? Lot::Rubble
+                   : Lot::Plaza;
+  int inset = 1 + roll / 10 % 3;
+  b.lo = CityStreet + inset;
+  b.hi = CityBlock - 1 - inset;
+  b.height = b.kind == Lot::Tower ? 22 + roll / 30 % 24 : 8 + roll / 30 % 8;
+  b.height = min(b.height, WorldHeight - Base - 2);
+  double a = (roll / 7 % 628) * .01;
+  b.sx = cos(a), b.sz = sin(a);
+  int x0 = i * CityBlock, z0 = j * CityBlock;
+  for (int k = 0; k < 3; k++) {
+    unsigned h = positionHash(i * 7 + k, j * 13 - k, w.seed ^ 0xb1a);
+    bool side = h % 2;
+    int along = b.lo + int(h / 2 % (b.hi - b.lo + 1));
+    int edge = h / 7 % 2 ? b.lo : b.hi;
+    b.blast[k] = {double(x0 + (side ? along : edge)),
+                  double(Base + 3 + int(h / 13 % max(1, b.height - 4))),
+                  double(z0 + (side ? edge : along))};
+    b.radius[k] = 2.5 + (h / 101 % 30) / 10.;
+  }
+  return b;
+}
+// Is the whole lot inside the city? Buildings only stand on full lots.
+bool fullLot(const World &w, int i, int j) {
+  int x0 = i * CityBlock, z0 = j * CityBlock;
+  for (int dx : {CityStreet, CityBlock / 2, CityBlock - 1})
+    for (int dz : {CityStreet, CityBlock / 2, CityBlock - 1})
+      if (!w.paved(x0 + dx, z0 + dz))
+        return false;
+  return true;
+}
+} // namespace
+
+// Where a city's abandoned tanks stand: one on the street beside about one
+// lot in four, nose along the street. (Also used by the tank code, so the
+// rubble generator can keep the spot clear.)
+bool World::parkedTankAt(int i, int j, Point &at, double &yaw) const {
+  unsigned roll = positionHash(i, j, seed ^ 0x7a2c);
+  if (roll % 4 || !fullLot(*this, i, j))
+    return false;
+  bool westStreet = roll / 4 % 2;
+  double along = CityStreet + 4 + roll / 8 % (CityBlock - CityStreet - 8);
+  at = {i * CityBlock + (westStreet ? CityStreet / 2. : along), double(Base),
+        j * CityBlock + (westStreet ? along : CityStreet / 2.)};
+  yaw = westStreet ? (roll / 64 % 2 ? 0 : 3.14159265)
+                   : (roll / 64 % 2 ? 1.5707963 : -1.5707963);
+  return true;
+}
+
+static void ruinedCity(const World &w, ChunkBuilder &chunk) {
+  if (!w.cities)
+    return;
+  int X = chunk.X, Z = chunk.Z;
+  // Tank spots near this chunk, kept clear of rubble.
+  vector<Point> tanks;
+  for (int i = lotOf(X) - 1; i <= lotOf(X + ChunkSize) + 1; i++)
+    for (int j = lotOf(Z) - 1; j <= lotOf(Z + ChunkSize) + 1; j++) {
+      Point at;
+      double yaw;
+      if (w.parkedTankAt(i, j, at, yaw))
+        tanks.push_back(at);
+    }
+  map<pair<int, int>, optional<Building>> lots; // worked out once per lot
+  for (int z = 0; z < ChunkSize; z++)
+    for (int x = 0; x < ChunkSize; x++) {
+      int a = X + x, b = Z + z;
+      if (!w.paved(a, b))
+        continue;
+      int u = cityMod(a), v = cityMod(b), i = lotOf(a), j = lotOf(b);
+      auto [it, fresh] = lots.try_emplace({i, j});
+      if (fresh && fullLot(w, i, j))
+        it->second = building(w, i, j);
+      auto &lot = it->second;
+      unsigned cell = positionHash(a, b, w.seed ^ 0x5e7);
+      bool street = u < CityStreet || v < CityStreet;
+      bool nearTank = false;
+      for (auto &t : tanks)
+        nearTank |= abs(t[0] - a - .5) < 3.5 && abs(t[2] - b - .5) < 3.5;
+      // Rubble everywhere: one or two cobbles high, heaped along the edges
+      // of the streets, thinner down the middle where traffic once ran;
+      // sometimes a fallen slab of concrete.
+      if (!nearTank) {
+        int mid = min(abs(2 * u - CityStreet + 1), abs(2 * v - CityStreet + 1));
+        bool lane = street && mid < CityStreet - 2;
+        int roll = cell % 100;
+        int pile = lane ? roll < 6 : roll < 8 ? 2 : roll < 30 ? 1 : 0;
+        if (lot && lot->kind != Lot::Plaza && !street &&
+            (u < lot->lo || u > lot->hi || v < lot->lo || v > lot->hi))
+          pile += cell / 100 % 3 == 0; // the pavement under a building
+        for (int y = 0; y < pile; y++)
+          chunk.set(x, Base + y, z, cell / 1000 % 7 ? Cobble : Concrete);
+      }
+      if (street || !lot)
+        continue;
+      auto &bd = *lot;
+      double cu = (bd.lo + bd.hi) / 2.;
+      if (bd.kind == Lot::Plaza) {
+        // A crater: the paving and the ground under it blown away.
+        double d = hypot(u - cu, v - cu);
+        if (d < 5)
+          for (int y = Base - 1 - int(3 - d * .6); y < Base; y++)
+            chunk.set(x, y, z, Air);
+        else if (d < 6.5)
+          chunk.set(x, Base, z, Cobble);
+        continue;
+      }
+      if (bd.kind == Lot::Rubble) {
+        double d = max(abs(u - cu), abs(v - cu));
+        int top = int(7 - d * .7 + (cell % 3));
+        for (int y = 0; y < top; y++)
+          chunk.set(x, Base + y, z,
+                    positionHash(a + y, b, w.seed) % 5 ? Cobble : Concrete);
+        continue;
+      }
+      if (u < bd.lo || u > bd.hi || v < bd.lo || v > bd.hi)
+        continue;
+      bool wallU = u == bd.lo || u == bd.hi, wallV = v == bd.lo || v == bd.hi;
+      bool wall = wallU || wallV, corner = wallU && wallV;
+      // The broken top: highest on one side, sheared away toward (sx, sz),
+      // and ragged. Each bay of wall (a pillar and the two window columns
+      // after it) breaks off at one height, so no lintel is left floating.
+      int along = wallU ? v : u; // position along this wall
+      int bay = along - along % 3 + 1;
+      double bu = wallU ? u : bay, bv = wallU ? bay : v;
+      double lean = ((bu - cu) * bd.sx + (bv - cu) * bd.sz) / (bd.hi - bd.lo);
+      unsigned rag =
+          positionHash(wallU ? a : X + x - along + bay,
+                       wallU ? Z + z - along + bay : b, w.seed ^ 0x5e8);
+      int top = Base + int(bd.height * (1 - .55 * clamp(lean + .5, 0., 1.))) -
+                int(rag % 4);
+      if (corner)
+        top += 2; // the steel-cored corners stand tallest
+      for (int y = Base; y < min(top, WorldHeight - 1); y++) {
+        int floorY = (y - Base) % 4;
+        // Shell damage bites down from the top: a rounded notch, wider
+        // higher up, so no piece of wall is left hanging in the air.
+        bool holed = false;
+        for (int k = 0; k < 3; k++) {
+          double below = max(0., bd.blast[k][1] - y);
+          holed |= hypot(a - bd.blast[k][0], b - bd.blast[k][2], below) <
+                   bd.radius[k];
+        }
+        if (holed)
+          continue;
+        int block = Air;
+        if (wall) {
+          block = Concrete;
+          // Window openings: two rows on each floor, two cells in three.
+          if (!corner && (floorY == 1 || floorY == 2) && along % 3) {
+            unsigned glass = positionHash(a * 3 + y, b, w.seed ^ 0x91);
+            block = glass % 10 < 6 ? Air : glass % 10 < 8 ? Window : Concrete;
+          }
+        } else if (floorY == 0 && y > Base && y < top - 3 &&
+                   positionHash(a / 2 + y * 31, b / 2, w.seed ^ 0xf1) % 5)
+          block = Concrete; // a floor, with holes in it (2 m patches)
+        if (block)
+          chunk.set(x, y, z, block);
+      }
+      // What fell from the top lies inside, on the ground floor.
+      if (!wall && cell % 6 == 0)
+        chunk.set(x, Base, z, Cobble);
+    }
+}
+
 Chunk World::generate(ChunkKey k) const {
   ChunkBuilder chunk{{}, k[0] * ChunkSize, k[1] * ChunkSize};
   groundColumns(*this, chunk);
@@ -1016,6 +1243,7 @@ Chunk World::generate(ChunkKey k) const {
   pumpingStation(*this, chunk);
   railDepots(*this, chunk);
   ruins(*this, chunk);
+  ruinedCity(*this, chunk);
   resources(*this, chunk);
   return chunk.c;
 }

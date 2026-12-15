@@ -171,6 +171,19 @@ static void followShipChanges(ClientState &c, const Player &player,
   }
   if (player.gunning())
     Deck::aimCannon(player.station, c.in.yaw, c.in.pitch);
+  // A tank works the same way: inside, the look turns with the hull.
+  auto tank = g.w.tanks.find(player.driving);
+  bool inTank = player.inTank && tank != g.w.tanks.end();
+  if (inTank != c.lastInTank) {
+    if (c.lastInTank)
+      c.in.yaw += c.tankYaw; // back to world-relative
+    else
+      c.in.yaw -= tank->second.yaw, c.in.pitch = 0, c.help = false;
+    c.in.yaw = remainder(c.in.yaw, 2 * M_PI);
+    c.lastInTank = inTank;
+  }
+  if (inTank)
+    c.tankYaw = tank->second.yaw;
 }
 
 // --- Interpolation ----------------------------------------------------------
@@ -285,6 +298,10 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
     c.in = me.in;
     c.lastAboard = me.aboard; // a capture scene may start aboard
     c.lastStation = me.station;
+    c.lastInTank =
+        me.inTank && g.w.tanks.contains(me.driving); // ...or in a tank
+    if (c.lastInTank)
+      c.tankYaw = g.w.tanks.at(me.driving).yaw;
     c.syncBar(me.creative);
   }
   g.w.time = g.clock;
@@ -381,8 +398,8 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
     followShipChanges(c, player, g);
     if (player.aboard < 0 && c.tool != toolFor(c.bar.selected()))
       c.selectSlot(c.bar.active);
-    if (player.aboard >= 0)
-      c.tool = Tool::None; // aboard, hands are for the ship
+    if (player.aboard >= 0 || player.inTank)
+      c.tool = Tool::None; // aboard, hands are for the ship (or the tank)
     SDL_MouseButtonFlags buttons = 0;
     if (paused) {
       c.in.keys = 0; // the menu has the keyboard and mouse

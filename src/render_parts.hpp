@@ -16,7 +16,8 @@ void updateChunks(World &w, ChunkKey center, bool reset);
 void drawChunks();
 
 // --- scene.cpp --------------------------------------------------------------
-void skyTraffic(Game &g, Player &p, int tick); // airships and projectiles
+void skyTraffic(Game &g, Player &p, int tick);   // airships and projectiles
+void armour(Game &g, const Player &p, int tick); // tanks (scene.cpp)
 void riverSurface(const World &w, const Player &p, int clock);
 // The sea and marsh pools (terrain version 7): water wherever the ground
 // dips below WaterLevel on a coast or in a marsh.

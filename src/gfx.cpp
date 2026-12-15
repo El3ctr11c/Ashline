@@ -76,13 +76,14 @@ const int finishes[] = {
     0x2582ab, 0xb68152, 0x9c7353, 0xeac054, 0x8e5943, 0x80c2cc, 0xb98d55,
     // Coal .. Stones are not machines
     0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0xe0662a,  // campfire
-    0x6f8fa8,  // shipyard
-    0xbb6742,  // forge
-    0x98482d, 0x28583f, 0x65764a}; // redwood, boughs and moss stone
+    0xe0662a,                     // campfire
+    0x6f8fa8,                     // shipyard
+    0xbb6742,                     // forge
+    0x98482d, 0x28583f, 0x65764a, // redwood, boughs and moss stone
+    0x9a9892, 0x3a3b3d};          // concrete and asphalt
 static_assert(std::size(finishes) == Count - Generator);
-void part(double x, double y, double z, double w, double h, double depth,
-          int c, GLuint texture) {
+void part(double x, double y, double z, double w, double h, double depth, int c,
+          GLuint texture) {
   glPushMatrix();
   glTranslated(x - w / 2, y, z - depth / 2);
   glScaled(w, h, depth);

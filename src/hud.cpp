@@ -5,6 +5,7 @@
 //  unit is one pixel and (0, 0) is the top-left corner of the window.
 #include "airship.hpp"
 #include "render_parts.hpp"
+#include "tank.hpp"
 #include <SDL3/SDL_timer.h>
 using namespace std;
 
@@ -169,6 +170,10 @@ static int swatch(int b) {
     return 0xd2b062;
   case Plaster:
     return 0xe6ded0;
+  case Concrete:
+    return 0x9a9892;
+  case Asphalt:
+    return 0x3a3b3d;
   case Sticks:
     return 0x83603a;
   default:
@@ -658,6 +663,46 @@ static bool shipHud(const HudView &v) {
   return true;
 }
 
+// --- In a tank ---------------------------------------------------------------
+// Armour and the gun at the top, a gunsight, and the controls below.
+static void tankHud(const HudView &v, const BattleTank &t) {
+  const Player &p = v.player;
+  int width = v.width, height = v.height, cx = width / 2, cy = height / 2;
+  int ink = 0x111b1d, gold = 0xffb64e, mint = 0x87e4ca;
+  rect(cx - 170, 8, 340, 54, ink, .9);
+  rect(cx - 170, 8, 340, 3, 0x8a9466);
+  label(cx - 156, 18,
+        "TANK   HDG " + bearing(t.yaw) + "   GUN " + bearing(t.yaw + t.turret),
+        gold);
+  shipBar(cx - 156, 40, "ARMOR", t.armor / Armor::MaxArmor,
+          t.armor > Armor::MaxArmor * .35 ? 0x8ee05a : 0xff5a3c,
+          to_string(int(t.armor)));
+  bool ready = !p.toolDelay;
+  int c = ready ? 0xffd27a : 0x7d908d;
+  // Where the shell will go: the sight sits on the gun's line, a little
+  // above the centre in the view over the turret.
+  int sy = v.chase ? cy - 40 : cy;
+  rect(cx - 30, sy - 1, 20, 2, c);
+  rect(cx + 10, sy - 1, 20, 2, c);
+  rect(cx - 1, sy + 8, 2, 14, c);
+  for (int k = 1; k <= 3; k++) // range marks
+    rect(cx - 6 + k, sy + 8 + 8 * k, 12 - 2 * k, 2, c);
+  if (!ready) // reloading: a bar filling under the sight
+    rect(cx - 30, sy + 46, 60 * (1 - p.toolDelay / double(Armor::Reload)), 3,
+         0x7d908d);
+  rect(0, height - 66, width, 66, ink, .92);
+  rect(0, height - 70, width, 4, 0x8a9466);
+  label(34, height - 54,
+        "W/S DRIVE   A/D TURN   MOUSE TURRET   LMB FIRE   HP " +
+            to_string(int(p.health)),
+        mint);
+  label(34, height - 30,
+        string(ready ? "READY" : "LOADING") +
+            (v.chase ? "   F1 GUN SIGHT" : "   F1 OUTSIDE VIEW") +
+            "   E CLIMB OUT",
+        gold);
+}
+
 void drawHud(const HudView &v) {
   // Unpack the view so the code below can use short local names.
   Game &g = v.g;
@@ -683,9 +728,22 @@ void drawHud(const HudView &v) {
     hotbar(p, v.bar, width, height);
     return;
   }
+  if (p.inTank)
+    if (auto it = w.tanks.find(p.driving); it != w.tanks.end()) {
+      tankHud(v, it->second);
+      return;
+    }
+  BattleTank near;
   if (p.aboard >= 0) {
     if (shipHud(v))
       return; // at a station: the controls replace the usual HUD
+  } else if (!titleView && p.tankInReach(w, near)) {
+    string prompt = near.armor > 0               ? "E CLIMB INTO TANK"
+                    : p.bag[Plate] || p.creative ? "E PATCH UP WRECK  1 PLATE"
+                                                 : "WRECKED: PLATES TO REPAIR";
+    int w = int(prompt.size()) * 12 + 28;
+    rect(cx - w / 2, 18, w, 32, ink, .92);
+    label(cx - w / 2 + 14, 27, prompt, gold);
   } else if (int dock = p.nearbyShip(w); dock >= 0 && tool == Tool::None &&
                                          !titleView && (width > 840 || !help)) {
     rect(cx - 136, 18, 272, 32, ink, .92);

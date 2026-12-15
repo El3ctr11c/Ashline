@@ -146,6 +146,9 @@ void Player::step(World &w, const map<string, Player> &people) {
                        b.center[2] + .5 - z);
       health -= b.damage * max(0., 1 - d / 3.5);
     }
+  // In a tank, driving it replaces all below.
+  if (inTank && driveTank(w, people))
+    return;
   // Aboard an airship (or boarding one), the deck replaces all below.
   if ((aboard >= 0 || in.action == Action::Helm) && crew(w, people))
     return;
@@ -318,6 +321,8 @@ void Player::act(World &w, Action a, const map<string, Player> &people) {
   if (useInventory(a))
     return;
   if (a == Action::Primary && punch(w)) // an animal in front: hit it
+    return;
+  if (a == Action::Use && enterTank(w)) // beside a tank: climb in
     return;
 
   // Everything below acts on the block the player is looking at.

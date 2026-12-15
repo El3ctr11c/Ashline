@@ -557,8 +557,8 @@ void World::advance(int tick) {
     return true;
   });
   for (auto &f : landed) {
-    if (f.kind == Projectile::Cannonball) {
-      landCannonball(f); // flight.cpp
+    if (f.kind == Projectile::Cannonball || f.kind == Projectile::Shell) {
+      landShot(f); // tank.cpp
       continue;
     }
     bool drop = f.kind == Projectile::SupplyDrop;

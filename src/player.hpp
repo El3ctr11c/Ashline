@@ -77,6 +77,16 @@ struct Player {
   // -2 - a Deck::Fitting (generator, batteries, repairs), or -1 for nothing.
   int deckUse() const;
 
+  // --- Tanks (tank.cpp, tank.hpp) ------------------------------------------
+  // In a tank the player is hidden inside it, at its position, and in.yaw
+  // is the turret's direction relative to the hull.
+  bool inTank = false;
+  Cell driving{};           // which tank (World::tanks)
+  bool enterTank(World &w); // E beside a tank: climb in (or repair a wreck)
+  void leaveTank(World &w);
+  // The tank E would act on from here, if any (for the HUD too).
+  bool tankInReach(const World &w, BattleTank &out) const;
+
   // --- Creative weapons (sandbox.cpp) -------------------------------------
   void weaponAction(World &w, Action weapon);
 
@@ -111,4 +121,5 @@ private:
   void steer(World &w);
   void fireCannon(World &w, const std::map<std::string, Player> &people);
   void useDeck(World &w, const std::map<std::string, Player> &people);
+  bool driveTank(World &w, const std::map<std::string, Player> &people);
 };

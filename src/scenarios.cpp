@@ -342,6 +342,57 @@ static void placeCamera(Game &g, Player &p, const Launch &l,
     p.in.pitch = v.pitch;
     g.clock = 2800;
   }
+  // Terrain 10: a street crossing in the nearest ruined city (city), the
+  // same from 30 m up (skyline), and a parked tank (tank, tank-drive).
+  if (scene == "city" || scene == "skyline" || scene == "tank" ||
+      scene == "tank-drive") {
+    p.creative = true;
+    bool found = false;
+    for (int r = 0; r < 40 && !found; r++)
+      for (int i = -r; i <= r && !found; i++)
+        for (int j = -r; j <= r && !found; j++) {
+          if (max(abs(i), abs(j)) != r)
+            continue;
+          int x = i * CityBlock + CityStreet / 2,
+              z = j * CityBlock + CityStreet / 2;
+          Point tank;
+          double heading;
+          if (!g.w.paved(x, z) || !g.w.paved(x + 2 * CityBlock, z) ||
+              ((scene == "tank" || scene == "tank-drive") &&
+               !g.w.parkedTankAt(i, j, tank, heading)))
+            continue;
+          // The street views want a tall tower on the lot ahead.
+          bool tower = scene != "city" && scene != "skyline";
+          for (int u = CityStreet; u < CityBlock && !tower; u += 2)
+            for (int v = CityStreet; v < CityBlock && !tower; v += 2)
+              tower = g.w.get({x - CityStreet / 2 + CityBlock + u, 36,
+                               z - CityStreet / 2 + v}) != Air;
+          if (!tower)
+            continue;
+          found = true;
+          p.x = x + .5, p.z = z + .5;
+          p.y = CityLevel + (scene == "skyline" ? 30 : 1);
+          p.in.yaw = 1.5708;
+          p.in.pitch = scene == "skyline" ? -.45 : .22;
+          if (scene == "tank") {
+            // Stand off the tank's side, looking at it.
+            p.x = tank[0] - 7 * cos(heading + .6);
+            p.z = tank[2] - 7 * sin(heading + .6);
+            p.in.yaw = atan2(tank[0] - p.x, -(tank[2] - p.z));
+            p.in.pitch = -.2;
+          }
+          if (scene == "tank-drive") { // inside, turret a little to the right
+            g.w.claimTank({i, j, 0})->turret = .5;
+            p.inTank = true;
+            p.driving = {i, j, 0};
+            p.x = tank[0], p.y = tank[1] + .3, p.z = tank[2];
+            p.in.yaw = .5;
+            p.in.pitch = .05;
+            p.creative = false;
+          }
+        }
+    g.clock = 2800;
+  }
   if (scene == "stag") {
     p.creative = true;
     p.x = 9;

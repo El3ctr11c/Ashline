@@ -294,7 +294,8 @@ static void preview(int seed) {
   static array<int, 72 * 72> pixels;
   if (last != seed) {
     World w; // with the terrain a new world gets (store.cpp)
-    w.richTerrain = w.groves = w.coasts = w.climate = w.tallPines = true;
+    w.richTerrain = w.groves = w.coasts = w.climate = w.tallPines = w.cities =
+        true;
     w.seed = seed;
     last = seed;
     for (int j = 0; j < 72; ++j)
@@ -302,10 +303,9 @@ static void preview(int seed) {
         int x = (i - 36) * 12, z = (j - 36) * 12;
         int h = w.height(x, z);
         // One colour per Biome, in the enum's order.
-        int c = array{0x477960, 0xd2e7e6, 0xd3a259, 0x898182,
-                      0x98b963, 0x2f5c3e, 0xb4c46a, 0x55663f,
-                      0xbfa463, 0x2a5f78, 0xe0d3a0, 0x5e9a5a}[int(
-            w.biome(x, z))];
+        int c = array{0x477960, 0xd2e7e6, 0xd3a259, 0x898182, 0x98b963,
+                      0x2f5c3e, 0xb4c46a, 0x55663f, 0xbfa463, 0x2a5f78,
+                      0xe0d3a0, 0x5e9a5a, 0x6e6b68}[int(w.biome(x, z))];
         if (w.bank(x, z) < 1 || (h + 1 < WaterLevel && w.water(x, z)))
           c = h < 12 ? 0x245a7a : 0x397eaa;
         else if (h > 37)

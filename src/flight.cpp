@@ -10,9 +10,10 @@
 //      fireCannon      at a cannon: fire a cannonball where it aims
 //      useDeck         E: take or leave a station, tend the engine room
 //    World::advanceFleet   generators charge, wrecks return (each tick)
-//    World::landCannonball a cannonball arrives: hull damage or a crater
+//    (cannonballs land in World::landShot, tank.cpp)
 #include "flight.hpp"
 #include "airship.hpp"
+#include "tank.hpp"
 #include <utility>
 using namespace std;
 using namespace Deck;
@@ -143,17 +144,6 @@ void World::wreckShip(int i) {
   s.built = false;
   s.hull = 0;
   s.wreck = richTerrain ? 0 : WreckReturn; // newer worlds rebuild at a yard
-}
-
-void World::landCannonball(const Flight &f) {
-  if (f.ship >= 0 && ships[f.ship].built) {
-    auto &s = ships[f.ship];
-    s.hull = max(0., s.hull - CannonDamage);
-    if (s.hull == 0)
-      wreckShip(f.ship);
-  } else
-    blast(f.end, 1); // a small crater
-  bursts.push_back({f.end, time, 45});
 }
 
 // --- Boarding and leaving ---------------------------------------------------
@@ -372,37 +362,10 @@ void Player::fireCannon(World &w, const map<string, Player> &people) {
   Point at = toWorld(s, muzzle);
   // The direction in world axes: turn it like a position, without moving.
   Point ahead = toWorld({0, 0, 0, s.yaw}, dir);
-  constexpr double Speed = 1.6, Gravity = .012;
+  constexpr double Speed = 1.6;
   Point v{ahead[0] * Speed, ahead[1] * Speed, ahead[2] * Speed};
-  Flight f{at, cellAt(at), w.time, Projectile::Cannonball};
-  Point pos = at;
-  bool hit = false;
-  int t = 0;
-  while (!hit && t < 110) {
-    t++;
-    for (int sub = 0; sub < 4 && !hit; sub++) {
-      for (int i = 0; i < 3; i++)
-        pos[i] += v[i] / 4;
-      Cell c = cellAt(pos);
-      int b = w.get(c);
-      hit = c[1] < 1 || (b && !isLitter(b) && !isCrop(b));
-      for (int j = 0; j < int(w.ships.size()) && !hit; j++)
-        if (j != aboard && w.ships[j].built &&
-            insideShip(toLocal(w.ships[j], pos))) {
-          hit = true;
-          f.ship = j;
-        }
-      for (auto &[name, other] : people)
-        if (&other != this && other.aboard != aboard &&
-            abs(other.x - pos[0]) < .45 && abs(other.z - pos[2]) < .45 &&
-            pos[1] > other.y && pos[1] < other.y + 1.9)
-          hit = true;
-      f.end = c;
-    }
-    v[1] -= Gravity;
-  }
-  f.travel = t;
-  w.flights.push_back(f);
+  w.flights.push_back(traceShot(w, people, this, at, v, Projectile::Cannonball,
+                                aboard, nullptr));
   toolDelay = 50;
   if (!creative)
     s.power -= ShotCost;

@@ -66,6 +66,8 @@ struct ClientState {
   bool ready = true;           // online: false until the first snapshot arrives
   int lastAboard = -1;         // airship we were on last frame (-1: none)
   int lastStation = -1;        // ...and the station we held there
+  bool lastInTank = false;     // in a tank last frame...
+  double tankYaw = 0;          // ...and its heading then
 };
 
 // --- scenarios.cpp ----------------------------------------------------------

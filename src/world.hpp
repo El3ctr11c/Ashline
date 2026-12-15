@@ -122,15 +122,22 @@ enum class Projectile : int {
   SupplyDrop = 27,  // Sky Front drop from an airship, radius-3 blast
   FluxCannon = 28,  // creative airship cannon, radius-4 blast (retired)
   Cannonball = 44,  // an airship's deck cannon: arcs, hurts hulls and people
+  Shell = 48,       // a tank's gun: faster and flatter, a bigger crater
 };
 struct Flight {
   Point start;
   Cell end;
   int birth; // world tick when it was launched
   Projectile kind;
-  int travel = 0; // ticks in the air; 0 means the kind's usual time
-  int ship = -1;  // the airship a cannonball will hit, or -1
+  int travel = 0;        // ticks in the air; 0 means the kind's usual time
+  int ship = -1;         // the airship a cannonball will hit, or -1
+  bool hitsTank = false; // ...or the tank it will hit
+  Cell tank{};
 };
+// How fast shots fall, in metres per tick per tick (drawn arcs use it too).
+inline double shotGravity(Projectile k) {
+  return k == Projectile::Shell ? .006 : .012;
+}
 // How long a flight takes to land (World::advance, and clients drawing it).
 inline int flightTicks(const Flight &f) {
   return f.travel ? f.travel : f.kind == Projectile::SupplyDrop ? 165 : 36;
@@ -187,6 +194,19 @@ struct Airship {
   double rudder = 0, throttle = 0;
   bool operator==(const Airship &) const = default;
 };
+// --- Tanks (tank.cpp, tank.hpp) ---------------------------------------------
+// War machines abandoned in the streets of the ruined cities. Each city lot
+// may have one parked beside it (World::parkedTankAt); it is only stored
+// in World::tanks once someone drives or shoots it.
+struct BattleTank {
+  Cell id;             // {city lot i, city lot j, 0}
+  double x, y, z, yaw; // middle of the hull's underside, and heading
+  double turret = 0;   // the turret's yaw, relative to the hull
+  double gun = 0;      // the gun's pitch
+  double armor = 200;  // 0 is a burnt-out wreck
+  double treads = 0;   // how far the tracks have rolled (for drawing)
+  bool operator==(const BattleTank &) const = default;
+};
 // Where the airships of older worlds start, and return to when wrecked.
 inline const std::array<Airship, 2> airshipHomes{
     {{.5, 39, -8, 1.57079632679}, {-42, 43, -19, 1.57079632679}}};
@@ -210,12 +230,18 @@ enum class Biome {
   Savanna, // dry golden grass with flat-topped trees
   Ocean,
   Beach,
-  Island
+  Island,
+  City // terrain 10: a war-torn city of broken towers and rubble
 };
 inline constexpr const char *regionNames[] = {
-    "FOREST",  "SNOWFIELDS",    "DESERT",          "MOUNTAINS",
-    "MEADOW",  "SEQUOIA GROVE", "WILDFLOWER VALE", "MARSH",
-    "SAVANNA", "OCEAN",         "BEACH",           "ISLAND"};
+    "FOREST",        "SNOWFIELDS",      "DESERT",     "MOUNTAINS", "MEADOW",
+    "SEQUOIA GROVE", "WILDFLOWER VALE", "MARSH",      "SAVANNA",   "OCEAN",
+    "BEACH",         "ISLAND",          "RUINED CITY"};
+// Ruined cities (terrain version 10, worldgen.cpp): a grid of square city
+// blocks, each a lot ringed by streets. The ground there is flat at
+// CityLevel, paved with asphalt streets and concrete lots.
+constexpr int CityBlock = 30, CityStreet = 8;
+constexpr double CityLevel = 17;
 // The height of the top of every river, pool and sea.
 inline constexpr double WaterLevel = 17;
 // The original river: its centre line x and its width, both at a given z.
@@ -242,6 +268,7 @@ struct World {
   bool coasts = false;  // terrain v7: oceans, beaches, islands, marsh, savanna
   bool climate = false; // terrain v8: biomes follow heat, rain and ruggedness
   bool tallPines = false; // terrain v9: pines 7-9 m tall instead of 5
+  bool cities = false;    // terrain v10: ruined cities, with tanks
   bool allowCreative = true;
   // Where new and respawning players appear. Custom maps choose their own
   // (Store reads it from the save's map_spawn table).
@@ -263,6 +290,19 @@ struct World {
 
   // --- Landscape (worldgen.cpp) -------------------------------------------
   Biome biome(int x, int z) const;
+  // Inside a ruined city, where the ground is flat and paved (terrain 10).
+  bool paved(int x, int z) const;
+  // Where the abandoned tank of city lot (i, j) stands, if it has one.
+  bool parkedTankAt(int i, int j, Point &at, double &yaw) const;
+  // --- Tanks (tank.cpp) ---------------------------------------------------
+  std::map<Cell, BattleTank> tanks; // tanks that have been used, by id
+  // Every tank within `range` of (x, z): used ones and parked ones.
+  std::vector<BattleTank> tanksNear(double x, double z, double range) const;
+  // The tank with this id, stored from now on (parked ones are added).
+  BattleTank *claimTank(Cell id);
+  void wreckTank(BattleTank &t);
+  // Shot handling shared by airship cannons and tank guns (tank.cpp).
+  void landShot(const Flight &f);
   bool snowy(int x, int z, int h) const {
     auto b = biome(x, z);
     return b == Biome::Snow || (b == Biome::Mountain && h >= 37);
@@ -374,7 +414,6 @@ struct World {
   bool launchAirship(Cell yard);
   void advanceFleet();       // each tick: generators, wrecks
   void wreckShip(int index); // its hull is gone
-  void landCannonball(const Flight &f);
 
 private:
   // A generated chunk kept in memory.

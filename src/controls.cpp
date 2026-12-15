@@ -279,11 +279,12 @@ void handleEvent(const SDL_Event &e, ClientState &c, Game &g, Music &music,
     return;
   auto k = e.key.key;
   c.drag = {};
-  bool piloting = c.ready && g.people.at(c.id).piloting();
+  bool piloting =
+      c.ready && (g.people.at(c.id).piloting() || g.people.at(c.id).inTank);
 
   // --- Keys that work outside the inventory and end handling --------------
   if (!menu && k == SDLK_F1 && piloting) {
-    g.w.chase = !g.w.chase; // switch cockpit / chase camera
+    g.w.chase = !g.w.chase; // cockpit / chase camera, or tank gun sight
     return;
   }
   if (!menu && k == SDLK_F4) {

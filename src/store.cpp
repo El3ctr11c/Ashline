@@ -23,7 +23,7 @@ string state(const string &id, const Player &p) {
       more.push_back(b);
   // Written only when needed, so older lines stay the same. Each later tag
   // needs the ones before it.
-  bool aboard = p.aboard >= 0;
+  bool aboard = p.aboard >= 0 || p.inTank;
   if (!more.empty() || p.tools || p.in.avatar || aboard) {
     s << " B2 " << more.size();
     for (int b : more)
@@ -36,9 +36,12 @@ string state(const string &id, const Player &p) {
   if (aboard) // F1: the station and where on the deck
     s << " F1 " << p.station << " " << p.deck[0] << " " << p.deck[1] << " "
       << p.deck[2];
+  if (p.inTank) // V1: the tank being driven
+    s << " V1 " << p.driving[0] << " " << p.driving[1] << " " << p.driving[2];
   return s.str();
 }
 bool readState(istream &s, string &id, Player &p) {
+  p.inTank = false; // unless the line ends with V1
   s >> id >> p.x >> p.y >> p.z >> p.in.yaw >> p.in.pitch;
   for (int i = 0; i <= Sand; i++)
     s >> p.bag[i];
@@ -96,6 +99,12 @@ bool readState(istream &s, string &id, Player &p) {
        abs(p.deck[0]) > Deck::HalfBeam || abs(p.deck[2]) > Deck::HalfLength ||
        p.deck[1] < Deck::Floor || p.deck[1] > 0))
     return false;
+  if (!s.eof()) {
+    if (!(s >> version >> p.driving[0] >> p.driving[1] >> p.driving[2]) ||
+        version != "V1")
+      return false;
+    p.inTank = true;
+  }
   if (p.aboard < 0)
     p.station = -1;
   return true;
@@ -111,7 +120,7 @@ Store::Store(string file, Game &g, int seed, bool solo) : solo(solo) {
   // sites.
   sql("CREATE TABLE IF NOT EXISTS terrain_version(v INTEGER);"
       "INSERT INTO terrain_version SELECT CASE WHEN EXISTS(SELECT 1 FROM "
-      "sqlite_master WHERE type='table' AND name='meta') THEN 1 ELSE 9 END "
+      "sqlite_master WHERE type='table' AND name='meta') THEN 1 ELSE 10 END "
       "WHERE NOT EXISTS(SELECT 1 FROM terrain_version)");
   if (sqlite3_exec(
           db, "SELECT v FROM terrain_version",
@@ -120,6 +129,7 @@ Store::Store(string file, Game &g, int seed, bool solo) : solo(solo) {
             static_cast<World *>(d)->coasts = atoi(v[0]) >= 7;
             static_cast<World *>(d)->climate = atoi(v[0]) >= 8;
             static_cast<World *>(d)->tallPines = atoi(v[0]) >= 9;
+            static_cast<World *>(d)->cities = atoi(v[0]) >= 10;
             static_cast<World *>(d)->richTerrain = atoi(v[0]) >= 5;
             static_cast<World *>(d)->varied = atoi(v[0]) >= 4;
             static_cast<World *>(d)->biomes = atoi(v[0]) >= 3;
@@ -198,6 +208,15 @@ Store::Store(string file, Game &g, int seed, bool solo) : solo(solo) {
           },
           &g.w, nullptr))
     throw runtime_error("Invalid fleet");
+  sql("CREATE TABLE IF NOT EXISTS tanks(id INTEGER PRIMARY KEY,data TEXT)");
+  if (sqlite3_exec(
+          db, "SELECT data FROM tanks WHERE id=1",
+          [](void *d, int, char **v, char **) {
+            istringstream s(v[0]);
+            return readTanks(s, *static_cast<World *>(d)) ? 0 : 1;
+          },
+          &g.w, nullptr))
+    throw runtime_error("Invalid tanks");
   sql("CREATE TABLE IF NOT EXISTS fauna(id INTEGER PRIMARY KEY, data TEXT)");
   if (sqlite3_exec(
           db, "SELECT data FROM fauna WHERE id=1",
@@ -261,6 +280,7 @@ void Store::exportMap(const string &file, Point at) {
 void Store::save(Game &g) {
   sql("BEGIN IMMEDIATE");
   sql("REPLACE INTO fleet VALUES(1,'" + fleetState(g.w) + "')");
+  sql("REPLACE INTO tanks VALUES(1,'" + tankState(g.w) + "')");
   if (solo)
     sql("REPLACE INTO daylight VALUES(1," + to_string(g.w.sunOffset) + ")");
   sql("UPDATE meta SET t=" + to_string(g.clock));

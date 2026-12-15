@@ -64,6 +64,10 @@ int patchColor(World &w, int x, int z, int &top) {
       return 0x204d37;
     if (b == MossStone)
       return 0x68764d;
+    if (b == Concrete)
+      return 0x8f8d88;
+    if (b == Asphalt)
+      return 0x3c3d40;
     if (b == PineLeaves)
       return 0x2f5a3c;
     if (isMachine(b))

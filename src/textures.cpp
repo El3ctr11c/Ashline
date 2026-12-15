@@ -222,6 +222,33 @@ void paint(int b, Canvas &c, mt19937 &rng) {
     }
     break;
   }
+  case Concrete: { // cast panels with seams, stains and cracks
+    Ramp r(0x9a9892);
+    for (int y = 0; y < N; y++)
+      for (int x = 0; x < N; x++)
+        c.at(x, y) = r[2 + int(rng() % 5 == 0) - int(rng() % 9 == 0)];
+    for (int x = 0; x < N; x++) // a seam between pours
+      c.at(x, 11) = r[1];
+    for (int y = 3; y < 11; y++) // rust streaking down from rebar
+      if (y % 2 || rng() % 2)
+        c.at(5, y) = 0x7a5a44;
+    int x = 2 + rng() % 4, y = 1;
+    for (int i = 0; i < 9; i++) { // a crack
+      c.at(x, y) = 0x55534f;
+      x = clamp(x + int(rng() % 3) - 1, 0, N - 1);
+      y = min(N - 1, y + 1);
+    }
+    break;
+  }
+  case Asphalt: { // dark grit with pale stones in it
+    Ramp r(0x3a3b3d);
+    for (int y = 0; y < N; y++)
+      for (int x = 0; x < N; x++) {
+        int roll = rng() % 12;
+        c.at(x, y) = roll == 0 ? 0x6d6c68 : r[2 + (roll < 3) - (roll > 9)];
+      }
+    break;
+  }
   case MossStone: {
     masonry(c, Ramp(0x898675), rng, 12, 7, 6, 0x393e39);
     Ramp moss(0x587037);

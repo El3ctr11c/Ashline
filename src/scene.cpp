@@ -5,6 +5,7 @@
 //  so they are drawn directly instead of being baked into display lists.
 #include "airship.hpp"
 #include "render_parts.hpp"
+#include "tank.hpp"
 using namespace std;
 
 // --- Airships
@@ -250,6 +251,74 @@ static void airship(const Game &g, int index, int tick) {
   glPopMatrix();
 }
 
+// --- Tanks (tank.hpp) -------------------------------------------------------
+// Drawn in tank-local coordinates: x right, y up from the underside, gun
+// along -z. A wreck is the same machine, burnt dark.
+static void battleTank(const BattleTank &t, bool flash, int tick) {
+  constexpr double HalfLength = Armor::HalfLength, HalfWidth = Armor::HalfWidth,
+                   HullTop = Armor::HullTop, TurretTop = Armor::TurretTop,
+                   PivotY = Armor::PivotY, PivotZ = Armor::PivotZ;
+  bool dead = t.armor <= 0;
+  auto paint = [&](int c) { return dead ? 0x2a2826 : c; };
+  glPushMatrix();
+  glTranslated(t.x, t.y, t.z);
+  glRotated(-t.yaw * 57.29578, 0, 1, 0);
+  // Tracks: a long dark band each side, with road wheels and links that
+  // move as the tank rolls.
+  for (double side : {-1., 1.}) {
+    double x = side * (HalfWidth - .35);
+    part(x, .05, 0, .66, .8, 2 * HalfLength - .2, 0x262624);
+    part(x, .85, 0, .7, .06, 2 * HalfLength - .5, 0x3b3a36); // track top
+    for (int k = 0; k < 6; k++)                              // road wheels
+      part(x + side * .34, .12, -2.05 + k * .82, .04, .56, .56,
+           paint(0x4a4c40));
+    double roll = fmod(t.treads, .45);
+    for (int k = 0; k < 12; k++) { // links on the top run
+      double z = -HalfLength + .35 + fmod(k * .45 - roll + 5.4, 5.4) * .94;
+      part(x, .9, z, .72, .05, .12, 0x1a1a19);
+    }
+  }
+  // The hull: a lower box, sloped glacis plate, and engine deck.
+  part(0, .4, 0, 2 * HalfWidth - 1.3, .95, 2 * HalfLength - .3,
+       paint(0x5b6146));
+  part(0, .9, -.2, 2 * HalfWidth, .45, 2 * HalfLength - 1.1, paint(0x646a4d));
+  part(0, .75, -HalfLength + .45, 2 * HalfWidth - .2, .45, .7,
+       paint(0x575c43));                              // glacis
+  part(0, 1.35, 1.9, 1.8, .06, 1.1, paint(0x40432f)); // engine grille
+  for (double side : {-1., 1.})                       // fenders and stowage
+    part(side * (HalfWidth - .2), 1.35, .9, .4, .25, 1.8, paint(0x4f5440));
+  part(-1.2, .95, -HalfLength + .2, .22, .16, .1, dead ? 0x222 : 0xffe9b0);
+  part(1.2, .95, -HalfLength + .2, .22, .16, .1, dead ? 0x222 : 0xffe9b0);
+  // The turret, turned and its gun raised.
+  glTranslated(0, 0, PivotZ);
+  glRotated(-t.turret * 57.29578, 0, 1, 0);
+  part(0, HullTop, .15, 2.1, .75, 2.4, paint(0x687050));
+  part(0, HullTop + .75, .3, 1.7, .2, 1.9, paint(0x5e6548));
+  part(.45, TurretTop - .05, .7, .6, .12, .6, paint(0x4b5139)); // hatch
+  part(-.5, TurretTop - .05, .9, .08, .7, .08, 0x2a2a28);       // aerial
+  part(0, HullTop + .2, 1.4, 1.9, .5, .3, paint(0x4f5440));     // bustle rack
+  glTranslated(0, PivotY, -.95);
+  glRotated(t.gun * 57.29578, 1, 0, 0);
+  part(0, -.25, -.2, .7, .5, .5, paint(0x50563f));     // mantlet
+  part(0, -.11, -1.6, .22, .22, 2.8, paint(0x464b36)); // barrel
+  part(0, -.15, -2.5, .3, .3, .55, paint(0x3d4130));   // fume extractor
+  if (flash)
+    part(0, -.4, -3.4, .8, .8, .8, 0xffd27a);
+  glPopMatrix();
+  if (dead && tick % 9 < 5) // still smouldering
+    part(t.x, t.y + TurretTop + .3 + tick % 9 * .1, t.z, .3, .3, .3, 0x3a3836);
+}
+
+void armour(Game &g, const Player &p, int tick) {
+  for (auto &t : g.w.tanksNear(p.x, p.z, 110)) {
+    bool flash = false;
+    for (auto &[name, d] : g.people)
+      if (d.inTank && d.driving == t.id)
+        flash = d.fx == Cue::Cannon && d.toolDelay > Armor::Reload - 8;
+    battleTank(t, flash, tick);
+  }
+}
+
 void skyTraffic(Game &g, Player &p, int tick) {
   auto &w = g.w;
   glFogf(GL_FOG_START, 26);
@@ -269,17 +338,23 @@ void skyTraffic(Game &g, Player &p, int tick) {
     int travel = flightTicks(shot);
     if (elapsed >= travel)
       continue;
-    if (shot.kind == Projectile::Cannonball) {
+    if (shot.kind == Projectile::Cannonball || shot.kind == Projectile::Shell) {
       // The same arc the simulation followed: a straight line from muzzle
       // to impact, lifted by the drop gravity would have taken off it.
+      // A tank shell is a bright tracer with a short smoke trail.
+      bool shell = shot.kind == Projectile::Shell;
       for (int j = 0; j <= 5; j++) {
-        double t = max(0., elapsed - j * 1.5);
-        double f = t / travel, rise = .5 * .012 * t * (travel - t);
+        double t = max(0., elapsed - j * (shell ? .5 : 1.5));
+        double f = t / travel,
+               rise = .5 * shotGravity(shot.kind) * t * (travel - t);
         double x = lerp(shot.start[0], shot.end[0] + .5, f),
                y = lerp(shot.start[1], shot.end[1] + .5, f) + rise,
                z = lerp(shot.start[2], shot.end[2] + .5, f);
-        double r = j ? .22 + .06 * j : .3;
-        part(x, y - r / 2, z, r, r, r, j ? 0x8a8780 : 0x1c1d1f);
+        double r = shell ? (j ? .12 + .04 * j : .22) : j ? .22 + .06 * j : .3;
+        part(x, y - r / 2, z, r, r, r,
+             j       ? 0x8a8780
+             : shell ? 0xffc65a
+                     : 0x1c1d1f);
       }
       continue;
     }
