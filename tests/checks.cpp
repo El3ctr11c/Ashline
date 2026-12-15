@@ -1,3 +1,4 @@
+#include "blockmesh.hpp"
 #include "game.hpp"
 #include "terrain.hpp"
 #include <iostream>

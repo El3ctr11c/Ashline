@@ -7,9 +7,10 @@
 //  or comes into view, and at most a few per frame to avoid stutter.
 //
 //  A chunk's list holds three kinds of geometry:
-//    * buildings: grid-snapped cubes from mesh()          (world.cpp)
+//    * buildings: grid-snapped cubes from mesh()      (blockmesh.cpp)
 //    * terrain:   smooth triangles from surface()         (terrain.cpp)
 //    * plants:    trees, crops, pumps and grass tufts     (below)
+#include "blockmesh.hpp"
 #include "profile.hpp"
 #include "render_parts.hpp"
 #include "terrain.hpp"

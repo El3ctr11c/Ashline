@@ -14,6 +14,7 @@
 //    survival.cpp  hunger, thirst, crops, pumps    wiring.cpp  signal wires
 //    field.cpp     knife, rockets, cooking         sandbox.cpp creative guns
 //    factory.cpp   machines                        flight.cpp  airships
+#include "player.hpp"
 #include "terrain.hpp"
 #include <utility>
 using namespace std;
