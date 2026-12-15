@@ -43,6 +43,67 @@ int main() {
     Store db(file.string(), g, 73);
     auto &world = g.w;
     CHECK(world.biomes && world.groves && world.coasts && world.climate);
+    CHECK(world.wrecks);
+    Cell closest = noPin;
+    double best = 1e9;
+    int sites = 0;
+    for (int i = -12; i < 12; i++)
+      for (int j = -12; j < 12; j++) {
+        auto site = world.wreckSite(i, j);
+        if (site == noPin)
+          continue;
+        sites++;
+        auto [x, y, z] = site;
+        CHECK(world.biome(x, z) == Biome::Burnt &&
+              !world.water(x + .5, z + .5));
+        if (hypot(x, z) < best) {
+          best = hypot(x, z);
+          closest = site;
+        }
+      }
+    CHECK(sites > 0 && sites < 36);
+    auto [cx, cy, cz] = closest;
+    set<ChunkKey> pieces;
+    int loose = 0, fabric = 0;
+    Cell salvage = noPin;
+    for (int x = cx - 21; x <= cx + 21; x++)
+      for (int z = cz - 21; z <= cz + 21; z++)
+        for (int y = WorldHeight - 1; y >= cy - 5; y--) {
+          int b = world.get({x, y, z});
+          if (b == Hull || b == Grating) {
+            pieces.insert(chunkOf({x, y, z}));
+            if (world.get({x, y + 1, z}) == Air &&
+                world.get({x, y + 2, z}) == Air)
+              salvage = {x, y, z};
+          }
+          if (b == CanvasSkin)
+            fabric++;
+          if (b == Scrap)
+            loose++;
+          if (b >= Scrap)
+            CHECK(world.biome(x, z) == Biome::Burnt);
+        }
+    CHECK(pieces.size() >= 2 && fabric > 0 && loose > 0 && salvage != noPin);
+    Player robot;
+    robot.x = salvage[0] + .5;
+    robot.y = salvage[1] + 1;
+    robot.z = salvage[2] + .5;
+    robot.in.pitch = -1.55;
+    robot.tools |= 1u << int(Tool::IronPick);
+    for (int t = 0; t < 20; t++) {
+      robot.in.action = Action::IronPick;
+      robot.step(world, {});
+    }
+    CHECK(robot.bag[Scrap] == 1 && world.get(salvage) == Air);
+    world.wrecks = false;
+    CHECK(world.wreckSite(int(floor(cx / 128.)), int(floor(cz / 128.))) ==
+          noPin);
+    auto original = world.generate(chunkOf(salvage));
+    CHECK(find(original.begin(), original.end(), Hull) == original.end());
+  }
+  {
+    World world;
+    world.groves = world.richTerrain = true;
     // These checks cover the fixed landmarks of terrain version 6 (newer
     // terrain places biomes by climate), so look at the world as v6.
     world.coasts = world.climate = false;
@@ -72,10 +133,19 @@ int main() {
     Player p;
     p.bag[Redwood] = 1;
     p.in.action = Action::CraftPlanks;
-    p.step(world, g.people);
+    p.step(world, {});
     CHECK(p.bag[Plank] == 4 && !p.bag[Redwood]);
   }
   sqlite3 *handle = nullptr;
+  CHECK(sqlite3_open(file.string().c_str(), &handle) == SQLITE_OK);
+  CHECK(sqlite3_exec(handle, "UPDATE terrain_version SET v=11", nullptr,
+                     nullptr, nullptr) == SQLITE_OK);
+  sqlite3_close(handle);
+  {
+    Game previous;
+    Store db(file.string(), previous, 73);
+    CHECK(previous.w.burnt && !previous.w.wrecks);
+  }
   CHECK(sqlite3_open(file.string().c_str(), &handle) == SQLITE_OK);
   CHECK(sqlite3_exec(handle, "UPDATE terrain_version SET v=5", nullptr, nullptr,
                      nullptr) == SQLITE_OK);

@@ -1254,6 +1254,127 @@ static void burntForest(const World &w, ChunkBuilder &chunk) {
     }
 }
 
+// Downed rigid airships. A site and all its debris fit inside one 128 m
+// square, so adjacent chunks can reconstruct it without loading neighbours.
+static constexpr int WreckGrid = 128;
+bool World::wreckRunsNorth(int x, int z) const {
+  return positionHash(x, z, seed ^ 0x24b) & 1;
+}
+
+Cell World::wreckSite(int i, int j) const {
+  if (!wrecks || !burnt)
+    return noPin;
+  unsigned roll = positionHash(i, j, seed ^ 0xd81);
+  if (roll % 3)
+    return noPin;
+  for (int trial = 0; trial < 5; trial++) {
+    unsigned r = positionHash(i, j, seed ^ (0x3a0 + trial));
+    int x = i * WreckGrid + 24 + int(r % 80),
+        z = j * WreckGrid + 24 + int(r / 80 % 80);
+    if (!battlefield(*this, x, z) || nearRuin(*this, x, z, 29))
+      continue;
+    int base = height(x, z);
+    bool swapAxes = wreckRunsNorth(x, z), ok = true;
+    for (int u : {-12, -6, 0, 6, 12})
+      for (int v : {-4, 0, 4}) {
+        int a = x + (swapAxes ? v : u), b = z + (swapAxes ? u : v);
+        if (!battlefield(*this, a, b) || abs(height(a, b) - base) > 3 ||
+            abs(frontLine(*this, a, b).metres) < 4)
+          ok = false;
+      }
+    if (ok)
+      return {x, base, z};
+  }
+  return noPin;
+}
+
+static void airshipWreck(const World &w, ChunkBuilder &chunk) {
+  auto [cx, base, cz] = w.wreckSite(int(floor(double(chunk.X) / WreckGrid)),
+                                    int(floor(double(chunk.Z) / WreckGrid)));
+  if (base < 0 || abs(chunk.X + 8 - cx) > 30 || abs(chunk.Z + 8 - cz) > 30)
+    return;
+  bool swapAxes = w.wreckRunsNorth(cx, cz);
+  for (int x = 0; x < ChunkSize; x++)
+    for (int z = 0; z < ChunkSize; z++) {
+      int a = chunk.X + x, b = chunk.Z + z, u = a - cx, v = b - cz;
+      if (swapAxes)
+        swap(u, v);
+      if (abs(u) > 21 || abs(v) > 13 || !battlefield(w, a, b) ||
+          abs(frontLine(w, a, b).metres) < 3)
+        continue;
+      int h = w.height(a, b);
+      unsigned r = positionHash(a, b, w.seed ^ 0x21f);
+      auto put = [&](int y, int block) { chunk.set(x, y, z, block); };
+      // Loose fragments trail out from the furrow, clear of the trenches.
+      if (abs(u) > 13 || v < -4 || v > 8) {
+        if (h + 1 < WorldHeight && r % 16 == 0 && craterDepth(w, a, b) < .5 &&
+            !chunk.c[((h + 1) * ChunkSize + z) * ChunkSize + x])
+          put(h + 1, r / 16 % 6 == 0 ? Hull : r / 16 % 6 == 1 ? Plank : Scrap);
+        continue;
+      }
+      // Clear snags and carve the shallow impact scar.
+      for (int y = h + 1; y <= h + 9; y++)
+        put(y, Air);
+      if (v > 4) {
+        if (craterDepth(w, a, b) > .5)
+          put(h, Soil);
+        // Splintered wooden gondola and the remains of its propeller.
+        if (u >= -7 && u <= 0 && v <= 7) {
+          put(h + 1, Plank);
+          if ((v == 5 || v == 7 || u == -7) && r % 4)
+            put(h + 2, u % 3 ? Timber : Hull);
+        } else if (u >= 4 && u <= 8 && v == 6) {
+          int hub = w.height(cx + 6, cz + 6) + 3;
+          if (u == 6) {
+            for (int y = h + 1; y < hub; y++)
+              put(y, Grating);
+            put(hub, Hull);
+          } else {
+            put(hub + u - 6, Timber);
+            put(hub + u - 6 + (u < 6 ? 1 : -1), Timber);
+          }
+        } else if (r % 6 == 0)
+          put(h + 1, Scrap);
+        continue;
+      }
+      // The nose is buried. The aft section has snapped off.
+      int side = v;
+      int radius = abs(u) > 11 ? 2 : abs(u) > 9 ? 3 : 4;
+      int floorY = base + (u < -6 ? -1 : 0);
+      int center = floorY + radius;
+      for (int y = min(h, floorY); y <= max(h, floorY); y++)
+        put(y, y > floorY ? Air : r % 3 ? Soil : Rock);
+      if (u == 3 || u == 4 || abs(side) > radius) {
+        if (r % 5 == 0)
+          put(floorY + 1, Scrap);
+        continue;
+      }
+      bool rib = (u + 14) % 4 == 0 || u == 5 || u == 13;
+      for (int dy = -radius; dy <= radius; dy++) {
+        int d = side * side + dy * dy;
+        if (d < (radius - .72) * (radius - .72) ||
+            d > (radius + .65) * (radius + .65))
+          continue;
+        // Stripped fabric exposes the transverse hoops and long stringers.
+        if (rib || dy == 0 || (side == 0 && dy < 0))
+          put(center + dy, Hull);
+        else if (u < -4 || u >= 8 || dy < 0 || (side < 0 && u < 1))
+          put(center + dy, u == -8 || u == 11 ? RedCanvas : CanvasSkin);
+      }
+      if (side == 0 && u >= 8) { // tall, stepped rudder
+        for (int y = center + radius; y <= base + 9 + (u - 8) / 2; y++)
+          put(y, u == 12 || y == base + 9 + (u - 8) / 2 ? Hull
+                 : u == 11                              ? RedCanvas
+                                                        : CanvasSkin);
+      }
+      if (!side)
+        put(floorY + 1, Grating);
+      if (abs(u) == 13 && side * side < radius * radius)
+        for (int dy = -1; dy <= 1; dy++)
+          put(center + dy, u < 0 ? CanvasSkin : Grating);
+    }
+}
+
 static void ruinedCity(const World &w, ChunkBuilder &chunk) {
   if (!w.cities)
     return;
@@ -1382,6 +1503,8 @@ Chunk World::generate(ChunkKey k) const {
   ruins(*this, chunk);
   ruinedCity(*this, chunk);
   burntForest(*this, chunk);
+  if (wrecks)
+    airshipWreck(*this, chunk);
   resources(*this, chunk);
   return chunk.c;
 }

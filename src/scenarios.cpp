@@ -401,6 +401,25 @@ static void placeCamera(Game &g, Player &p, const Launch &l,
         }
     g.clock = 2800;
   }
+  if (scene == "wreck") {
+    double nearest = 1e9;
+    for (int i = -12; i < 12; i++)
+      for (int j = -12; j < 12; j++) {
+        auto site = g.w.wreckSite(i, j);
+        auto [x, y, z] = site;
+        if (site == noPin || hypot(x, z) >= nearest)
+          continue;
+        nearest = hypot(x, z);
+        bool across = g.w.wreckRunsNorth(x, z);
+        p.creative = true;
+        p.x = x + .5 + (across ? 18 : -8);
+        p.z = z + .5 + (across ? -8 : 18);
+        p.y = y + 13;
+        p.in.yaw = atan2(x + .5 - p.x, p.z - z - .5);
+        p.in.pitch = -.51;
+        g.clock = 2100;
+      }
+  }
   // Terrain 11: a front line in the nearest burnt forest. burnt: from just
   // above the parapet, out over no-man's land. trench: down in the trench.
   if (scene == "burnt" || scene == "trench") {

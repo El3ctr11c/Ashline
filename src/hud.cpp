@@ -235,6 +235,19 @@ static void shadowed(int x, int y, const string &text, int c, int s = 2) {
 // Icons share the block textures and the colours of the held tools.
 static void itemIcon(const Player &p, int id, int x, int y) {
   int n = quantity(p, id);
+  if (id == Scrap) {
+    rect(x - 19, y - 3, 38, 16, 0x94472f);
+    rect(x - 17, y - 2, 34, 3, 0xce8253);
+    glPushMatrix();
+    glTranslated(x, y, 0);
+    glRotated(-35, 0, 0, 1);
+    rect(-20, -10, 40, 11, 0x7b878a);
+    rect(-20, -10, 40, 3, 0xcccfbc);
+    for (int i : {-13, 13})
+      rect(i - 2, -6, 4, 4, 0x33363b);
+    glPopMatrix();
+    return;
+  }
   if (id == Torch) {
     rect(x - 3, y - 7, 6, 27, 0x99542f);
     rect(x - 7, y - 12, 14, 10, 0x492e21);
@@ -541,6 +554,8 @@ static void inventory(const Player &p, const Hotbar &bar,
     info += "   /   LMB COOK";
   else if (selected == item(Tool::PumpPlan))
     info += "   /   4 ROCK + 2 IRON";
+  else if (selected == Scrap)
+    info += "   /   EQUIP AND RMB TO REPAIR 20 HP";
   else if (selected > 0)
     info += "   /   " + to_string(p.bag[selected]) + " IN PACK";
   label(24, 296, info, gold);
@@ -858,6 +873,10 @@ void drawHud(const HudView &v) {
   } else if (found) {
     int type = w.get(hit);
     string n = blockNames[type];
+    if (type == Scrap)
+      n = "LMB  COLLECT SCRAP";
+    if ((type == Hull || type == Grating) && !w.isEdited(hit))
+      n = "HOLD LMB  SALVAGE SCRAP";
     if (type == Pump)
       n = "E  DRINK + REFILL";
     if (type == Berry)
@@ -954,6 +973,11 @@ void drawHud(const HudView &v) {
     int half = 6 * hint.size();
     rect(cx - half - 10, strip - 35, 2 * half + 20, 28, ink, .95);
     label(cx - half, strip - 28, hint, gold);
+  } else if (tool == Tool::None && p.in.slot == Scrap && warning.empty()) {
+    string hint = !p.creative && !p.bag[Scrap] ? "NEED SCRAP METAL"
+                  : p.health >= 100            ? "FULL HEALTH"
+                                               : "RMB  REPAIR 20 HP";
+    label(cx - int(hint.size()) * 6, strip - 28, hint, gold);
   } else if (tool == Tool::None && hasRecipe(p.in.slot) && warning.empty()) {
     string n = blockNames[p.in.slot];
     if (p.creative)

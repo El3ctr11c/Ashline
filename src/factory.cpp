@@ -47,7 +47,12 @@ const Recipe recipes[] = {
     {},
     {},
     {}, // Redwood through TankTrap
-    {Sticks, 1, Coal, 1, "TORCH / STEADY LIGHT"}};
+    {Sticks, 1, Coal, 1, "TORCH / STEADY LIGHT"},
+    {},
+    {Scrap, 2, Air, 0, "RIVETED AIRSHIP PANEL"},
+    {Scrap, 1, Air, 0, "STEEL GRATING"},
+    {},
+    {}};
 static_assert(std::size(recipes) == Count - Generator,
               "every block from Generator on needs a recipe entry");
 const Recipe &recipeFor(int id) {

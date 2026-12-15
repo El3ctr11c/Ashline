@@ -316,7 +316,8 @@ static int miningTicks(int b, Tool tool) {
     return 1;
   if (isLeaves(b) || b == Torch || b == Window)
     return 8;
-  if (b == Grass || b == Soil || b == Sand || b == Thatch || b == Sandbag)
+  if (b == Grass || b == Soil || b == Sand || b == CanvasSkin ||
+      b == RedCanvas || b == Thatch || b == Sandbag)
     return 24;
   bool wood = b == Log || b == Redwood || b == Timber || b == CharredLog ||
               b == Plank || b == Door || b == Bench || b == Crate ||
@@ -366,6 +367,15 @@ void Player::act(World &w, Action a, const map<string, Player> &people) {
     return;
   if (a != Action::Primary || creative)
     cooldown = 8;
+  if (a == Action::Place && in.slot == Scrap) {
+    if (health < 100 && (creative || bag[Scrap] > 0)) {
+      if (!creative)
+        --bag[Scrap];
+      health = min(100., health + 20);
+      emit(Cue::Click, feet());
+    }
+    return;
+  }
   if (useInventory(a))
     return;
   if (a == Action::Primary && punch(w)) {
@@ -498,7 +508,10 @@ void Player::mine(World &w, Cell p, int b) {
     return;
   }
   if (isLitter(b)) { // picked up off the ground
-    bag[b == Stones ? Rock : Sticks] += b == Stones ? 1 : 2;
+    if (b == Scrap)
+      ++bag[Scrap];
+    else
+      bag[b == Stones ? Rock : Sticks] += b == Stones ? 1 : 2;
     w.put(p, Air);
     return;
   }
@@ -511,7 +524,9 @@ void Player::mine(World &w, Cell p, int b) {
     w.checkSupport(p);
     return;
   }
-  if (!isLeaves(b))
+  if ((b == Hull || b == Grating) && !w.isEdited(p))
+    ++bag[Scrap];
+  else if (!isLeaves(b))
     bag[b == Grass ? Soil : b]++;
   w.put(p, Air);
   w.checkSupport(p); // trees and blocks left floating may fall

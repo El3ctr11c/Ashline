@@ -270,6 +270,7 @@ struct World {
   bool climate = false; // terrain v8: biomes follow heat, rain and ruggedness
   bool tallPines = false; // terrain v9: pines 7-9 m tall instead of 5
   bool cities = false;    // terrain v10: ruined cities, with tanks
+  bool wrecks = false;    // terrain v12: downed airships in burnt forests
   bool burnt = false;     // terrain v11: burnt forests around the cities
   bool allowCreative = true;
   // Where new and respawning players appear. Custom maps choose their own
@@ -331,6 +332,8 @@ struct World {
   // Generation from the seed (worldgen.cpp):
   double relief(int x, int z) const; // smooth ground height (non-integer)
   int height(int x, int z) const;    // relief rounded: the top solid cell
+  bool wreckRunsNorth(int x, int z) const;
+  Cell wreckSite(int i, int j) const; // 128 m grid, noPin if empty
   Chunk generate(ChunkKey k) const;  // the seed's original blocks
   // Storage (world.cpp):
   int get(Cell p);         // block at p (generates chunk if needed)

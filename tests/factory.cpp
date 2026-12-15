@@ -170,6 +170,25 @@ int main() {
       craft(item(t));
       CHECK(builder.hasTool(t));
     }
+    builder.bag[Scrap] = 6;
+    craft(Hull);
+    craft(Grating);
+    CHECK(builder.bag[Hull] == 1 && builder.bag[Grating] == 1 &&
+          builder.bag[Scrap] == 3);
+    builder.food = 40;
+    builder.health = 65;
+    auto repair = [&] {
+      builder.cooldown = 0;
+      builder.in.slot = Scrap;
+      builder.in.action = Action::Place;
+      builder.step(world, session.people);
+    };
+    repair();
+    CHECK(builder.health == 85 && builder.bag[Scrap] == 2);
+    repair();
+    repair();
+    CHECK(builder.health == 100 && builder.bag[Scrap] == 1);
+    builder.cooldown = 0;
     craft(Torch);
     CHECK(builder.bag[Torch] == 1 && !builder.bag[Sticks] &&
           !builder.bag[Coal] && !builder.bag[Rock] && !builder.bag[Ingot]);

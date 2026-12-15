@@ -249,6 +249,38 @@ void paint(int b, Canvas &c, mt19937 &rng) {
       }
     break;
   }
+  case Hull:
+  case Grating:
+  case RedCanvas:
+  case CanvasSkin: {
+    Ramp r(b == RedCanvas ? 0xad3c2d : b == CanvasSkin ? 0xdac7a3 : 0x57656a);
+    clumpy(c, r, rng, 1, 3);
+    for (int y = 0; y < N; y++)
+      for (int x = 0; x < N; x++) {
+        auto &pixel = c.at(x, y);
+        if (b == CanvasSkin || b == RedCanvas) {
+          if (x == 0 || y == 0)
+            pixel = r[0];
+          else if (x == 1 && y % 3)
+            pixel = r[4];
+          else if (rng() % 14 == 0)
+            pixel = r[1];
+        } else if (b == Grating) {
+          pixel =
+              (x % 4 && y % 4) ? 0x202729 : (x % 4 == 0 ? 0x77807b : 0x515b5d);
+        } else {
+          if (x == 0 || y == 0)
+            pixel = 0x2c3337;
+          else if (x == 1 || y == 1)
+            pixel = 0x94988a;
+          if ((x == 2 || x == 13) && (y == 2 || y == 13))
+            pixel = 0xc4a376;
+          if (y > 12 && rng() % 6 == 0)
+            pixel = 0x955536;
+        }
+      }
+    break;
+  }
   case CharredLog: { // bark burnt black: cracked into squares, embers deep in
     Ramp r(0x2e2724);
     for (int x = 0; x < N; x++)

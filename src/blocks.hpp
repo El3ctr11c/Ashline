@@ -101,6 +101,11 @@ enum Block {
   BarbedWire, // a coil of wire: slows and scratches, never solid
   TankTrap,   // a steel hedgehog: solid, and no tank gets over it
   Torch,
+  Scrap, // loose metal from airship wrecks
+  Hull,
+  Grating,
+  CanvasSkin,
+  RedCanvas,
   Count // number of block types; not a real block
 };
 inline const char *blockNames[] = {
@@ -115,7 +120,8 @@ inline const char *blockNames[] = {
     "STONE BRICK", "TIMBER",      "THATCH",    "PLASTER",     "STICKS",
     "STONES",      "CAMPFIRE",    "SHIPYARD",  "FORGE",       "REDWOOD",
     "BOUGHS",      "MOSS STONE",  "CONCRETE",  "ASPHALT",     "CHARRED LOG",
-    "SANDBAG",     "BARBED WIRE", "TANK TRAP", "TORCH"};
+    "SANDBAG",     "BARBED WIRE", "TANK TRAP", "TORCH",       "SCRAP METAL",
+    "HULL PANEL",  "GRATING",     "CANVAS",    "RED CANVAS"};
 static_assert(std::size(blockNames) == Count, "a block is missing its name");
 // Which chunk a coordinate falls in. C++ integer division rounds toward
 // zero, so -1 / 16 == 0; we need floor division so that -1 is in chunk -1.
@@ -138,17 +144,19 @@ inline bool isMaterial(int b) {
   return (b >= Soil && b <= IronOre) || b == Sand || b == Ingot || b == Plate ||
          b == Coal || b == Copper || b == Sticks || b == Redwood ||
          b == MossStone || b == Concrete || b == Asphalt || b == CharredLog ||
-         b == Sandbag;
+         b == Sandbag || b == Scrap || b == Hull || b == Grating ||
+         b == CanvasSkin || b == RedCanvas;
 }
 // Plain cubes, meshed by blockmesh.cpp. Cubes hide each other's faces.
 inline bool isLeaves(int b) { return b == PineLeaves || b == SequoiaLeaves; }
 inline bool isCube(int b) {
-  return b == Redwood || b == MossStone || b == SequoiaLeaves || b == Plank ||
+  return b == Hull || b == Grating || b == CanvasSkin || b == RedCanvas ||
+         b == Redwood || b == MossStone || b == SequoiaLeaves || b == Plank ||
          b == Concrete || b == Asphalt || b == Sandbag || b == Brick ||
          (b >= Cobble && b <= Plaster);
 }
 // Small things lying on the ground. Like crops they are not solid.
-inline bool isLitter(int b) { return b == Sticks || b == Stones; }
+inline bool isLitter(int b) { return b == Sticks || b == Stones || b == Scrap; }
 // Drawn as small models by chunks.cpp (prop) rather than as cubes.
 inline bool isProp(int b) {
   return b == Sprout || b == Growing || b == Berry || b == Pump ||

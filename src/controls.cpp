@@ -440,7 +440,8 @@ void prepareTickAction(ClientState &c, SDL_MouseButtonFlags buttons) {
       (c.tool == Tool::None || c.tool == Tool::Knife || isPick(c.tool) ||
        isHatchet(c.tool) || isWeapon(c.tool)))
     action = buttons & SDL_BUTTON_LMASK ? Action::Primary
-             : (buttons & SDL_BUTTON_RMASK) && !isMachine(c.in.slot)
+             : (buttons & SDL_BUTTON_RMASK) && c.in.slot != Scrap &&
+                     !isMachine(c.in.slot)
                  ? Action::Place
                  : Action::None;
   // The held tool changes what the generic actions mean.

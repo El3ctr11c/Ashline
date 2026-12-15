@@ -31,7 +31,7 @@ static void upload(int b, const unsigned char *pix) {
 GLuint blockTexture(int b) {
   // Generated texture names also include unpainted items and terrain finishes.
   return (b >= Soil && b <= Sand) || (b >= Coal && b <= Plaster) ||
-                 (b >= Redwood && b <= Sandbag)
+                 (b >= Redwood && b <= Sandbag) || (b >= Hull && b <= RedCanvas)
              ? tex[b]
              : 0;
 }
@@ -45,7 +45,8 @@ static void textures() {
     upload(b, pix);
   }
   for (int b : {int(Redwood), int(MossStone), int(SequoiaLeaves), int(Concrete),
-                int(Asphalt), int(CharredLog), int(Sandbag), redwoodEnd,
+                int(Asphalt), int(CharredLog), int(Sandbag), int(Hull),
+                int(Grating), int(CanvasSkin), int(RedCanvas), redwoodEnd,
                 dryGrass, bogGrass, scorched}) {
     paintBlockTexture(b, pix);
     upload(b, pix);
@@ -219,6 +220,13 @@ static void prop(double x, double y, double z, int b) {
       glPopMatrix();
     }
     part(0, -.12, 0, .3, .24, .3, 0x6b4a34); // rusty rivet plate
+  } else if (b == Scrap) {
+    glRotated(int(x * 39 + z * 73) % 180, 0, 1, 0);
+    part(0, 0, 0, .62, .09, .4, 0x8c4932);
+    glRotated(33, 0, 1, 0);
+    part(.06, .09, 0, .2, .1, .67, 0x839596);
+    part(.12, .17, 0, .045, .07, .66, 0xc5c1a5);
+    part(-.16, .09, .08, .21, .17, .21, 0x4e565c);
   } else if (isLitter(b)) {
     // A few sticks or pebbles, scattered differently in every cell.
     unsigned seed = unsigned(x) * 73856093u ^ unsigned(z) * 19349663u;

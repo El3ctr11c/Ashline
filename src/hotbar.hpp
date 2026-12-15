@@ -77,7 +77,8 @@ inline const std::vector<ItemPage> &catalog(bool creative) {
        {Generator, Cable, Battery, Drill, Furnace, Belt, Press, Shipyard}},
       {"MINING",
        {item(Tool::StonePick), item(Tool::IronPick), item(Tool::StoneHatchet),
-        item(Tool::IronHatchet), Torch}},
+        item(Tool::IronHatchet), Torch, Scrap, Hull, Grating, CanvasSkin,
+        RedCanvas}},
       {"POWER", {Solar, Wind, Switch, Logic, Sequencer, Lamp}}};
   static const auto expanded = [] {
     auto pages = normal;

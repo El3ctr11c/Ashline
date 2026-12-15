@@ -44,6 +44,16 @@ A torch costs **1 stick + 1 coal**. Carry a crafted torch for light or **right-c
 ![Mining recipes](screenshots/mining.png)
 ![Iron pickaxe and torchlight](screenshots/torchlight.png)
 
+### Airship wrecks and scrap metal
+
+In new worlds (terrain version 12), rare crashed airships appear in the burnt forests around ruined cities. Look for a broken tail fin, faded red canvas bands and exposed metal ribs. The debris field extends beyond the hull. Older saves keep their original terrain.
+
+Left-click loose scrap to collect it. Hold left-click on wreck panels and grating to salvage one scrap per block. A pickaxe speeds up the work. You can also recover canvas and wood.
+
+Open **Mining** in the inventory and drag **Scrap Metal** to your hotbar. Select it and **right-click** to spend one scrap and restore up to 20 health. At full health you keep the scrap. Build a riveted hull panel for two scrap or steel grating for one, either at the bench or directly from the hotbar. Dismantling your own panels returns the building block.
+
+![A downed airship in the burnt forest](screenshots/wreck.png)
+
 ### Inventory and hotbar
 
 The three lines above the hotbar show health in red, hunger in amber and thirst in blue. Longer lines mean more health, food and water.

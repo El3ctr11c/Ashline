@@ -1018,7 +1018,12 @@ static void heldItem(const Player &p, Tool tool, HandMotion pose, int clock) {
     if (b <= Air || b >= Count || (!p.creative && !hasRecipe(b) && !p.bag[b]))
       return;
     glRotated(22, 0, 1, 0);
-    if (b == Torch) {
+    if (b == Scrap) {
+      part(0, .04, 0, .23, .035, .14, 0x934d34);
+      glRotated(-30, 0, 1, 0);
+      part(0, .075, 0, .09, .04, .25, 0x95a4a5);
+      part(.035, .11, 0, .02, .025, .24, 0xd2c7ab);
+    } else if (b == Torch) {
       if (!p.creative && !p.bag[Torch])
         return;
       glTranslated(0, -.15, 0);

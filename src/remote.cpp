@@ -37,7 +37,7 @@ void receiveFromServer(RemoteSession &r, Game &g, ClientState &c) {
       s >> g.w.seed >> g.w.allowCreative >> g.w.rivers >> g.w.biomes >>
           g.w.varied >> g.w.richTerrain >> g.w.groves >> g.w.coasts >>
           g.w.climate >> g.w.tallPines >> g.w.cities >> g.w.burnt >>
-          g.w.spawn[0] >> g.w.spawn[1] >> g.w.spawn[2];
+          g.w.spawn[0] >> g.w.spawn[1] >> g.w.spawn[2] >> g.w.wrecks;
     if (type == 'E') {
       Cell p;
       int b;
