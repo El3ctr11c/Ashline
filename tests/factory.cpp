@@ -20,12 +20,12 @@ int main() {
       maker.in.action = a;
       maker.step(world, game.people);
     };
-    for (auto t : {Tool::SparkPistol, Tool::StormCarbine}) {
+    for (auto t : {Tool::SparkPistol, Tool::StormCarbine, Tool::AK47}) {
       step(primaryAction(t));
       CHECK(!maker.toolDelay);
     }
-    maker.bag[Scrap] = 17;
-    maker.bag[Plate] = 3;
+    maker.bag[Scrap] = 25;
+    maker.bag[Plate] = 5;
     maker.bag[Ingot] = 2;
     maker.bag[Copper] = 1;
     maker.in.slot = GunTurret;
@@ -33,7 +33,7 @@ int main() {
     CHECK(world.machines.empty());
     Cell bench{0, 19, -2};
     world.put(bench, Bench);
-    for (auto t : {Tool::SparkPistol, Tool::StormCarbine}) {
+    for (auto t : {Tool::SparkPistol, Tool::StormCarbine, Tool::AK47}) {
       CHECK(maker.craft(world, item(t)));
       CHECK(maker.hasTool(t) && !maker.craft(world, item(t)));
     }
@@ -55,7 +55,8 @@ int main() {
     Cell block{pos[0], pos[1] + 1, pos[2] - 4};
     world.put(block, Plank);
     step(Action::Primary);
-    CHECK(world.get(block) == Air && maker.toolDelay > 0);
+    CHECK(world.get(block) == Plank && !world.impacts.empty() &&
+          world.impacts.back().cell == block && maker.toolDelay > 0);
     step(Action::Use);
     CHECK(!maker.operatingTurret());
     maker.in.pitch = -.66;
@@ -65,11 +66,12 @@ int main() {
     step(Action::None);
     CHECK(!maker.operatingTurret());
     maker.in.pitch = 0;
-    for (auto t : {Tool::SparkPistol, Tool::StormCarbine}) {
+    for (auto t : {Tool::SparkPistol, Tool::StormCarbine, Tool::AK47}) {
       maker.toolDelay = 0;
       world.put(block, Plank);
       step(primaryAction(t));
-      CHECK(maker.toolDelay > 0 && world.get(block) == Air);
+      CHECK(maker.toolDelay > 0 && world.get(block) == Plank &&
+            !world.impacts.empty() && world.impacts.back().cell == block);
     }
   }
 

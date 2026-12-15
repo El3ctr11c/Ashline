@@ -64,8 +64,9 @@ const Recipe &recipeFor(int id) {
       {Rock, 2, Sticks, 2, "CHOP WOOD"},
       {Ingot, 2, Sticks, 2, "CHOP WOOD FASTER"},
       {Scrap, 3, Copper, 1, "SPARK PISTOL / SINGLE SHOT"},
-      {Scrap, 6, Ingot, 2, "STORM CARBINE / HOLD LMB"}};
-  if (id <= item(Tool::StoneSword) && id >= item(Tool::StormCarbine))
+      {Scrap, 6, Ingot, 2, "STORM CARBINE / HOLD LMB"},
+      {Scrap, 8, Plate, 2, "AK-47 / AUTOMATIC"}};
+  if (id <= item(Tool::StoneSword) && id >= item(Tool::AK47))
     return tools[item(Tool::StoneSword) - id];
   static constexpr Recipe sword{IronOre, 3, Air, 0, "IRON SWORD / REUSABLE"};
   if (id == item(Tool::Sword))

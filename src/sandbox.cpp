@@ -1,4 +1,5 @@
 #include "player.hpp"
+#include "terrain.hpp"
 using namespace std;
 // Only small, entirely unsupported construction islands collapse.
 // A bounded search leaves large structures intact.
@@ -96,7 +97,7 @@ int World::fellTree(Cell cut) {
   return logs.size();
 }
 
-// Creative effects share terrain edits with the sky events.
+// Creative shots leave cosmetic surface damage.
 void Player::weaponAction(World &w, Action weapon) {
   Cue cue = weapon == Action::FirePulse  ? Cue::Pulse
             : weapon == Action::FireNova ? Cue::Nova
@@ -118,26 +119,112 @@ void Player::weaponAction(World &w, Action weapon) {
               : weapon == Action::FireNova ? 24
                                            : 48;
   emit(cue, hit);
-  int r = weapon == Action::FirePulse ? 0 : weapon == Action::FireNova ? 1 : 3;
-  w.blast(hit, r);
+  shotMark(w, hit,
+           weapon == Action::FirePulse  ? .09
+           : weapon == Action::FireNova ? .16
+                                        : .29);
 }
-void World::blast(Cell hit, int r) {
-  World &w = *this;
-  vector<Cell> removed;
-  for (int x = -r; x <= r; x++)
-    for (int y = -r; y <= r; y++)
-      for (int z = -r; z <= r; z++) {
-        Cell q{hit[0] + x, hit[1] + y, hit[2] + z};
-        if (q[1] < 1 || q[1] >= WorldHeight || x * x + y * y + z * z > r * r ||
-            !w.get(q))
-          continue;
-        w.put(q, Air);
-        removed.push_back(q);
+void Player::shotMark(World &w, Cell hit, double size) const {
+  w.markImpact(hit, {x, y + 1.6, z},
+               {sin(in.yaw) * cos(in.pitch), sin(in.pitch),
+                -cos(in.yaw) * cos(in.pitch)},
+               size);
+}
+
+// The hole belongs to the surface, never to the editable voxel grid.
+void World::markImpact(Cell cell, Point eye, Point direction, double size) {
+  int b = get(cell);
+  if (!b || cell[1] < 0 || cell[1] >= WorldHeight)
+    return;
+  double length = hypot(direction[0], direction[1], direction[2]);
+  if (length < 1e-8)
+    return;
+  for (double &v : direction)
+    v /= length;
+  auto at = [&](double t) {
+    Point p = eye;
+    for (int d = 0; d < 3; d++)
+      p[d] += direction[d] * t;
+    return p;
+  };
+  Point n{}, p{};
+  if (isNatural(b)) {
+    // Smooth terrain can extend beyond the nominal block face.
+    double mid = 0;
+    for (int d = 0; d < 3; d++)
+      mid += (cell[d] + .5 - eye[d]) * direction[d];
+    double t = max(0., mid - 1.8);
+    while (t <= mid + 1.8 && density(*this, at(t)) <= 0)
+      t += .04;
+    if (t > mid + 1.8)
+      return;
+    double lo = t - .04;
+    for (int i = 0; i < 10; i++) {
+      double m = (lo + t) / 2;
+      if (density(*this, at(m)) > 0)
+        t = m;
+      else
+        lo = m;
+    }
+    p = at(t);
+    for (int d = 0; d < 3; d++) {
+      Point a = p, c = p;
+      a[d] -= .04;
+      c[d] += .04;
+      n[d] = density(*this, a) - density(*this, c);
+    }
+    double norm = hypot(n[0], n[1], n[2]);
+    if (norm < 1e-7)
+      return;
+    for (double &v : n)
+      v /= norm;
+  } else {
+    // Intersect the struck face instead of snapping to the block centre.
+    Point low{double(cell[0]), double(cell[1]), double(cell[2])};
+    Point high{low[0] + 1, low[1] + 1, low[2] + 1};
+    if (b == Slab)
+      high[1] -= .5;
+    if ((b == Window || b == Door) && machines.contains(cell)) {
+      int d = machines.at(cell).dir % 2 ? 0 : 2;
+      low[d] += .435;
+      high[d] -= .435;
+    }
+    double enter = -1e9, leave = 1e9;
+    int face = -1;
+    for (int d = 0; d < 3; d++) {
+      if (abs(direction[d]) < 1e-8) {
+        if (eye[d] < low[d] || eye[d] > high[d])
+          return;
+        continue;
       }
-  for (auto q : removed) {
-    Cell above{q[0], q[1] + 1, q[2]};
-    if (isCrop(w.get(above)) || w.get(above) == Pump)
-      w.put(above, Air);
-    w.checkSupport(q);
+      double a = (low[d] - eye[d]) / direction[d],
+             c = (high[d] - eye[d]) / direction[d];
+      if (a > c)
+        swap(a, c);
+      if (a > enter) {
+        enter = a;
+        face = d;
+      }
+      leave = min(leave, c);
+    }
+    if (face < 0 || enter > leave || enter < 0)
+      return;
+    n[face] = direction[face] > 0 ? -1 : 1;
+    p = at(enter);
   }
+  addImpact({cell, p, n, size});
+}
+
+void World::addImpact(Impact mark) {
+  if (impacts.size() >= 384)
+    impacts.pop_front();
+  impacts.push_back(mark);
+  ++impactSerial;
+}
+
+void World::markLanding(const Flight &f, double size) {
+  Point direction{};
+  for (int d = 0; d < 3; d++)
+    direction[d] = f.end[d] + .5 - f.start[d];
+  markImpact(f.end, f.start, direction, size);
 }

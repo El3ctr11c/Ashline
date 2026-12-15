@@ -69,12 +69,9 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
     eye.turretView();
     pitch = eye.in.pitch;
   }
-  if (chase) {
+  if (chase && !tank) {
     // Orbit the hull center, raising the camera above intersecting terrain.
-    // (Closer and lower for a tank than an airship.)
-    double far = tank ? 10 : 34, lift = tank ? 2.4 : 5;
-    if (tank)
-      pitch = clamp(p.in.pitch - .3, -1.2, -.05);
+    double far = 34, lift = 5;
     eye.x -= far * sin(yaw) * cos(pitch);
     eye.z += far * cos(yaw) * cos(pitch);
     eye.y += lift - far * sin(pitch);
@@ -83,11 +80,31 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
       eye.y++;
     pitch = atan2(p.y + lift - eye.y, hypot(eye.x - p.x, eye.z - p.z)) - .065;
   }
-  if (sight) { // the gunner's eye, beside the gun
-    Point at = Armor::toWorld(*tank, {0, Armor::PivotY, Armor::PivotZ});
-    eye.x = at[0] + .5 * cos(yaw), eye.y = at[1] + .1 - 1.6,
-    eye.z = at[2] + .5 * sin(yaw);
+  if (tank) {
+    // Centre both cameras on the same point. Clip the chase boom against
+    // walls instead of jumping the camera to the top of a building.
+    Point pivot = Armor::toWorld(*tank, {0, Armor::PivotY, Armor::PivotZ});
     pitch = clamp(p.in.pitch, Armor::GunLow, Armor::GunHigh);
+    Point forward{sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch)};
+    Point camera = pivot;
+    if (chase) {
+      for (int i = 0; i <= 40; i++) {
+        double d = i * .25;
+        Point next{pivot[0] - d * forward[0],
+                   pivot[1] + 1.6 + d * (.22 - forward[1]),
+                   pivot[2] - d * forward[2]};
+        int b = w.get(cellAt(next));
+        if (b && !isLeaves(b) && !isLitter(b))
+          break;
+        camera = next;
+      }
+      pitch = atan2(pivot[1] + 25 * forward[1] - camera[1],
+                    hypot(pivot[0] + 25 * forward[0] - camera[0],
+                          pivot[2] + 25 * forward[2] - camera[2]));
+    }
+    eye.x = camera[0];
+    eye.y = camera[1] - 1.6;
+    eye.z = camera[2];
   }
   bool external = view.camera != CameraView::FirstPerson &&
                   !p.operatingTurret() && !chase && !titleView && !tank;

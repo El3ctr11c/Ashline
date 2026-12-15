@@ -315,6 +315,8 @@ void armour(Game &g, const Player &p, int tick) {
     for (auto &[name, d] : g.people)
       if (d.inTank && d.driving == t.id)
         flash = d.fx == Cue::Cannon && d.toolDelay > Armor::Reload - 8;
+    if (p.inTank && p.driving == t.id && g.w.chase)
+      continue;
     battleTank(t, flash, tick);
   }
 }
@@ -1141,6 +1143,20 @@ static void heldItem(const Player &p, Tool tool, HandMotion pose, int clock) {
       part(0, -.025, -1.29 - i * .045, w, .05, .046, 0x869ea7);
       part(0, .025, -1.29 - i * .045, w * .48, .014, .046, 0xe2f1ef);
     }
+  } else if (tool == Tool::AK47) {
+    glRotated(5 + pose.kick * 13, 1, 0, 0);
+    glTranslated(-.03, .055, -.13);
+    part(0, 0, .23, .085, .1, .36, 0x853c20);
+    part(0, .04, .015, .102, .109, .32, 0x272e34);
+    part(0, .145, .02, .08, .022, .32, 0x525a5c);
+    for (int j = 0; j < 5; j++)
+      part(0, .02 - j * .041, -.07 - j * j * .005, .066, .05, .135, 0x303436);
+    part(0, .072, -.27, .093, .08, .24, 0xb45627);
+    part(0, .12, -.32, .053, .055, .37, 0x343636);
+    part(0, .079, -.54, .046, .045, .37, 0x212528);
+    part(0, .12, -.65, .03, .075, .044, 0x282c2d);
+    if (pose.kick > .65)
+      part(0, .04, -.765, .12, .12, .15, 0xffdf86);
   } else if (frontGun(tool)) {
     bool shortGun = tool == Tool::SparkPistol;
     glRotated(7 + pose.kick * (shortGun ? 18 : 10), 1, 0, 0);

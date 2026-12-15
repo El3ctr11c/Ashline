@@ -88,6 +88,8 @@ ClientState initialClientState(const Launch &l, const Scenario &s) {
     c.atBench = true;
     c.menu = GunTurret;
   }
+  if (l.scene == "impacts")
+    c.tool = Tool::AK47;
   if (l.scene == "spark")
     c.tool = Tool::SparkPistol;
   if (l.scene == "storm-gun")
@@ -361,7 +363,7 @@ static void placeCamera(Game &g, Player &p, const Launch &l,
   // Terrain 10: a street crossing in the nearest ruined city (city), the
   // same from 30 m up (skyline), and a parked tank (tank, tank-drive).
   if (scene == "city" || scene == "skyline" || scene == "tank" ||
-      scene == "tank-drive") {
+      (scene == "tank-drive" || scene == "tank-sight")) {
     p.creative = true;
     bool found = false;
     for (int r = 0; r < 40 && !found; r++)
@@ -374,7 +376,8 @@ static void placeCamera(Game &g, Player &p, const Launch &l,
           Point tank;
           double heading;
           if (!g.w.paved(x, z) || !g.w.paved(x + 2 * CityBlock, z) ||
-              ((scene == "tank" || scene == "tank-drive") &&
+              ((scene == "tank" ||
+                (scene == "tank-drive" || scene == "tank-sight")) &&
                !g.w.parkedTankAt(i, j, tank, heading)))
             continue;
           // The street views want a tall tower on the lot ahead.
@@ -397,7 +400,8 @@ static void placeCamera(Game &g, Player &p, const Launch &l,
             p.in.yaw = atan2(tank[0] - p.x, -(tank[2] - p.z));
             p.in.pitch = -.2;
           }
-          if (scene == "tank-drive") { // inside, turret a little to the right
+          if ((scene == "tank-drive" ||
+               scene == "tank-sight")) { // inside, turret a little to the right
             g.w.claimTank({i, j, 0})->turret = .5;
             p.inTank = true;
             p.driving = {i, j, 0};
@@ -535,6 +539,21 @@ void startLocalGame(Game &g, unique_ptr<Store> &db, const Launch &l,
       p.turret = {0, 19, -2};
     else if (l.scene != "front-kit")
       g.w.machines.at({0, 19, -2}).dir = 1;
+  }
+  if (l.scene == "impacts") {
+    p.x = p.z = .5;
+    p.y = 19;
+    p.tools |= 1u << int(Tool::AK47);
+    for (int x = -3; x <= 3; x++)
+      for (int y = 19; y <= 22; y++)
+        g.w.put({x, y, -4}, x == -2 ? Plank : Concrete);
+    for (double yaw : {-.52, -.28, -.19, -.14, -.06, .11, .16}) {
+      p.in.yaw = yaw;
+      p.in.pitch = .11 * sin(yaw * 14);
+      p.toolDelay = 0;
+      p.fieldAction(g.w, Action::AK47);
+    }
+    p.in.yaw = p.in.pitch = 0;
   }
   if (l.scene == "pit")
     digTestPit(g, p);

@@ -5,6 +5,7 @@
 #include "blocks.hpp"
 #include "input.hpp"
 #include "weather.hpp"
+#include <deque>
 #include <map>
 #include <set>
 #include <string>
@@ -109,6 +110,11 @@ struct Fallen { // a hunted animal lying on the ground
   int since;          // tick it was hunted; it disappears after a while
   bool taken = false; // meat already collected
 };
+struct Impact {
+  Cell cell;
+  Point point, normal;
+  double radius;
+};
 struct Burst { // an explosion, drawn for one second
   Cell center;
   int start;      // tick it started
@@ -122,7 +128,7 @@ enum class Projectile : int {
   SupplyDrop = 27,  // Sky Front drop from an airship, radius-3 blast
   FluxCannon = 28,  // creative airship cannon, radius-4 blast (retired)
   Cannonball = 44,  // an airship's deck cannon: arcs, hurts hulls and people
-  Shell = 48,       // a tank's gun: faster and flatter, a bigger crater
+  Shell = 48,       // a tank's gun: faster and flatter, a larger scorch mark
 };
 struct Flight {
   Point start;
@@ -402,7 +408,11 @@ struct World {
   std::vector<Flight> flights;
   std::vector<Burst> bursts;
   void advance(int tick); // land projectiles, expire old effects
-  void blast(Cell at, int radius);
+  std::deque<Impact> impacts;
+  unsigned impactSerial = 0;
+  void addImpact(Impact mark);
+  void markImpact(Cell cell, Point from, Point direction, double radius);
+  void markLanding(const Flight &f, double radius);
   void checkSupport(Cell removed); // drop blocks left unsupported
   // Cutting a tree: the cell `cut` held one of a generated tree's logs.
   // Takes away every log joined to it at its height or above, and the

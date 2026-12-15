@@ -29,8 +29,9 @@ inline const char *itemName(int id) {
                                           "STONE HATCHET",
                                           "IRON HATCHET",
                                           "SPARK PISTOL",
-                                          "STORM CARBINE"};
-  static_assert(std::size(names) == int(Tool::StormCarbine) + 1);
+                                          "STORM CARBINE",
+                                          "AK-47"};
+  static_assert(std::size(names) == int(Tool::AK47) + 1);
   return id < 0 ? names[-id] : blockNames[id];
 }
 inline int quantity(const Player &p, int id) {
@@ -81,7 +82,9 @@ inline const std::vector<ItemPage> &catalog(bool creative) {
        {item(Tool::StonePick), item(Tool::IronPick), item(Tool::StoneHatchet),
         item(Tool::IronHatchet), Torch, Scrap, Hull, Grating, CanvasSkin,
         RedCanvas}},
-      {"FRONT", {item(Tool::SparkPistol), item(Tool::StormCarbine), GunTurret}},
+      {"FRONT",
+       {item(Tool::SparkPistol), item(Tool::StormCarbine), item(Tool::AK47),
+        GunTurret}},
       {"POWER", {Solar, Wind, Switch, Logic, Sequencer, Lamp}}};
   static const auto expanded = [] {
     auto pages = normal;

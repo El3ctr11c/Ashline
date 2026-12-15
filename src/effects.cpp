@@ -87,7 +87,16 @@ void Effects::update(Game &g, string id) {
     if (!fresh && it->second != player.serial) {
       auto [pan, gain] = spatial(player.fx == Cue::RifleImpact ? player.feet()
                                                                : player.impact);
-      cue(player.fx, pan, name == id ? 1 : gain);
+      float pitch = 1;
+      if (player.fx == Cue::Rifle || player.fx == Cue::RifleImpact) {
+        pitch = player.operatingTurret()                ? .76f
+                : player.shotTool == Tool::SparkPistol  ? 1.32f
+                : player.shotTool == Tool::StormCarbine ? 1.15f
+                : player.shotTool == Tool::AK47         ? 1.04f
+                                                        : .9f;
+        pitch *= .975f + .05f * float(rng()) / rng.max();
+      }
+      cue(player.fx, pan, name == id ? 1 : gain, pitch);
       it->second = player.serial;
     }
   }
@@ -256,10 +265,20 @@ void Effects::update(Game &g, string id) {
               exp(-8 * t);
           break;
         case Cue::RifleImpact:
-        case Cue::Rifle:
-          a = .55 * white * exp(-65 * t) +
-              (.38 * noise + .22 * sin(tau * 88 * t)) * exp(-12 * t);
+        case Cue::Rifle: {
+          // A short broadband attack over a falling bass note, then two
+          // diffuse reflections. The tail stays quiet under repeated shots.
+          double u = t * v.pitch;
+          double attack = (.82 * white + .42 * noise) * exp(-100 * u);
+          double bass = sin(tau * (64 * u + 2.9 * (1 - exp(-55 * u))));
+          double body = (.47 * bass + .96 * noise + .52 * wind) * exp(-17 * u);
+          double tail = (.37 * noise + .62 * wind) * exp(-5 * u);
+          for (double start : {.065, .144})
+            if (u > start)
+              tail += (.29 * noise + .5 * wind) * exp(-22 * (u - start));
+          a = attack + body + tail;
           break;
+        }
         case Cue::Sword:
         case Cue::Spear:
         case Cue::Knife:
@@ -277,8 +296,8 @@ void Effects::update(Game &g, string id) {
               (.63 + .37 * cos(t * 11)) * exp(-1.32 * t);
           break;
         case Cue::Cannon: // a crack, then a deep thump rolling away
-          a = .5 * white * exp(-90 * t) +
-              (.42 * sin(tau * (38 * t + 3 * (1 - exp(-30 * t)))) +
+          a = .78 * white * exp(-80 * t) + .65 * noise * exp(-11 * t) +
+              (.56 * sin(tau * (38 * t + 3 * (1 - exp(-30 * t)))) +
                .45 * wind) *
                   exp(-5.5 * t);
           break;
@@ -364,7 +383,9 @@ void Effects::update(Game &g, string id) {
     erase_if(voices, [](auto &v) {
       return v.frame > (v.type == Cue::Thunder                       ? 135000
                         : v.type == Cue::Moo || v.type == Cue::Wreck ? 72000
-                        : v.type == Cue::Blast || v.type == Cue::Baa ||
+                        : v.type == Cue::Blast || v.type == Cue::Rifle ||
+                                v.type == Cue::RifleImpact ||
+                                v.type == Cue::Cannon || v.type == Cue::Baa ||
                                 v.type == Cue::Chitter
                             ? 48000
                             : 17000);

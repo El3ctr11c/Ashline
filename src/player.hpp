@@ -56,6 +56,8 @@ struct Player {
   bool findAnimal(World &w, double range, Animal &out) const;
   bool punch(World &w); // bare hands: hit the animal in front (field.cpp)
   void butcher(World &w, const Animal &carcass);
+  Tool shotTool = Tool::None;
+  void shotMark(World &w, Cell hit, double radius) const;
   void fieldShot(World &w, double reach, int damage, int delay,
                  bool mounted = false);
   void fieldAction(World &w, Action action);

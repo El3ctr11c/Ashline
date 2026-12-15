@@ -466,7 +466,7 @@ void Player::fieldShot(World &w, double reach, int damage, int delay,
   } else if (origin.target(w, hit, before, reach) && hit[1] > 0 &&
              hit[1] < WorldHeight && w.get(hit) != Air &&
              (!mounted || hit != turret)) {
-    w.put(hit, Air);
+    origin.shotMark(w, hit, mounted ? .135 : .09);
     emit(Cue::RifleImpact, hit);
     return;
   }
@@ -514,12 +514,18 @@ void Player::fieldAction(World &w, Action action) {
     return;
   }
   if (action == Action::Rifle || action == Action::SparkPistol ||
-      action == Action::StormCarbine) {
-    Tool gun = action == Action::Rifle         ? Tool::Rifle
+      action == Action::StormCarbine || action == Action::AK47) {
+    Tool gun = action == Action::AK47          ? Tool::AK47
+               : action == Action::Rifle       ? Tool::Rifle
                : action == Action::SparkPistol ? Tool::SparkPistol
                                                : Tool::StormCarbine;
     if (!hasTool(gun))
       return;
+    shotTool = gun;
+    if (gun == Tool::AK47) {
+      fieldShot(w, gunRange(gun), 6, 8);
+      return;
+    }
     bool pistol = gun == Tool::SparkPistol;
     fieldShot(w, gunRange(gun),
               gun == Tool::Rifle ? 12
@@ -581,8 +587,7 @@ void World::advance(int tick) {
       landShot(f); // tank.cpp
       continue;
     }
-    bool drop = f.kind == Projectile::SupplyDrop;
-    blast(f.end, drop ? 3 : f.kind == Projectile::CometRocket ? 2 : 4);
+    markLanding(f, f.kind == Projectile::CometRocket ? .24 : .36);
     bursts.push_back({f.end, tick});
   }
   if (dropDelay > 0)

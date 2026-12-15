@@ -39,6 +39,15 @@ void receiveFromServer(RemoteSession &r, Game &g, ClientState &c) {
           g.w.varied >> g.w.richTerrain >> g.w.groves >> g.w.coasts >>
           g.w.climate >> g.w.tallPines >> g.w.cities >> g.w.burnt >>
           g.w.spawn[0] >> g.w.spawn[1] >> g.w.spawn[2] >> g.w.wrecks;
+    if (type == 'I') {
+      Impact m;
+      if (!(s >> m.cell[0] >> m.cell[1] >> m.cell[2] >> m.point[0] >>
+            m.point[1] >> m.point[2] >> m.normal[0] >> m.normal[1] >>
+            m.normal[2] >> m.radius) ||
+          !(m.radius > 0 && m.radius <= .5))
+        throw runtime_error("Invalid impact");
+      g.w.addImpact(m);
+    }
     if (type == 'E') {
       Cell p;
       int b;
@@ -73,7 +82,7 @@ void receiveFromServer(RemoteSession &r, Game &g, ClientState &c) {
       g.w.time = g.clock;
       g.watchPlayers(); // (sees positions as of the previous tick)
       // Projectiles that have landed turn into explosions (visual only;
-      // the server already applied their block edits).
+      // the server sends surface marks separately).
       erase_if(g.w.flights, [&](auto &f) {
         if (age(g.clock, f.birth) < flightTicks(f))
           return false;

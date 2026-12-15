@@ -299,7 +299,15 @@ static void itemIcon(const Player &p, int id, int x, int y) {
   int steel = 0xc9dedd, brown = 0x99542f, gold = 0xffb64e;
   if (isStoneTool(tool))
     steel = 0x808681;
-  if (frontGun(tool)) {
+  if (tool == Tool::AK47) {
+    glRotated(50, 0, 0, 1);
+    rect(-2, -26, 4, 38, 0x687474);
+    rect(-4, -14, 8, 10, 0xbd6831);
+    rect(-5, -4, 10, 16, 0x3e4a4d);
+    rect(-5, 12, 10, 12, 0x914626);
+    for (int i = 0; i < 4; i++)
+      rect(4 + 3 * i, -2 - i * i / 2, 4, 7, 0x778183);
+  } else if (frontGun(tool)) {
     glRotated(48, 0, 0, 1);
     bool pistol = tool == Tool::SparkPistol;
     rect(-4, pistol ? -16 : -25, 8, pistol ? 16 : 25, 0xbaa168);
@@ -747,9 +755,8 @@ static void tankHud(const HudView &v, const BattleTank &t) {
           to_string(int(t.armor)));
   bool ready = !p.toolDelay;
   int c = ready ? 0xffd27a : 0x7d908d;
-  // Where the shell will go: the sight sits on the gun's line, a little
-  // above the centre in the view over the turret.
-  int sy = v.chase ? cy - 40 : cy;
+  int sy = cy;
+  rect(cx - 1, sy - 1, 3, 3, c);
   rect(cx - 30, sy - 1, 20, 2, c);
   rect(cx + 10, sy - 1, 20, 2, c);
   rect(cx - 1, sy + 8, 2, 14, c);

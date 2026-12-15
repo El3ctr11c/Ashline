@@ -54,7 +54,52 @@ float frameSeconds() {
 }
 } // namespace
 
+// A chipped rim, shaded inner lip and dark core give each impact depth.
+// Only draw the front side, with depth testing against the intact scene.
+static void drawImpacts(const World &w, const Player &eye) {
+  if (w.impacts.empty())
+    return;
+  glPushAttrib(GL_ENABLE_BIT | GL_DEPTH_BUFFER_BIT | GL_POLYGON_BIT);
+  glDisable(GL_CULL_FACE);
+  glDepthMask(GL_FALSE);
+  glEnable(GL_POLYGON_OFFSET_FILL);
+  glPolygonOffset(-1, -2);
+  for (auto &m : w.impacts) {
+    auto [x, y, z] = m.point;
+    auto [a, b, c] = m.normal;
+    if ((eye.x - x) * a + (eye.y + 1.6 - y) * b + (eye.z - z) * c <= 0 ||
+        hypot(eye.x - x, eye.y - y, eye.z - z) > 58)
+      continue;
+    double h = hypot(a, c);
+    Point u = h < 1e-6 ? Point{1, 0, 0} : Point{c / h, 0, -a / h};
+    Point v{b * u[2], c * u[0] - a * u[2], -b * u[0]};
+    auto vertex = [&](int i, double scale) {
+      double angle = i * 6.283185307 / 12;
+      double r = m.radius * scale * (1 + .14 * sin(13 * (i % 12) + x * 4 + z));
+      double t = r * cos(angle), s = r * sin(angle);
+      glVertex3d(x + t * u[0] + s * v[0] + a * .006, y + s * v[1] + b * .006,
+                 z + t * u[2] + s * v[2] + c * .006);
+    };
+    glBegin(GL_TRIANGLE_FAN);
+    color(0x0b0908);
+    vertex(0, 0);
+    for (int i = 0; i <= 12; i++)
+      vertex(i, .66);
+    glEnd();
+    glBegin(GL_QUAD_STRIP);
+    for (int i = 0; i <= 12; i++) {
+      color(i < 6 ? 0x261b14 : 0x92735a);
+      vertex(i, .66);
+      color(i < 6 ? 0x695340 : 0xc4a984);
+      vertex(i, 1);
+    }
+    glEnd();
+  }
+  glPopAttrib();
+}
+
 void updateParticles(Game &g, const Player &eye) {
+  drawImpacts(g.w, eye);
   float dt = frameSeconds();
 
   // Effects players caused since last frame (Player::serial changes).
@@ -67,6 +112,12 @@ void updateParticles(Game &g, const Player &eye) {
     if (p.fx == Cue::RifleImpact) {
       auto [x, y, z] = p.impact;
       Point center{x + .5, y + .5, z + .5};
+      for (auto it = g.w.impacts.rbegin(); it != g.w.impacts.rend(); ++it)
+        if (it->cell == p.impact) {
+          for (int i = 0; i < 3; i++)
+            center[i] = it->point[i] + .045 * it->normal[i];
+          break;
+        }
       particles.push_back({center, {}, 0, .12f, .3f, 0xffdb88, 0, true});
       for (int i = 0; i < 14; ++i)
         particles.push_back({center,

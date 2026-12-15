@@ -73,6 +73,7 @@ void World::clearEdit(Cell p) {
     c.editCount--;
 }
 void World::put(Cell p, int b) {
+  erase_if(impacts, [&](const Impact &m) { return m.cell == p; });
   if (machines.contains(p)) {
     for (auto &[other, m] : machines)
       if (auto it = find(m.sources.begin(), m.sources.end(), p);

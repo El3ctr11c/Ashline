@@ -86,7 +86,8 @@ enum class Action : int {
   IronHatchet,
   SparkPistol,
   StormCarbine,
-  Last = StormCarbine // keep equal to the highest action above
+  AK47,
+  Last = AK47 // keep equal to the highest action above
 };
 
 inline bool validAction(int n) { return n >= 0 && n <= int(Action::Last); }
@@ -123,9 +124,10 @@ enum class Tool {
   IronHatchet,
   SparkPistol,
   StormCarbine,
+  AK47,
 };
 constexpr bool frontGun(Tool t) {
-  return t == Tool::SparkPistol || t == Tool::StormCarbine;
+  return t == Tool::SparkPistol || t == Tool::StormCarbine || t == Tool::AK47;
 }
 constexpr double gunRange(Tool t) {
   return t == Tool::SparkPistol    ? 18
@@ -152,12 +154,14 @@ constexpr Tool toolFor(int id) { return id < 0 ? Tool(-id) : Tool::None; }
 constexpr bool benchTool(int id) {
   return id == item(Tool::Knife) || id == item(Tool::Spear) ||
          id == item(Tool::Rifle) || id == item(Tool::Wiring) ||
-         (id <= item(Tool::Sword) && id >= item(Tool::StormCarbine));
+         (id <= item(Tool::Sword) && id >= item(Tool::AK47));
 }
 
 // The action a left click sends while holding `tool`.
 inline Action primaryAction(Tool tool) {
   switch (tool) {
+  case Tool::AK47:
+    return Action::AK47;
   case Tool::SparkPistol:
     return Action::SparkPistol;
   case Tool::StormCarbine:

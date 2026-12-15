@@ -48,9 +48,14 @@ int main() {
     w.put(cover, Brick);
     p.fieldAction(w, Action::Rifle);
     CHECK(w.fallen.empty() && p.toolDelay == 72 && p.fx == Cue::RifleImpact);
-    CHECK(p.impact == cover && w.get(cover) == Air && w.get(adjacent) == Brick);
+    CHECK(p.impact == cover && w.get(cover) == Brick &&
+          w.get(adjacent) == Brick);
+    CHECK(w.impacts.size() == 1 && w.impacts.back().cell == cover);
+    CHECK(abs(w.impacts.back().point[1] - cover[1] - 1) < .001);
+    CHECK(w.impacts.back().normal[1] == 1);
     w.put(adjacent, original);
     w.put(cover, old);
+    CHECK(w.impacts.empty());
     p.fieldAction(w, Action::Rifle);
     CHECK(w.fallen.empty());
     p.toolDelay = 0;
@@ -172,7 +177,8 @@ int main() {
   w.advance(35);
   CHECK(w.get(end) != Air);
   w.advance(36);
-  CHECK(w.get(end) == Air && w.flights.empty());
+  CHECK(w.get(end) != Air && w.flights.empty());
+  CHECK(!w.impacts.empty() && w.impacts.back().cell == end);
   auto parked = w.ships;
   w.raids = true;
   w.advance(2865);

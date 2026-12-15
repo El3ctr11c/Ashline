@@ -176,7 +176,7 @@ int main() {
     step(Action::None, 0, 20);
   }
   CHECK(target.armor == 0);
-  // A shell into the street makes a crater.
+  // A shell into the street leaves the paving intact.
   p.in.pitch = Armor::GunLow;
   p.in.yaw = 3.14159;
   step();
@@ -186,7 +186,7 @@ int main() {
   CHECK(w.flights.size() == 1 && !w.flights[0].hitsTank);
   Cell crater = w.flights[0].end;
   step(Action::None, 0, 20);
-  CHECK(w.get(crater) == Air);
+  CHECK(w.get(crater) != Air);
 
   // --- Saving, sending, and getting out
   // ---------------------------------------

@@ -27,10 +27,11 @@ int main() {
   p.in = {0, 0, -.66, Action::Place, Solar};
   p.step(w, game.people);
   CHECK(w.machines.size() == 1 && p.bag[Plate] == 0);
+  auto editsBefore = w.pendingEdits.size();
   p.in.action = Action::FireBlastOrb;
   p.step(w, game.people);
-  CHECK(w.machines.empty() && w.pendingEdits.size() > 10 &&
-        w.get({0, 0, 0}) == Rock);
+  CHECK(w.machines.size() == 1 && w.pendingEdits.size() == editsBefore &&
+        !w.impacts.empty() && w.get({0, 0, 0}) == Rock);
   {
     Store db(":memory:", game, 73);
     db.save(game);

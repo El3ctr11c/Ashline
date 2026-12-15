@@ -65,9 +65,15 @@ Open **Mining** in the inventory and drag **Scrap Metal** to your hotbar. Select
 
 ### Front equipment
 
-The **Front** tab at the crafting bench contains the Spark Pistol, Storm Carbine and Gun Turret. These fictional items use airship scrap. The turret is a manually controlled station. Place its crafted kit with right-click, press **E** to enter or exit, and move to leave. Dismantling it returns the kit.
+The **Front** tab at the crafting bench contains the Spark Pistol, Storm Carbine, AK-47 and Gun Turret. These items use airship scrap. The turret is a manually controlled station. Place its crafted kit with right-click, press **E** to enter or exit, and move to leave. Dismantling it returns the kit.
 
 ![Storm Carbine and Gun Turret](screenshots/front-gear.png)
+
+Shots leave small holes on block faces. Larger impacts leave scorch marks. The last 384 marks stay visible until you change the affected blocks or end the session. Mining still removes blocks.
+
+![Impact marks on wood and concrete](screenshots/impacts.png)
+
+[Listen to the in-game sound effects](shots-preview.mp3)
 
 ### Inventory and hotbar
 
@@ -127,7 +133,7 @@ A full day lasts 20 minutes of simulation. Look north around midnight for the mo
 
 After crafting the spear in Survival, select it from the hotbar (default **9**). Left-click to thrust at wildlife within five blocks. Use the knife to harvest. **F7** cycles through first person, the rear view and a close-up of your face. Mouse actions pause in the front view. Press **F7** again to return to first person.
 
-Select the hunting rifle from the hotbar (default **0**). Left-click once per shot. Within 32 blocks, a shot hunts wildlife or breaks one block with a small burst of sparks. The rifle has a 1.2-second cooldown and uses no ammo. The field knife starts in slot **8**. Approach a deer and follow the hunt prompt. Aim lower at fallen wildlife and left-click to harvest once. Deer yield three meat and birds yield one. Animals return after three minutes of simulation. **I** shows meat and meals. **Y** cooks one meat using one log, free of fuel in Creative. **U** eats a meal for up to 48 food when hungry.
+Select the hunting rifle from the hotbar (default **0**). Left-click once per shot. Within 32 blocks, a shot hunts wildlife or leaves a small hole and sparks on the surface. The rifle has a 1.2-second cooldown and uses no ammo. The field knife starts in slot **8**. Approach a deer and follow the hunt prompt. Aim lower at fallen wildlife and left-click to harvest once. Deer yield three meat and birds yield one. Animals return after three minutes of simulation. **I** shows meat and meals. **Y** cooks one meat using one log, free of fuel in Creative. **U** eats a meal for up to 48 food when hungry.
 
 ![Deer in the woods](screenshots/stag.png)
 
@@ -168,15 +174,13 @@ Two airships start near X 0, Z -8 and X -42, Z -19. Press **H** to see current c
 
 ![Third-person airship view](screenshots/chase.png)
 
-Creative pilots have a fictional Flux Cannon on each airship. A turquoise marker shows selected scenery. Left-click triggers a glowing pulse. Its terrain changes persist. This effect does not damage players or other airships. The server enforces Creative access and cooldowns.
-
 ![Airship cockpit](screenshots/helm.png)
 
-Choose **Sky Front** or run `./build/ashline --front` for a solo Creative save in **front.db**. Only this scenario enables the pilot's **F6** terrain event. It permanently changes the landscape. There are no automatic flyovers or drops.
+Choose **Sky Front** or run `./build/ashline --front` for a solo Creative save in **front.db**. Only this scenario enables the pilot's **F6** terrain event. It leaves a temporary scorch mark. There are no automatic flyovers or drops.
 
 ![Sky Front](screenshots/airship.png)
 
-Creative includes two fictional terrain effects, Comet and Ember. Assign either from **Tools**. Left-click terrain for a delayed impact. Select a material slot to return to building. Terrain edits persist. These effects do not damage players.
+Creative includes two fictional terrain effects, Comet and Ember. Assign either from **Tools**. Left-click terrain for a delayed impact. Select a material slot to return to building. Impact marks last for the session. These effects do not damage players.
 
 ## Creative lab
 
@@ -185,7 +189,7 @@ Run `./build/ashline --lab` to start in flight above a renewable-powered product
 ![Creative engineering lab](screenshots/lab.png)
 
 - **F2** toggles Creative and Survival. In Creative, Space ascends, left Ctrl descends, Shift accelerates and collision stays on. Survival needs pause. Building, planting and loading inputs are free. Dismantling in Creative deletes contents. Land before returning to Survival because normal gravity and fall damage resume. Players retain their inventory and world changes.
-- Assign Pulse, Nova and Blast Orb from **Tools** in Creative. Left-click affects scenery. Switch to a block slot to build. These arcade effects leave permanent holes and can erase machines, stored items and supports. They do not target characters.
+- Assign Pulse, Nova and Blast Orb from **Tools** in Creative. Left-click affects scenery. Switch to a block slot to build. These arcade effects leave cosmetic marks and preserve machines, stored items and supports. They do not target characters.
 - Open **Power** in the inventory and assign a plan to a slot. Right-click to build.
 - **J** mutes generated effects. **M** mutes music. **N** advances the playlist. The game synthesizes stereo wind, machine and water ambience, material-dependent footsteps, building impacts, menu cues and arcade sounds. [Listen to the effects preview](effects-preview.mp3).
 - Dedicated servers default to Survival. Run `./build/ash-server lab-server.db 4177 73 --creative` to allow **every connected player** to toggle Creative. Only enable this in a trusted sandbox. Use matching client and server versions. Creative permissions are enforced by the server.

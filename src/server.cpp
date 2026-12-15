@@ -147,6 +147,7 @@ int main(int argc, char **argv) try {
       }
     }
     erase_if(peers, [](auto &c) { return c.fd < 0; });
+    unsigned previousImpact = g.w.impactSerial;
     for (auto &[id, p] : g.people) {
       if (silent[id] < 31)
         ++silent[id];
@@ -161,6 +162,21 @@ int main(int argc, char **argv) try {
     g.w.grow(g.clock);
     g.w.runFactory(g.clock);
     string msg;
+    // Cosmetic only. Only send fresh marks to clients present for the shot.
+    size_t fresh =
+        min<size_t>(g.w.impactSerial - previousImpact, g.w.impacts.size());
+    for (size_t i = g.w.impacts.size() - fresh; i < g.w.impacts.size(); i++) {
+      auto &m = g.w.impacts[i];
+      ostringstream s;
+      s << setprecision(12) << "I";
+      for (auto v : m.cell)
+        s << " " << v;
+      for (auto v : m.point)
+        s << " " << v;
+      for (auto v : m.normal)
+        s << " " << v;
+      msg += s.str() + " " + to_string(m.radius) + "\n";
+    }
     if (g.w.faunaChanged)
       msg += "A " + wildlifeState(g.w) + "\n";
     for (auto &f : g.w.flights)

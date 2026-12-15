@@ -20,6 +20,7 @@
 #include "music.hpp"
 #include "profile.hpp"
 #include "render.hpp"
+#include "tank.hpp"
 #include <SDL3/SDL_opengl.h>
 #include <cmath>
 #include <fstream>
@@ -182,8 +183,10 @@ static void followShipChanges(ClientState &c, const Player &player,
     c.in.yaw = remainder(c.in.yaw, 2 * M_PI);
     c.lastInTank = inTank;
   }
-  if (inTank)
+  if (inTank) {
+    c.in.pitch = clamp(c.in.pitch, Armor::GunLow, Armor::GunHigh);
     c.tankYaw = tank->second.yaw;
+  }
 }
 
 // --- Interpolation ----------------------------------------------------------
@@ -305,7 +308,7 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
     c.syncBar(me.creative);
   }
   g.w.time = g.clock;
-  g.w.chase = launch.scene == "chase";
+  g.w.chase = launch.scene == "chase" || launch.scene == "tank-sight";
 
   // The pause menu. Offline the world stops while it is open; online the
   // server keeps going, so we keep sending (empty) input.

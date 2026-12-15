@@ -146,7 +146,7 @@ void World::landShot(const Flight &f) {
         wreckTank(*t);
     }
   } else
-    blast(f.end, shell ? 2 : 1); // a crater
+    markLanding(f, shell ? .34 : .27);
   bursts.push_back({f.end, time, shell ? 55 : 45});
 }
 

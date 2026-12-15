@@ -448,7 +448,8 @@ void prepareTickAction(ClientState &c, SDL_MouseButtonFlags buttons,
   // click, and wiring only reacts to clicks.
   if (!c.menu && action == Action::None && c.tool != Tool::Wiring &&
       (c.tool == Tool::None || c.tool == Tool::Knife || isPick(c.tool) ||
-       isHatchet(c.tool) || c.tool == Tool::StormCarbine || isWeapon(c.tool)))
+       isHatchet(c.tool) || c.tool == Tool::StormCarbine ||
+       c.tool == Tool::AK47 || isWeapon(c.tool)))
     action = buttons & SDL_BUTTON_LMASK ? Action::Primary
              : (buttons & SDL_BUTTON_RMASK) && c.in.slot != Scrap &&
                      !isMachine(c.in.slot)

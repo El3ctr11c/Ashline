@@ -223,7 +223,7 @@ int main() {
     CHECK(reloaded.w.ships == w.ships);
   }
   filesystem::remove(file);
-  // A cannonball fired down at the ground leaves a crater.
+  // A cannonball fired down at the ground leaves a mark.
   Game lab;
   auto &gunner = lab.people["Test"];
   gunner.y = 19;
@@ -244,7 +244,7 @@ int main() {
   CHECK(lab.w.get(ball.end) != Air);
   for (int t = 1; t <= ball.travel; t++)
     lab.w.advance(t);
-  CHECK(lab.w.flights.empty() && lab.w.get(ball.end) == Air);
+  CHECK(lab.w.flights.empty() && lab.w.get(ball.end) != Air);
   // No F4 needed: dropping onto a deck (or into the console) is boarding.
   {
     Game sky;
