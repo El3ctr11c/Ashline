@@ -7,6 +7,9 @@ using namespace std;
 #define CHECK(x)                                                               \
   if (!(x))                                                                    \
   throw runtime_error(#x)
+#include "worlds.hpp"
+#include <filesystem>
+#include <fstream>
 int main() {
   for (int speed : {Input::minSpeed, 100, 235, Input::maxSpeed}) {
     World world;
@@ -57,7 +60,8 @@ int main() {
       CHECK(page.items.size() <= 2 * InventoryLayout::columns);
       for (int id : page.items) {
         CHECK(itemName(id)[0]);
-        CHECK(id < 0 || isMaterial(id) || isMachine(id) || placeableFromBag(id));
+        CHECK(id < 0 || isMaterial(id) || isMachine(id) ||
+              placeableFromBag(id));
         CHECK((pageFor(id, false) < 0) == isWeapon(toolFor(id)));
       }
     }
@@ -177,6 +181,24 @@ int main() {
     CHECK(b.target(camp.w, hit, before) && !b.overlaps(before));
     b.step(camp.w, camp.people);
     CHECK(b.bag[Rock] == 0 && camp.w.get(before) == Cobble);
+  }
+  {
+    // Deleting a saved world removes it from My Worlds, with its side files.
+    auto root = std::filesystem::temp_directory_path() / "ashline-delete-test";
+    std::filesystem::remove_all(root);
+    std::filesystem::create_directories(root);
+    auto world = nextWorld(root, 4242);
+    {
+      Game made;
+      Store db(world.file, made, 4242);
+    }
+    std::ofstream(world.file + "-wal") << "x";
+    CHECK(savedWorlds(root).size() == 1);
+    CHECK(deleteWorld(world.file));
+    CHECK(savedWorlds(root).empty() &&
+          !std::filesystem::exists(world.file + "-wal"));
+    CHECK(!deleteWorld(world.file)); // already gone
+    std::filesystem::remove_all(root);
   }
   cout << "Simulation passed\n";
 }

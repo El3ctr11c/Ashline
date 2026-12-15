@@ -32,6 +32,7 @@ struct Frontend {
   bool creative = false, creating = false, replace = true;
   std::string seed = std::to_string(rollSeed()), choice, message;
   std::vector<SavedWorld> saves;
+  int confirmDelete = -1; // My Worlds: the save asking "delete?", or -1
   void open(Page p);
   int count() const;
   void event(SDL_Event &e, SDL_Window *win);

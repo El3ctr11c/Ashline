@@ -16,6 +16,12 @@ optional<int> parseSeed(string_view s) {
     return {};
   return seed;
 }
+bool deleteWorld(const string &file) {
+  error_code ec;
+  for (string extra : {"-wal", "-shm", "-journal"})
+    filesystem::remove(file + extra, ec);
+  return filesystem::remove(file, ec) && !ec;
+}
 vector<SavedWorld> savedWorlds(const filesystem::path &root) {
   vector<SavedWorld> saves;
   error_code ec;

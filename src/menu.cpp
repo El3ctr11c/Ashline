@@ -31,6 +31,7 @@ void Frontend::open(Page p) {
   closed = false;
   message.clear();
   replace = true;
+  confirmDelete = -1;
   if (p == Create)
     seed = to_string(rollSeed());
   if (p == Library)
@@ -87,6 +88,9 @@ void Frontend::event(SDL_Event &e, SDL_Window *win) {
       return;
     direction = x < 322 ? -1 : 1;
     key = SDLK_RETURN;
+    // My Worlds: the X at the right end of a world's row deletes it.
+    if (page == Library && x >= 392 && row < count() - 2)
+      key = SDLK_DELETE;
   } else if (e.type == SDL_EVENT_KEY_DOWN) {
     key = e.key.key;
     if (e.key.repeat && key != SDLK_BACKSPACE && key != SDLK_LEFT &&
@@ -114,7 +118,33 @@ void Frontend::event(SDL_Event &e, SDL_Window *win) {
   }
   if (key == SDLK_UP || key == SDLK_DOWN || key == SDLK_TAB) {
     row = (row + (key == SDLK_UP ? count() - 1 : 1)) % count();
+    confirmDelete = -1;
     return;
+  }
+  // My Worlds: Delete (or the X) asks first; Enter or Delete again on the
+  // same world confirms, and anything else cancels.
+  if (page == Library) {
+    bool world = row < count() - 2;
+    int index = offset + row;
+    bool del = key == SDLK_DELETE || key == SDLK_BACKSPACE || key == SDLK_X;
+    bool confirm = world && confirmDelete == index &&
+                   (del || key == SDLK_RETURN || key == SDLK_KP_ENTER);
+    if (confirm) {
+      string name = saves[index].name;
+      bool gone = deleteWorld(saves[index].file);
+      saves = savedWorlds("worlds");
+      confirmDelete = -1;
+      int pages = max(1, (int(saves.size()) + 4) / 5);
+      offset = min(offset, 5 * (pages - 1));
+      row = min(row, count() - 1);
+      message = gone ? name + " DELETED" : "COULD NOT DELETE " + name;
+      return;
+    }
+    confirmDelete = -1;
+    if (del && world) {
+      confirmDelete = index;
+      return;
+    }
   }
   if (page == Create) {
     if (key == SDLK_R) {
@@ -317,7 +347,9 @@ void Frontend::draw(int w, int h) const {
             "BACK"};
   if (page == Library) {
     for (int j = offset; j < min(offset + 5, int(saves.size())); j++)
-      rows.push_back(saves[j].name + "   " + to_string(saves[j].seed));
+      rows.push_back(confirmDelete == j
+                         ? "DELETE " + saves[j].name + "?"
+                         : saves[j].name + "   " + to_string(saves[j].seed));
     rows.push_back(saves.empty() ? "NO SAVED WORLDS"
                                  : "PAGE " + to_string(offset / 5 + 1) + " / " +
                                        to_string((saves.size() + 4) / 5));
@@ -340,7 +372,12 @@ void Frontend::draw(int w, int h) const {
       rect(24, y, 402, rowHeight() - 3, 0x354c47);
       rect(24, y, 4, rowHeight() - 3, gold);
     }
-    label(41, y + 12, rows[i], i == row ? gold : paper);
+    bool asking = page == Library && confirmDelete == offset + i;
+    if (asking)
+      rect(24, y, 402, rowHeight() - 3, 0x6b2a24);
+    label(41, y + 12, rows[i], asking ? paper : i == row ? gold : paper);
+    if (page == Library && i < count() - 2 && !asking) // the delete button
+      label(400, y + 12, "X", i == row ? 0xff6a55 : 0x8a6a62);
     if (page == Settings && i == 6) {
       int speed = options.creativeSpeed;
       float fill = 94.f * (speed - Input::minSpeed) /
@@ -367,8 +404,10 @@ void Frontend::draw(int w, int h) const {
   string hint = page == Paused     ? "UP/DOWN   ENTER   ESC RESUME"
                 : page == Create   ? "TYPE SEED   R RANDOM   ESC BACK"
                 : page == Settings ? "LEFT/RIGHT ADJUST   ESC BACK"
-                : page == Library  ? "LEFT/RIGHT PAGE   ENTER LOAD"
+                : page == Library  ? "ENTER LOAD   DEL DELETE"
                                    : "UP/DOWN   ENTER   ESC";
+  if (page == Library && confirmDelete >= 0)
+    hint = "ENTER TO DELETE   UP/DOWN KEEP";
   label(28, 439, message.empty() ? hint : message,
         message.empty() ? paper : gold);
   if (page == Create) {
