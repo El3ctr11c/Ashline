@@ -21,6 +21,15 @@ For a headless build add `-DCLIENT=OFF` to configure. For Windows use Visual Stu
 
 Launch `./build/ashline` and use Up, Down and Enter to pick a world. The five presets keep separate databases. Direct launch still works with a database name or a preset flag.
 
+### Cinderbridge
+
+Launch the game from the project directory and choose **Custom Maps → Cinderbridge**. Each playthrough starts in a fresh save. Return to it through **My Worlds**.
+
+You start just south of the clock tower. The restored district includes eight multi-storey buildings, a bridge across the western avenue, and a workshop with a bench, forge and scrap crate. Leave the district to the north to reach the burnt forest. Look for a downed airship near X 28, Z 2257.
+
+![Cinderbridge square](screenshots/cinderbridge.png)
+![Burnt forest north of the city](screenshots/cinderbridge-forest.png)
+
 ### Creative movement
 
 Open **Esc → Settings → Creative Speed**. Drag the slider or use the left and right arrows to adjust walking, sprinting and flight from **0.25× to 5.00×** in 0.05× steps. The default is **1.00×**. Your preference saves automatically across worlds. Survival and airships keep their normal speeds.
