@@ -147,6 +147,9 @@ void Player::step(World &w, const map<string, Player> &people) {
                        b.center[2] + .5 - z);
       health -= b.damage * max(0., 1 - d / 3.5);
     }
+  if (operatingTurret() &&
+      (in.action == Action::Helm || in.action == Action::ToggleCreative))
+    turret = noPin;
   // In a tank, driving it replaces all below.
   if (inTank && driveTank(w, people))
     return;
@@ -332,6 +335,18 @@ static int miningTicks(int b, Tool tool) {
 
 void Player::act(World &w, Action a, const map<string, Player> &people) {
   auto previous = exchange(mining, {});
+  if (operatingTurret()) {
+    if (a == Action::Use || (in.keys & Move::Walking) ||
+        w.get(turret) != GunTurret ||
+        w.get({turret[0], turret[1] + 1, turret[2]}) != Air ||
+        hypot(x - turret[0] - .5, y - turret[1], z - turret[2] - .5) > 5.5) {
+      turret = noPin;
+      return;
+    }
+    if (a == Action::Primary && !toolDelay)
+      fieldShot(w, 40, 9, 10, true);
+    return;
+  }
   Tool tool = Tool::None;
   if (a >= Action::StonePick && a <= Action::IronHatchet) {
     tool = Tool(int(Tool::StonePick) + int(a) - int(Action::StonePick));
@@ -407,6 +422,16 @@ void Player::act(World &w, Action a, const map<string, Player> &people) {
       return;
     }
     cooldown = 8;
+  }
+  if (b == GunTurret && a == Action::Use) {
+    if (w.get({p[0], p[1] + 1, p[2]}) != Air)
+      return;
+    for (auto &[id, other] : people)
+      if (other.turret == p)
+        return;
+    turret = p;
+    emit(Cue::Click, p);
+    return;
   }
   if (b == Door && a == Action::Use) {
     toggleDoor(w, p, people);
@@ -567,8 +592,8 @@ void Player::place(World &w, Cell q, int slot,
   // Placing a prepared kit never charges the recipe a second time.
   bool haveBlock = (placeableFromBag(slot) || isMachine(slot)) && bag[slot] > 0;
   haveBlock |= creative && placeableFromBag(slot);
-  if (slot == Forge && !creative && !haveBlock)
-    return; // a forge is assembled at the crafting bench
+  if ((slot == Forge || slot == GunTurret) && !creative && !haveBlock)
+    return; // these kits are assembled at the crafting bench
   if (!(haveBlock || affordable(slot)) || q[1] <= 0 || q[1] >= WorldHeight ||
       w.get(q) || overlaps(q))
     return;

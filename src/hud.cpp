@@ -10,6 +10,8 @@
 using namespace std;
 
 static string machineInfo(const Machine &m) {
+  if (m.type == GunTurret)
+    return "GUN TURRET";
   if (m.type == Torch)
     return "TORCH";
   if (m.type == Forge)
@@ -235,6 +237,14 @@ static void shadowed(int x, int y, const string &text, int c, int s = 2) {
 // Icons share the block textures and the colours of the held tools.
 static void itemIcon(const Player &p, int id, int x, int y) {
   int n = quantity(p, id);
+  if (id == GunTurret) {
+    rect(x - 20, y + 11, 40, 7, 0x595f4c);
+    rect(x - 9, y - 3, 18, 15, 0xb38951);
+    rect(x - 24, y - 12, 28, 6, 0xc69549);
+    rect(x - 11, y - 16, 27, 16, 0x777e56);
+    rect(x - 6, y - 11, 9, 4, 0x83d8c5);
+    return;
+  }
   if (id == Scrap) {
     rect(x - 19, y - 3, 38, 16, 0x94472f);
     rect(x - 17, y - 2, 34, 3, 0xce8253);
@@ -289,7 +299,17 @@ static void itemIcon(const Player &p, int id, int x, int y) {
   int steel = 0xc9dedd, brown = 0x99542f, gold = 0xffb64e;
   if (isStoneTool(tool))
     steel = 0x808681;
-  if (isPick(tool) || isHatchet(tool)) {
+  if (frontGun(tool)) {
+    glRotated(48, 0, 0, 1);
+    bool pistol = tool == Tool::SparkPistol;
+    rect(-4, pistol ? -16 : -25, 8, pistol ? 16 : 25, 0xbaa168);
+    rect(-7, -6, 14, 17, 0x525849);
+    rect(-5, -3, 10, 4, pistol ? 0x7be4d5 : gold);
+    if (pistol)
+      rect(3, 5, 14, 9, brown);
+    else
+      rect(-5, 11, 10, 14, brown);
+  } else if (isPick(tool) || isHatchet(tool)) {
     glRotated(40, 0, 0, 1);
     rect(-3, -20, 6, 44, brown);
     rect(-6, -18, 12, 9, steel);
@@ -481,8 +501,9 @@ static void inventory(const Player &p, const Hotbar &bar,
     int x = ui.left + i * ui.tabWidth;
     rect(x, ui.tabs, ui.tabWidth - 4, 32, i == page ? 0x34463e : 0x18292b);
     string title = i < int(pages.size()) ? pages[i].name : "ROBOT";
-    label(x + ui.tabWidth / 2 - 6 * int(title.size()) - 2, ui.tabs + 9, title,
-          i == page ? gold : dim);
+    int scale = title.size() > 6 ? 1 : 2;
+    label(x + ui.tabWidth / 2 - 3 * scale * int(title.size()) - 2,
+          ui.tabs + 16 - 3 * scale, title, i == page ? gold : dim, scale);
   }
   bool dragging = drag.moving && drag.id;
   if (dragging && drag.source >= 0 && drag.overPack)
@@ -547,7 +568,8 @@ static void inventory(const Player &p, const Hotbar &bar,
       info += "   /   AVAILABLE";
     else {
       info += "   /   " + cost(selected);
-      if (!p.creative && (benchTool(selected) || selected == Forge))
+      if (!p.creative &&
+          (benchTool(selected) || selected == Forge || selected == GunTurret))
         info += "   /   AT BENCH";
     }
   } else if (selected == item(Tool::Meat))
@@ -768,6 +790,19 @@ void drawHud(const HudView &v) {
               v.robotRow, v.avatar, g.clock);
     return;
   }
+  if (p.operatingTurret()) {
+    int tint = p.toolDelay ? gold : 0x83d8c5;
+    for (int side : {-1, 1}) {
+      rect(cx + side * 18 - 8, cy - 1, 16, 2, tint);
+      rect(cx - 1, cy + side * 18 - 8, 2, 16, tint);
+      rect(cx + side * 65 - 14, height - 93, 28, 93, 0x434d41);
+      rect(cx + side * 65 - 14, height - 93, 28, 5, 0xbd9453);
+    }
+    rect(cx - 2, cy - 2, 4, 4, cream);
+    rect(cx - 200, height - 55, 400, 36, ink, .95);
+    label(cx - 180, height - 44, "GUN TURRET   LMB FIRE   E EXIT", tint);
+    return;
+  }
   if (v.front) {
     if (v.cameraBlocked)
       shadowed(cx - 168, cy, "STEP BACK OR PRESS F7 TO EXIT", cream);
@@ -856,11 +891,12 @@ void drawHud(const HudView &v) {
   }
   Animal animal;
   if (p.hasTool(tool) &&
-      (tool == Tool::Rifle || tool == Tool::Spear || isSword(tool)) &&
+      (tool == Tool::Rifle || frontGun(tool) || tool == Tool::Spear ||
+       isSword(tool)) &&
       p.findAnimal(w,
                    tool == Tool::Spear ? SpearRange
                    : isSword(tool)     ? 3.5
-                                       : RifleRange,
+                                       : gunRange(tool),
                    animal)) {
     rect(cx - 138, cy + 22, 276, 28, ink, .92);
     label(cx - 124, cy + 29, animal.dead ? "KNIFE TO HARVEST" : "LMB HUNT",
@@ -893,6 +929,7 @@ void drawHud(const HudView &v) {
           : type == Window ? "Q ROTATE"
           : type == Bench
               ? (p.creative ? "E REST  Q ROTATE" : "E CRAFT AND REST  Q ROTATE")
+          : type == GunTurret ? "E CONTROL TURRET"
           : type == Forge
               ? (w.machines.at(hit).stock || w.machines.at(hit).input
                      ? "E LOAD IRON / LOG / COAL   T TAKE"
@@ -965,8 +1002,9 @@ void drawHud(const HudView &v) {
       label(cx - half, barTop - 87, n, cream);
     }
   }
-  if ((!p.hasTool(tool) || (tool == Tool::None && p.in.slot == Forge &&
-                            !p.creative && !p.bag[Forge])) &&
+  if ((!p.hasTool(tool) ||
+       (tool == Tool::None && (p.in.slot == Forge || p.in.slot == GunTurret) &&
+        !p.creative && !p.bag[p.in.slot])) &&
       warning.empty()) {
     string hint =
         string(itemName(v.bar.selected())) + " / CRAFT AT BENCH IN CAMP";

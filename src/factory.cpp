@@ -52,7 +52,8 @@ const Recipe recipes[] = {
     {Scrap, 2, Air, 0, "RIVETED AIRSHIP PANEL"},
     {Scrap, 1, Air, 0, "STEEL GRATING"},
     {},
-    {}};
+    {},
+    {Scrap, 8, Plate, 3, "MANUAL TURRET / E TO CONTROL"}};
 static_assert(std::size(recipes) == Count - Generator,
               "every block from Generator on needs a recipe entry");
 const Recipe &recipeFor(int id) {
@@ -61,8 +62,10 @@ const Recipe &recipeFor(int id) {
       {Rock, 3, Sticks, 2, "MINE ROCK AND ORE"},
       {Ingot, 3, Sticks, 2, "MINE ROCK AND ORE FASTER"},
       {Rock, 2, Sticks, 2, "CHOP WOOD"},
-      {Ingot, 2, Sticks, 2, "CHOP WOOD FASTER"}};
-  if (id <= item(Tool::StoneSword) && id >= item(Tool::IronHatchet))
+      {Ingot, 2, Sticks, 2, "CHOP WOOD FASTER"},
+      {Scrap, 3, Copper, 1, "SPARK PISTOL / SINGLE SHOT"},
+      {Scrap, 6, Ingot, 2, "STORM CARBINE / HOLD LMB"}};
+  if (id <= item(Tool::StoneSword) && id >= item(Tool::StormCarbine))
     return tools[item(Tool::StoneSword) - id];
   static constexpr Recipe sword{IronOre, 3, Air, 0, "IRON SWORD / REUSABLE"};
   if (id == item(Tool::Sword))
@@ -228,8 +231,12 @@ void Player::operateMachine(World &w, Cell p, Action action) {
     m.dir = (m.dir + 1) % 3;
   if (action == Action::Primary) { // dismantle: refund the build cost
     auto r = recipes[m.type - Generator];
-    bag[r.firstItem] += r.firstCount;
-    bag[r.secondItem] += r.secondCount;
+    if (m.type == GunTurret)
+      ++bag[GunTurret];
+    else {
+      bag[r.firstItem] += r.firstCount;
+      bag[r.secondItem] += r.secondCount;
+    }
     if (m.stock)
       bag[m.item] += m.stock;
     if (m.input)
@@ -300,7 +307,7 @@ void World::runFactory(int clock) {
   auto connected = [](const Machine &m) {
     // Pipes, tanks, building parts and campfires are not electrical.
     if ((m.type >= Pipe && m.type <= Bench) || m.type == Campfire ||
-        m.type == Forge || m.type == Torch || !m.enabled)
+        m.type == Forge || m.type == Torch || m.type == GunTurret || !m.enabled)
       return false;
     if (m.type >= Switch && m.type <= Sequencer)
       return m.active != 0; // a switch only joins grids while on

@@ -3,6 +3,7 @@
 //  player.hpp  —  a person in the world
 // ===========================================================================
 #include "world.hpp"
+#include <algorithm>
 #include <map>
 #include <string>
 
@@ -22,6 +23,14 @@ struct Player {
     int ticks = 0, duration = 0;
   } mining;
   int cooldown = 0;  // ticks until the next mine/place is allowed
+  Cell turret = noPin; // transient control of a placed turret
+  bool operatingTurret() const { return turret != noPin; }
+  void turretView() {
+    x = turret[0] + .5;
+    y = turret[1];
+    z = turret[2] + .5;
+    in.pitch = std::clamp(in.pitch, -.58, 1.45);
+  }
   int toolDelay = 0; // ticks until the next weapon shot
   Cell feet() const {
     return {(int)std::floor(x), (int)std::floor(y), (int)std::floor(z)};
@@ -47,6 +56,8 @@ struct Player {
   bool findAnimal(World &w, double range, Animal &out) const;
   bool punch(World &w); // bare hands: hit the animal in front (field.cpp)
   void butcher(World &w, const Animal &carcass);
+  void fieldShot(World &w, double reach, int damage, int delay,
+                 bool mounted = false);
   void fieldAction(World &w, Action action);
 
   // --- Machines and wiring (factory.cpp, wiring.cpp) ----------------------

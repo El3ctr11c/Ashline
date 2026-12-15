@@ -452,6 +452,26 @@ bool Player::punch(World &w) {
   emit(Cue::Punch, cellAt({a.feet[0], a.feet[1] + .5, a.feet[2]}));
   return true;
 }
+void Player::fieldShot(World &w, double reach, int damage, int delay,
+                       bool mounted) {
+  Player origin = *this;
+  if (mounted)
+    origin.turretView();
+  toolDelay = delay;
+  Animal animal;
+  Cell hit, before;
+  if (origin.findAnimal(w, reach, animal)) {
+    if (!animal.dead)
+      w.hurt(animal, damage, origin.x, origin.z);
+  } else if (origin.target(w, hit, before, reach) && hit[1] > 0 &&
+             hit[1] < WorldHeight && w.get(hit) != Air &&
+             (!mounted || hit != turret)) {
+    w.put(hit, Air);
+    emit(Cue::RifleImpact, hit);
+    return;
+  }
+  emit(Cue::Rifle, origin.feet());
+}
 void Player::fieldAction(World &w, Action action) {
   // Cooking is free beside a lit campfire; elsewhere it burns a log.
   bool fire = w.nearLitCampfire({x, y, z}, 3);
@@ -483,8 +503,7 @@ void Player::fieldAction(World &w, Action action) {
     return;
   }
   if ((action == Action::Spear && !hasTool(Tool::Spear)) ||
-      (action == Action::Knife && !hasTool(Tool::Knife)) ||
-      (action == Action::Rifle && !hasTool(Tool::Rifle)))
+      (action == Action::Knife && !hasTool(Tool::Knife)))
     return;
   if (action == Action::Spear) {
     Animal animal;
@@ -494,21 +513,21 @@ void Player::fieldAction(World &w, Action action) {
     emit(Cue::Spear, feet());
     return;
   }
-  if (action == Action::Rifle) {
-    Animal animal;
-    Cell hit, before;
-    toolDelay = 72;
-    if (findAnimal(w, RifleRange, animal)) {
-      if (!animal.dead)
-        w.hurt(animal, 12, x, z);
-    } else if (target(w, hit, before, RifleRange) && hit[1] > 0 &&
-               hit[1] < WorldHeight && w.get(hit) != Air) {
-      // A blast can collapse nearby structures. Only edit the struck cell.
-      w.put(hit, Air);
-      emit(Cue::RifleImpact, hit);
+  if (action == Action::Rifle || action == Action::SparkPistol ||
+      action == Action::StormCarbine) {
+    Tool gun = action == Action::Rifle         ? Tool::Rifle
+               : action == Action::SparkPistol ? Tool::SparkPistol
+                                               : Tool::StormCarbine;
+    if (!hasTool(gun))
       return;
-    }
-    emit(Cue::Rifle, feet());
+    bool pistol = gun == Tool::SparkPistol;
+    fieldShot(w, gunRange(gun),
+              gun == Tool::Rifle ? 12
+              : pistol           ? 7
+                                 : 4,
+              gun == Tool::Rifle ? 72
+              : pistol           ? 24
+                                 : 13);
     return;
   }
   if (action == Action::Knife) {

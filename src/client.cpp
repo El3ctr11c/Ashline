@@ -426,7 +426,7 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
     while (accumulator >= 1. / TicksPerSecond) {
       accumulator -= 1. / TicksPerSecond;
       PROFILE("simulation tick");
-      prepareTickAction(c, buttons);
+      prepareTickAction(c, buttons, player.operatingTurret());
       player.in = c.in;
       if (player.in.action == Action::Craft)
         player.in.slot = c.craftId;

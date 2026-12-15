@@ -9,6 +9,70 @@ using namespace std;
       throw runtime_error(#x);                                                 \
   } while (false)
 int main() {
+  {
+    Game game;
+    Store db(":memory:", game, 105, true);
+    auto &world = game.w;
+    auto &maker = game.people["operator"];
+    maker.y = 19;
+    maker.in.pitch = -.37;
+    auto step = [&](Action a) {
+      maker.in.action = a;
+      maker.step(world, game.people);
+    };
+    for (auto t : {Tool::SparkPistol, Tool::StormCarbine}) {
+      step(primaryAction(t));
+      CHECK(!maker.toolDelay);
+    }
+    maker.bag[Scrap] = 17;
+    maker.bag[Plate] = 3;
+    maker.bag[Ingot] = 2;
+    maker.bag[Copper] = 1;
+    maker.in.slot = GunTurret;
+    step(Action::Place);
+    CHECK(world.machines.empty());
+    Cell bench{0, 19, -2};
+    world.put(bench, Bench);
+    for (auto t : {Tool::SparkPistol, Tool::StormCarbine}) {
+      CHECK(maker.craft(world, item(t)));
+      CHECK(maker.hasTool(t) && !maker.craft(world, item(t)));
+    }
+    CHECK(maker.craft(world, GunTurret));
+    CHECK(!maker.bag[Scrap] && !maker.bag[Plate] && !maker.bag[Copper] &&
+          !maker.bag[Ingot]);
+    db.save(game);
+    auto saved = db.load("operator");
+    CHECK(saved.tools == maker.tools && saved.bag[GunTurret] == 1);
+    world.put(bench, Air);
+    maker.cooldown = 0;
+    maker.in.pitch = -.66;
+    step(Action::Place);
+    CHECK(world.machines.size() == 1 && maker.bag[GunTurret] == 0);
+    auto pos = world.machines.begin()->first;
+    step(Action::Use);
+    CHECK(maker.turret == pos);
+    maker.in.pitch = 0;
+    Cell block{pos[0], pos[1] + 1, pos[2] - 4};
+    world.put(block, Plank);
+    step(Action::Primary);
+    CHECK(world.get(block) == Air && maker.toolDelay > 0);
+    step(Action::Use);
+    CHECK(!maker.operatingTurret());
+    maker.in.pitch = -.66;
+    step(Action::Use);
+    CHECK(maker.operatingTurret());
+    world.put(pos, Air);
+    step(Action::None);
+    CHECK(!maker.operatingTurret());
+    maker.in.pitch = 0;
+    for (auto t : {Tool::SparkPistol, Tool::StormCarbine}) {
+      maker.toolDelay = 0;
+      world.put(block, Plank);
+      step(primaryAction(t));
+      CHECK(maker.toolDelay > 0 && world.get(block) == Air);
+    }
+  }
+
   Game g;
   World &w = g.w;
   auto file =

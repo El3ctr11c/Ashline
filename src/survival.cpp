@@ -36,6 +36,7 @@ void Player::metabolism() {
 
 void Player::respawn(World &w) {
   mining = {};
+  turret = noPin;
   deaths++;
   for (auto &n : bag)
     n /= 2;

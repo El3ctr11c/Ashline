@@ -99,7 +99,8 @@ void handleEvent(const SDL_Event &e, ClientState &c, Game &g, Music &music,
 // Reads keys that are held down (movement) into c.in.keys.
 void sampleHeldKeys(ClientState &c, const Player &player);
 // Fills in c.in.action for one tick from held mouse buttons and the tool.
-void prepareTickAction(ClientState &c, SDL_MouseButtonFlags buttons);
+void prepareTickAction(ClientState &c, SDL_MouseButtonFlags buttons,
+                       bool mounted);
 
 // --- remote.cpp -------------------------------------------------------------
 struct RemoteSession {

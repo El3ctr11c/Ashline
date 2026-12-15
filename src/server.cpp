@@ -190,8 +190,13 @@ int main(int argc, char **argv) try {
       msg += "D " + fleetState(g.w) + "\n";
       if (!g.w.tanks.empty())
         msg += "K " + tankState(g.w) + "\n";
-      for (auto &[id, p] : g.people)
+      for (auto &[id, p] : g.people) {
         msg += "P " + state(id, p) + "\n";
+        if (p.operatingTurret())
+          msg += "U " + id + " " + to_string(p.turret[0]) + " " +
+                 to_string(p.turret[1]) + " " + to_string(p.turret[2]) + " " +
+                 to_string(p.toolDelay) + "\n";
+      }
       msg += ".\n";
     }
     for (auto &c : peers)

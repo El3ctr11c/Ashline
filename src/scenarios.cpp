@@ -84,6 +84,14 @@ ClientState initialClientState(const Launch &l, const Scenario &s) {
     c.atBench = true;
     c.menu = item(Tool::StonePick);
   }
+  if (l.scene == "front-kit") {
+    c.atBench = true;
+    c.menu = GunTurret;
+  }
+  if (l.scene == "spark")
+    c.tool = Tool::SparkPistol;
+  if (l.scene == "storm-gun")
+    c.tool = Tool::StormCarbine;
   if (l.scene == "pick")
     c.tool = Tool::IronPick;
   if (l.scene == "hatchet")
@@ -513,6 +521,20 @@ void startLocalGame(Game &g, unique_ptr<Store> &db, const Launch &l,
     g.w.put({0, 19, -2}, Bench);
     g.w.put({-1, 19, -2}, Torch);
     g.w.sunOffset = dayTicks / 2;
+  }
+  if (l.capture && (l.scene == "spark" || l.scene == "storm-gun" ||
+                    l.scene == "front-kit" || l.scene == "turret")) {
+    p.x = p.z = .5;
+    p.y = 19;
+    p.in.pitch = -.37;
+    p.bag[Scrap] = 15;
+    p.bag[Plate] = 4;
+    p.tools |= (1u << int(Tool::SparkPistol)) | (1u << int(Tool::StormCarbine));
+    g.w.put({0, 19, -2}, l.scene == "front-kit" ? Bench : GunTurret);
+    if (l.scene == "turret")
+      p.turret = {0, 19, -2};
+    else if (l.scene != "front-kit")
+      g.w.machines.at({0, 19, -2}).dir = 1;
   }
   if (l.scene == "pit")
     digTestPit(g, p);

@@ -23,7 +23,7 @@ void riverSurface(const World &w, const Player &p, int clock);
 // dips below WaterLevel on a coast or in a marsh.
 void seaSurface(const World &w, const Player &p, int clock);
 void rainLines(const Player &p, int clock, double rain, bool snow);
-void machinery(World &w, Player &p, int clock);
+void machinery(Game &g, Player &p);
 void wires(World &w, const Player &p, int clock, bool editing);
 void arcadeView(const Player &p, int clock, Tool tool); // held tool
 // `heading` turns players aboard an airship with the ship.

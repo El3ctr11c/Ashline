@@ -63,6 +63,12 @@ Open **Mining** in the inventory and drag **Scrap Metal** to your hotbar. Select
 
 ![A downed airship in the burnt forest](screenshots/wreck.png)
 
+### Front equipment
+
+The **Front** tab at the crafting bench contains the Spark Pistol, Storm Carbine and Gun Turret. These fictional items use airship scrap. The turret is a manually controlled station. Place its crafted kit with right-click, press **E** to enter or exit, and move to leave. Dismantling it returns the kit.
+
+![Storm Carbine and Gun Turret](screenshots/front-gear.png)
+
 ### Inventory and hotbar
 
 The three lines above the hotbar show health in red, hunger in amber and thirst in blue. Longer lines mean more health, food and water.

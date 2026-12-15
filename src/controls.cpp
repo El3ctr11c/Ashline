@@ -318,7 +318,8 @@ void handleEvent(const SDL_Event &e, ClientState &c, Game &g, Music &music,
     music.skip();
 
   if (!menu && k == SDLK_E && c.ready && c.camera != CameraView::Front &&
-      !g.people.at(c.id).creative && g.people.at(c.id).facingBench(g.w)) {
+      !g.people.at(c.id).operatingTurret() && !g.people.at(c.id).creative &&
+      g.people.at(c.id).facingBench(g.w)) {
     c.atBench = true;
     menu = benchTool(c.bar.selected()) ? c.bar.selected() : item(Tool::Spear);
     c.pinned = false;
@@ -326,6 +327,9 @@ void handleEvent(const SDL_Event &e, ClientState &c, Game &g, Music &music,
     in.action = Action::Use; // keep the bench's original rest effect
     return;
   }
+  if (c.ready && g.people.at(c.id).operatingTurret() && !menu &&
+      (k == SDLK_I || k == SDLK_TAB))
+    return;
   // --- Inventory screen -----------------------------------------------------
   if (k == SDLK_I || k == SDLK_TAB || (menu && k == SDLK_ESCAPE)) {
     effects.cue(Cue::Click);
@@ -421,11 +425,17 @@ void sampleHeldKeys(ClientState &c, const Player &player) {
     bits = 0; // the inventory screen freezes the player
 }
 
-void prepareTickAction(ClientState &c, SDL_MouseButtonFlags buttons) {
+void prepareTickAction(ClientState &c, SDL_MouseButtonFlags buttons,
+                       bool mounted) {
   Action &action = c.in.action;
   if (c.waitRelease) {
     c.waitRelease = buttons != 0;
     buttons = 0;
+  }
+  if (mounted) {
+    if (!c.menu && action == Action::None && (buttons & SDL_BUTTON_LMASK))
+      action = Action::Primary;
+    return;
   }
   // Portrait view faces the player, so the interaction target is off camera.
   if (c.camera == CameraView::Front && c.lastAboard < 0) {
@@ -438,7 +448,7 @@ void prepareTickAction(ClientState &c, SDL_MouseButtonFlags buttons) {
   // click, and wiring only reacts to clicks.
   if (!c.menu && action == Action::None && c.tool != Tool::Wiring &&
       (c.tool == Tool::None || c.tool == Tool::Knife || isPick(c.tool) ||
-       isHatchet(c.tool) || isWeapon(c.tool)))
+       isHatchet(c.tool) || c.tool == Tool::StormCarbine || isWeapon(c.tool)))
     action = buttons & SDL_BUTTON_LMASK ? Action::Primary
              : (buttons & SDL_BUTTON_RMASK) && c.in.slot != Scrap &&
                      !isMachine(c.in.slot)

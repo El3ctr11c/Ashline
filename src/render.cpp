@@ -65,6 +65,10 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
   double yaw = p.in.yaw + heading;
   double pitch = chase ? clamp(p.in.pitch - .39, -1.48, -.15) : p.in.pitch;
   Player eye = p;
+  if (p.operatingTurret()) {
+    eye.turretView();
+    pitch = eye.in.pitch;
+  }
   if (chase) {
     // Orbit the hull center, raising the camera above intersecting terrain.
     // (Closer and lower for a tank than an airship.)
@@ -85,8 +89,8 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
     eye.z = at[2] + .5 * sin(yaw);
     pitch = clamp(p.in.pitch, Armor::GunLow, Armor::GunHigh);
   }
-  bool external =
-      view.camera != CameraView::FirstPerson && !chase && !titleView && !tank;
+  bool external = view.camera != CameraView::FirstPerson &&
+                  !p.operatingTurret() && !chase && !titleView && !tank;
   const bool front = external && view.camera == CameraView::Front;
   if (external) {
     if (front) {
@@ -195,7 +199,7 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
   glDisable(GL_COLOR_MATERIAL);
   {
     PROFILE("machines + wires");
-    machinery(w, p, g.clock);
+    machinery(g, p);
     wires(w, p, g.clock, tool == Tool::Wiring && p.hasTool(tool));
   }
   for (auto &[name, b] : g.people)
@@ -210,18 +214,20 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
   if (!reduced && rain && !under && !w.sheltered(p.feet()))
     rainLines(eye, g.clock, rain, snow);
   glDisable(GL_FOG);
-  if (!titleView && p.station < 0 && !external && !front && !tank) {
+  if (!p.operatingTurret() && !titleView && p.station < 0 && !external &&
+      !front && !tank) {
     Player view = p; // drawn in camera space: give it the world look
     view.in.yaw = yaw;
     arcadeView(view, g.clock, tool); // what you hold, in first person
   }
   Cell hit{}, q;
   PROFILE("target + hud");
-  bool found = !front && p.aboard < 0 && !p.inTank &&
+  bool found = !p.operatingTurret() && !front && p.aboard < 0 && !p.inTank &&
                p.target(w, hit, q,
                         tool == Tool::Spear               ? SpearRange
                         : tool == Tool::Wiring            ? 9
                         : isPick(tool) || isHatchet(tool) ? 5
+                        : frontGun(tool)                  ? gunRange(tool)
                         : isSword(tool)                   ? 3.5
                         : tool != Tool::None || titleView ? 32
                                                           : 5);

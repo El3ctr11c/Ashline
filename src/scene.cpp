@@ -648,7 +648,9 @@ static void drawTorch(int clock) {
   glPopAttrib();
 }
 
-void machinery(World &w, Player &p, int clock) {
+void machinery(Game &g, Player &p) {
+  auto &w = g.w;
+  int clock = g.clock;
   constexpr int black = 0x202a2c, steel = 0x7e8984, yellow = 0xffb641;
   for (auto &[pos, m] : w.machines) {
     auto [x, y, z] = pos;
@@ -659,6 +661,36 @@ void machinery(World &w, Player &p, int clock) {
     int b = m.type, c = finishes[b - Generator],
         led = m.active ? 0x78ffbc : 0xef5b39;
     double t = clock % 60 / 60.;
+    if (b == GunTurret) {
+      part(0, 0, 0, .96, .18, .96, 0x393f39);
+      part(0, .18, 0, .63, .33, .63, 0x646b48);
+      part(0, .51, 0, .72, .07, .72, 0xb48446);
+      const Player *operatorView = nullptr;
+      for (auto &[name, user] : g.people)
+        if (user.turret == pos) {
+          operatorView = &user;
+          break;
+        }
+      glRotated(operatorView ? -operatorView->in.yaw * 57.29578 : -90 * m.dir,
+                0, 1, 0);
+      part(0, .58, 0, .53, .31, .72, 0x404943);
+      for (int side : {-1, 1}) {
+        part(.37 * side, .53, -.19, .19, .53, .27, 0x6d754d);
+        part(.37 * side, 1.06, -.19, .19, .035, .27, 0xc4a263);
+        part(.37 * side, .58, .26, .08, .22, .08, 0x783f22);
+      }
+      if (operatorView) {
+        glTranslated(0, .78, 0);
+        glRotated(clamp(operatorView->in.pitch, -.58, 1.45) * 57.29578, 1, 0,
+                  0);
+        glTranslated(0, -.78, operatorView->toolDelay > 7 ? .08 : 0);
+      }
+      for (int i = 0; i < 6; i++)
+        part(0, .7, -.38 - i * .1, .19, .19, .1, i % 2 ? 0x383c3b : 0x9b7b45);
+      part(0, .74, -.995, .12, .12, .035, 0x70f0d5);
+      glPopMatrix();
+      continue;
+    }
     if (b == Torch) {
       drawTorch(clock);
       glPopMatrix();
@@ -1000,7 +1032,8 @@ static HandMotion handMotion(const Player &p, int clock, Tool tool) {
   };
   if (tool == Tool::Spear && p.fx == Cue::Spear)
     pose.thrust = pulse(.13, .48);
-  if (tool == Tool::Rifle && (p.fx == Cue::Rifle || p.fx == Cue::RifleImpact))
+  if ((tool == Tool::Rifle || frontGun(tool)) &&
+      (p.fx == Cue::Rifle || p.fx == Cue::RifleImpact))
     pose.kick = pulse(.04, .3);
   if ((isSword(tool) && p.fx == Cue::Sword) ||
       (tool == Tool::Knife && p.fx == Cue::Knife) ||
@@ -1074,7 +1107,7 @@ static void heldItem(const Player &p, Tool tool, HandMotion pose, int clock) {
          isStoneTool(tool) ? 0xbdbbb0 : 0xeff6eb);
     for (int i = 0; i < 3; i++)
       part(0, .743 + .034 * i, 0, .075 - .024 * i, .035, .035, 0xe2eeee);
-  } else if (tool >= Tool::Berries) {
+  } else if (tool >= Tool::Berries && tool <= Tool::PumpPlan) {
     if (tool == Tool::Flask || tool == Tool::PumpPlan) {
       part(0, -.04, 0, .13, .21, .11, 0x458392);
       part(0, .12, 0, .14, .035, .12, 0x89dfd3);
@@ -1108,6 +1141,25 @@ static void heldItem(const Player &p, Tool tool, HandMotion pose, int clock) {
       part(0, -.025, -1.29 - i * .045, w, .05, .046, 0x869ea7);
       part(0, .025, -1.29 - i * .045, w * .48, .014, .046, 0xe2f1ef);
     }
+  } else if (frontGun(tool)) {
+    bool shortGun = tool == Tool::SparkPistol;
+    glRotated(7 + pose.kick * (shortGun ? 18 : 10), 1, 0, 0);
+    part(0, -.1, .06, .084, .22, .105, 0x6d3725);
+    part(0, .065, 0, .145, .105, .32, 0x454b47);
+    part(0, .16, -.02, .14, .022, .28, 0xc89d58);
+    if (!shortGun) {
+      part(0, .03, .25, .115, .155, .36, 0x86472b);
+      part(0, .054, -.33, .12, .09, .43, 0x995634);
+      part(.097, .06, -.09, .085, .155, .17, 0x666942);
+    }
+    for (int i = 0; i < (shortGun ? 4 : 9); i++)
+      part(0, .115, -.17 - .056 * i, .086, .085, .056,
+           i % 2 ? 0x343b3b : 0xb78945);
+    for (int i = 0; i < 3; i++)
+      part(-.074, .09, -.09 + i * .052, .01, .052, .025,
+           shortGun ? 0x7be4d5 : 0xffb64e);
+    if (pose.kick > .65)
+      part(0, .095, shortGun ? -.42 : -.71, .12, .12, .16, 0xffe287);
   } else if (tool == Tool::Rifle) {
     glRotated(8 + 9 * pose.kick, 1, 0, 0);
     glTranslated(0, .07, -.07);

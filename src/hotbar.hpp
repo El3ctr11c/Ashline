@@ -27,8 +27,10 @@ inline const char *itemName(int id) {
                                           "STONE PICKAXE",
                                           "IRON PICKAXE",
                                           "STONE HATCHET",
-                                          "IRON HATCHET"};
-  static_assert(std::size(names) == int(Tool::IronHatchet) + 1);
+                                          "IRON HATCHET",
+                                          "SPARK PISTOL",
+                                          "STORM CARBINE"};
+  static_assert(std::size(names) == int(Tool::StormCarbine) + 1);
   return id < 0 ? names[-id] : blockNames[id];
 }
 inline int quantity(const Player &p, int id) {
@@ -79,6 +81,7 @@ inline const std::vector<ItemPage> &catalog(bool creative) {
        {item(Tool::StonePick), item(Tool::IronPick), item(Tool::StoneHatchet),
         item(Tool::IronHatchet), Torch, Scrap, Hull, Grating, CanvasSkin,
         RedCanvas}},
+      {"FRONT", {item(Tool::SparkPistol), item(Tool::StormCarbine), GunTurret}},
       {"POWER", {Solar, Wind, Switch, Logic, Sequencer, Lamp}}};
   static const auto expanded = [] {
     auto pages = normal;
@@ -154,7 +157,7 @@ struct InventoryDrag {
 struct InventoryLayout {
   static constexpr int width = 840, height = 480, columns = 6;
   static constexpr int left = 24, tabs = 64, grid = 108, bar = 372;
-  static constexpr int tabWidth = 88, cellWidth = 132, cellHeight = 88,
+  static constexpr int tabWidth = 79, cellWidth = 132, cellHeight = 88,
                        slotWidth = 79;
   static constexpr int craftX = 584, craftY = 291, craftW = 230, craftH = 40;
   // The ROBOT tab: a preview on the left, one row per choice on the right

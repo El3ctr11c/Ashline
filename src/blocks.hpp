@@ -106,6 +106,7 @@ enum Block {
   Grating,
   CanvasSkin,
   RedCanvas,
+  GunTurret,
   Count // number of block types; not a real block
 };
 inline const char *blockNames[] = {
@@ -121,7 +122,7 @@ inline const char *blockNames[] = {
     "STONES",      "CAMPFIRE",    "SHIPYARD",  "FORGE",       "REDWOOD",
     "BOUGHS",      "MOSS STONE",  "CONCRETE",  "ASPHALT",     "CHARRED LOG",
     "SANDBAG",     "BARBED WIRE", "TANK TRAP", "TORCH",       "SCRAP METAL",
-    "HULL PANEL",  "GRATING",     "CANVAS",    "RED CANVAS"};
+    "HULL PANEL",  "GRATING",     "CANVAS",    "RED CANVAS",  "GUN TURRET"};
 static_assert(std::size(blockNames) == Count, "a block is missing its name");
 // Which chunk a coordinate falls in. C++ integer division rounds toward
 // zero, so -1 / 16 == 0; we need floor division so that -1 is in chunk -1.
@@ -137,7 +138,8 @@ inline bool isCrop(int b) { return b >= Sprout && b <= Berry; }
 // include every later block are an easy way to make bugs.
 inline bool isMachine(int b) {
   return (b >= Generator && b <= Crate) || (b >= Solar && b <= Bench) ||
-         b == Campfire || b == Shipyard || b == Forge || b == Torch;
+         b == Campfire || b == Shipyard || b == Forge || b == Torch ||
+         b == GunTurret;
 }
 // Raw materials: carried, stored in crates and moved by belts.
 inline bool isMaterial(int b) {

@@ -13,6 +13,7 @@
 //    D ...                           airship positions       (flight.cpp)
 //    T clock                         start of a tick: the world clock
 //    P name ...                      one player's state      (store.cpp)
+//    U name x y z delay              temporary turret control
 //    .                               end of tick: all players were sent
 //
 //  Server side: server.cpp.
@@ -87,6 +88,16 @@ void receiveFromServer(RemoteSession &r, Game &g, ClientState &c) {
       string name;
       if (readState(s, name, p))
         r.pending[name] = p;
+    }
+    if (type == 'U') {
+      string name;
+      Cell pos;
+      int delay;
+      if (s >> name >> pos[0] >> pos[1] >> pos[2] >> delay &&
+          r.pending.contains(name)) {
+        r.pending[name].turret = pos;
+        r.pending[name].toolDelay = delay;
+      }
     }
     // Swap in the complete set of players at once, so we never draw a
     // half-received tick.
