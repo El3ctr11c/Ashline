@@ -174,6 +174,56 @@ void rainLines(const Player &p, int clock, double rain, bool snow) {
   glDisable(GL_BLEND);
 }
 
+// A ring of stones around crossed logs; flames while it burns
+// (Machine::charge is the burn time left).
+static void campfire(const Machine &m, int clock) {
+  for (int i = 0; i < 8; i++) {
+    double a = i * .785398;
+    part(.36 * cos(a), 0, .36 * sin(a), .16, .12, .14,
+         i % 2 ? 0x77756f : 0x5d5b57);
+  }
+  for (int i = 0; i < 3; i++) {
+    glPushMatrix();
+    glRotated(i * 60 + 15, 0, 1, 0);
+    glTranslated(0, .06, 0);
+    glRotated(14, 1, 0, 0);
+    part(0, 0, 0, .09, .09, .62, m.charge ? 0x3a2618 : 0x6b4a2e);
+    glPopMatrix();
+  }
+  if (!m.charge)
+    return;
+  // Flickering flame tongues: each a thin triangle with a hot base.
+  glDisable(GL_CULL_FACE);
+  glBegin(GL_TRIANGLES);
+  for (int i = 0; i < 9; i++) {
+    double a = i * 2.4 + clock * .02, r = .05 + .1 * (i % 3),
+           h = .35 + .25 * sin(clock * .21 + i * 1.7) * sin(clock * .13 + i);
+    double x = r * cos(a), z = r * sin(a);
+    color(0xffd25a);
+    glVertex3d(x - .07 * sin(a), .08, z + .07 * cos(a));
+    glVertex3d(x + .07 * sin(a), .08, z - .07 * cos(a));
+    color(i % 2 ? 0xff6a1f : 0xd8381a);
+    glVertex3d(x * .4, .12 + h, z * .4);
+  }
+  glEnd();
+}
+
+// A slipway with a hull growing on it: Machine::stock counts plates
+// delivered, out of PlatesPerAirship (flight.cpp).
+static void shipyard(const Machine &m, int clock) {
+  part(0, 0, 0, 1, .18, 1, 0x4f5a5c);
+  part(0, .18, 0, .9, .04, .9, 0x6f8fa8);
+  for (int s : {-1, 1})
+    part(s * .42, .22, 0, .08, .6, .08, 0x7e8984);
+  part(0, .78, 0, .92, .06, .08, 0xffb641);
+  double done = min(1., m.stock / 24.);
+  if (done > 0) // the keel and ribs of the ship, growing as plates arrive
+    part(0, .24, 0, .2, .1 + .3 * done, .3 + .6 * done, 0x8c6a46);
+  if (m.active) // welding spark
+    part(.2 * sin(clock * .3), .5, .2 * cos(clock * .23), .05, .05, .05,
+         0xfff4b0);
+}
+
 void machinery(World &w, Player &p, int clock) {
   constexpr int black = 0x202a2c, steel = 0x7e8984, yellow = 0xffb641;
   for (auto &[pos, m] : w.machines) {
@@ -185,7 +235,11 @@ void machinery(World &w, Player &p, int clock) {
     int b = m.type, c = finishes[b - Generator],
         led = m.active ? 0x78ffbc : 0xef5b39;
     double t = clock % 60 / 60.;
-    if (b >= Solar) {
+    if (b == Campfire)
+      campfire(m, clock);
+    else if (b == Shipyard)
+      shipyard(m, clock);
+    else if (b >= Solar) {
       if (b == Door || b == Window || b == Bench) {
         glRotated(90 * m.dir, 0, 1, 0);
         if (b == Bench) {

@@ -23,5 +23,12 @@ struct Frontend;
 void draw(Game &g, std::string id, int width, int height, bool help, int menu,
           Tool tool, bool titleView, const Frontend *panel);
 
+// Everything the player can build, in the inventory's tabs (hud.cpp).
+struct BuildPage {
+  const char *name;
+  std::vector<int> items; // block ids
+};
+const std::vector<BuildPage> &buildCatalog();
+
 // F3: reduce rain and lightning effects.
 void setWeather(bool low);

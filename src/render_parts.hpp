@@ -4,6 +4,7 @@
 // ===========================================================================
 //  Not used outside the renderer: client code includes render.hpp.
 #include "gfx.hpp"
+#include "render.hpp"
 
 // --- chunks.cpp -------------------------------------------------------------
 constexpr int ViewChunks = 4; // chunks drawn in each direction from the player

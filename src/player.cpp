@@ -57,7 +57,7 @@ bool Player::blocked(World &w) const {
           if (y + 1e-6 < j + shapeHeight(w, p, x, z))
             return true;
         } else if (block && !isNatural(block) && block != PineLeaves &&
-                   !isCrop(block))
+                   !isCrop(block) && !isLitter(block))
           return true;
       }
   for (double h : {.00001, .42, .88, 1.32, 1.79})
@@ -134,8 +134,7 @@ bool Player::target(World &w, Cell &hit, Cell &before, double reach) const {
   return false;
 }
 
-// --- The tick
-// ------------------------------------------------------------------
+// --- The tick ---------------------------------------------------------------
 
 void Player::step(World &w, const map<string, Player> &people) {
   if (toolDelay)
@@ -173,8 +172,7 @@ void Player::toggleCreative(World &w) {
   emit(Cue::Creative, feet());
 }
 
-// --- Movement
-// ------------------------------------------------------------------
+// --- Movement ---------------------------------------------------------------
 
 void Player::walk(World &w) {
   int keys = in.keys;
@@ -277,8 +275,7 @@ bool Player::fallOrSwim(World &w) {
   return true;
 }
 
-// --- Actions
-// -------------------------------------------------------------------
+// --- Actions ----------------------------------------------------------------
 
 void Player::act(World &w, Action a, const map<string, Player> &people) {
   // Hand the specialised actions to their own systems. These checks rely
@@ -376,10 +373,11 @@ bool Player::useInventory(Action a) {
   }
 }
 
-// Crops and pumps stand on a block; they go when it does.
+// Crops, pumps and litter stand on a block; they go when it does.
 static void clearAbove(World &w, Cell p) {
   Cell above{p[0], p[1] + 1, p[2]};
-  if (isCrop(w.get(above)) || w.get(above) == Pump)
+  int b = w.get(above);
+  if (isCrop(b) || b == Pump || isLitter(b))
     w.put(above, Air);
 }
 
@@ -408,6 +406,11 @@ void Player::mine(World &w, Cell p, int b) {
   if (b == Pump) { // gives back part of its cost
     bag[Rock] += 2;
     bag[IronOre]++;
+    w.put(p, Air);
+    return;
+  }
+  if (isLitter(b)) { // picked up off the ground
+    bag[b == Stones ? Rock : Sticks] += b == Stones ? 1 : 2;
     w.put(p, Air);
     return;
   }
@@ -444,11 +447,13 @@ void Player::toggleDoor(World &w, Cell p, const map<string, Player> &people) {
   emit(Cue::Wood, p);
 }
 
-// Place block `slot` into the empty cell q, if the player has it (or can
-// afford the machine) and nobody is standing there.
+// Place block `slot` into the empty cell q, if the player carries one (or
+// can afford its recipe) and nobody is standing there.
 void Player::place(World &w, Cell q, int slot,
                    const map<string, Player> &people) {
-  bool haveBlock = isMaterial(slot) && slot <= Sand && (creative || bag[slot]);
+  if (slot <= Air || slot >= Count)
+    return;
+  bool haveBlock = placeableFromBag(slot) && (creative || bag[slot]);
   if (!(haveBlock || affordable(slot)) || q[1] <= 0 || q[1] >= WorldHeight ||
       w.get(q) || overlaps(q))
     return;
@@ -473,14 +478,15 @@ void Player::place(World &w, Cell q, int slot,
   }
   w.put(q, slot);
   emit(Cue::Place, q);
-  if (isMachine(slot)) {
-    auto r = recipes[slot - Generator];
-    if (!creative) {
+  if (!creative) {
+    if (haveBlock)
+      bag[slot]--;
+    else { // build it from the recipe
+      auto r = recipes[slot - Generator];
       bag[r.firstItem] -= r.firstCount;
       bag[r.secondItem] -= r.secondCount;
     }
-    // Face the way the player is looking: 0..3 for north, east, south, west.
+  }
+  if (isMachine(slot)) // face the way the player looks: 0..3 = N, E, S, W
     w.machines[q].dir = (int(round(in.yaw / 1.57079632679)) % 4 + 4) % 4;
-  } else if (!creative)
-    bag[slot]--;
 }

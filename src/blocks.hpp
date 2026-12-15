@@ -4,6 +4,7 @@
 // ===========================================================================
 #include <array>
 #include <cmath>
+#include <iterator>
 
 // A note on `std::`: headers spell out std::vector, std::map and so on.
 // A `using namespace std;` in a header would leak every standard name into
@@ -60,8 +61,8 @@ enum Block {
   // Processed goods: inventory items that are never placed as blocks.
   Ingot, // 22
   Plate, // 23
-  // Everything below this line can only be built, not carried, so the
-  // inventory array (Player::bag) has `Items` slots. Solar shares the id.
+  // Older saves stored only the bag slots below this line; later items
+  // are saved in a separate section (store.cpp). Solar shares the id.
   Items,
   Solar = Items, // 24
   Wind,
@@ -76,15 +77,30 @@ enum Block {
   Door,
   Window,
   Bench,
-  Count // number of block types; not a real block
+  // Added with terrain version 5.
+  Coal,       // ore: fuel for generators and campfires
+  Copper,     // ore: shipyards
+  Cobble,     // building blocks, crafted when placed (see recipes)
+  StoneBrick, //
+  Timber,     //
+  Thatch,     //
+  Plaster,    //
+  Sticks,     // litter on the ground: picked up, never solid
+  Stones,     //
+  Campfire,   // machine: burns sticks, logs or coal; cooks meat
+  Shipyard,   // machine: turns plates into an airship (flight.cpp)
+  Count       // number of block types; not a real block
 };
 inline const char *blockNames[] = {
-    "AIR",       "SOIL",  "ROCK",    "LOG",    "PLANK",   "BRICK",   "IRON",
-    "TURF",      "PINE",  "SAND",    "SPROUT", "GROWING", "BERRIES", "PUMP",
-    "GENERATOR", "CABLE", "BATTERY", "DRILL",  "FURNACE", "BELT",    "PRESS",
-    "CRATE",     "INGOT", "PLATE",   "SOLAR",  "WIND",    "SWITCH",  "LOGIC",
-    "SEQUENCER", "PIPE",  "TANK",    "RAMP",   "SLAB",    "LAMP",    "DOOR",
-    "WINDOW",    "BENCH"};
+    "AIR",     "SOIL",    "ROCK",      "LOG",    "PLANK",       "BRICK",
+    "IRON",    "TURF",    "PINE",      "SAND",   "SPROUT",      "GROWING",
+    "BERRIES", "PUMP",    "GENERATOR", "CABLE",  "BATTERY",     "DRILL",
+    "FURNACE", "BELT",    "PRESS",     "CRATE",  "INGOT",       "PLATE",
+    "SOLAR",   "WIND",    "SWITCH",    "LOGIC",  "SEQUENCER",   "PIPE",
+    "TANK",    "RAMP",    "SLAB",      "LAMP",   "DOOR",        "WINDOW",
+    "BENCH",   "COAL",    "COPPER",    "COBBLE", "STONE BRICK", "TIMBER",
+    "THATCH",  "PLASTER", "STICKS",    "STONES", "CAMPFIRE",    "SHIPYARD"};
+static_assert(std::size(blockNames) == Count, "a block is missing its name");
 // Which chunk a coordinate falls in. C++ integer division rounds toward
 // zero, so -1 / 16 == 0; we need floor division so that -1 is in chunk -1.
 inline int chunkCoord(int i) {
@@ -94,11 +110,28 @@ inline ChunkKey chunkOf(Cell p) { return {chunkCoord(p[0]), chunkCoord(p[2])}; }
 
 // Block categories.
 inline bool isCrop(int b) { return b >= Sprout && b <= Berry; }
+// Machines have a Machine record in World::machines and are drawn by
+// scene.cpp. List new ones explicitly here: range checks that silently
+// include every later block are an easy way to make bugs.
 inline bool isMachine(int b) {
-  return (b >= Generator && b <= Crate) || (b >= Solar && b < Count);
+  return (b >= Generator && b <= Crate) || (b >= Solar && b <= Bench) ||
+         b == Campfire || b == Shipyard;
 }
+// Raw materials: carried, stored in crates and moved by belts.
 inline bool isMaterial(int b) {
-  return (b >= Soil && b <= IronOre) || b == Sand || b == Ingot || b == Plate;
+  return (b >= Soil && b <= IronOre) || b == Sand || b == Ingot || b == Plate ||
+         b == Coal || b == Copper || b == Sticks;
+}
+// Plain cubes, meshed by blockmesh.cpp. Cubes hide each other's faces.
+inline bool isCube(int b) {
+  return b == Plank || b == Brick || (b >= Cobble && b <= Plaster);
+}
+// Small things lying on the ground. Like crops they are not solid.
+inline bool isLitter(int b) { return b == Sticks || b == Stones; }
+// Blocks placed straight from the bag (others are built from a recipe).
+inline bool placeableFromBag(int b) {
+  return (b >= Soil && b <= IronOre && b != Grass) || b == Sand || b == Coal ||
+         b == Copper || isCube(b);
 }
 // Signal wiring: which blocks can send, and which can receive, a signal.
 inline bool hasOutputPin(int b) {
@@ -113,5 +146,6 @@ using Point = std::array<double, 3>; // a position in metres {x, y, z}
 // Natural blocks (soil, rock, sand, ore) are drawn as one smooth surface
 // (see terrain.hpp). Everything else is a grid-snapped cube from mesh().
 inline bool isNatural(int b) {
-  return b == Grass || b == Soil || b == Sand || b == Rock || b == IronOre;
+  return b == Grass || b == Soil || b == Sand || b == Rock || b == IronOre ||
+         b == Coal || b == Copper;
 }

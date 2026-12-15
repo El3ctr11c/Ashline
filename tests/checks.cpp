@@ -87,5 +87,41 @@ int main() {
     db.save(g);
     CHECK(db.load("test").bag[Plank] == 4);
   }
+  {
+    // Items added after the original save format survive a round trip.
+    Player carrier;
+    carrier.bag[Sticks] = 5;
+    carrier.bag[Coal] = 2;
+    istringstream line(state("carrier", carrier));
+    string id;
+    Player back;
+    CHECK(readState(line, id, back) && back.bag[Sticks] == 5 &&
+          back.bag[Coal] == 2);
+  }
+  {
+    // Building blocks are made from their recipe when none are carried,
+    // and sticks on the ground are picked up.
+    Game camp;
+    Player &b = camp.people["builder"];
+    b.x = 40.5;
+    b.z = 40.5;
+    b.y = camp.w.height(40, 40) + 1;
+    Cell ground{40, int(b.y) - 1, 41};
+    camp.w.put({40, ground[1] + 1, 41}, Sticks);
+    b.in.pitch = -.9;
+    b.in.yaw = 3.14159; // face +z
+    Cell hit, before;
+    CHECK(b.target(camp.w, hit, before) && camp.w.get(hit) == Sticks);
+    b.in.action = Action::Primary;
+    b.step(camp.w, camp.people);
+    CHECK(b.bag[Sticks] == 2 && camp.w.get(hit) == Air);
+    b.bag[Rock] = 1;
+    b.in.slot = Cobble;
+    b.cooldown = 0;
+    b.in.action = Action::Place;
+    CHECK(b.target(camp.w, hit, before) && !b.overlaps(before));
+    b.step(camp.w, camp.people);
+    CHECK(b.bag[Rock] == 0 && camp.w.get(before) == Cobble);
+  }
   cout << "Simulation passed\n";
 }

@@ -15,6 +15,16 @@ string state(const string &id, const Player &p) {
     << p.impact[2] << " " << p.lead[0] << " " << p.lead[1] << " " << p.lead[2]
     << " " << p.feedback << " H1 " << p.meat << " " << p.meals << " D1 "
     << p.helm;
+  // B2: the rest of the bag, as "count id amount id amount ...".
+  vector<int> more;
+  for (int b = Items; b < Count; b++)
+    if (p.bag[b])
+      more.push_back(b);
+  if (!more.empty()) { // written only when needed: older lines stay the same
+    s << " B2 " << more.size();
+    for (int b : more)
+      s << " " << b << " " << p.bag[b];
+  }
   return s.str();
 }
 bool readState(istream &s, string &id, Player &p) {
@@ -49,8 +59,23 @@ bool readState(istream &s, string &id, Player &p) {
     return false;
   if (!s.eof() && (!(s >> version >> p.meat >> p.meals) || version != "H1"))
     return false;
-  return s.eof() || (bool(s >> version >> p.helm) && version == "D1" &&
-                     p.helm >= -1 && p.helm < 2);
+  if (s.eof())
+    return true;
+  if (!(s >> version >> p.helm) || version != "D1" || p.helm < -1 ||
+      p.helm >= 2)
+    return false;
+  if (s.eof())
+    return true;
+  int n;
+  if (!(s >> version >> n) || version != "B2" || n < 0 || n > Count)
+    return false;
+  for (int i = 0; i < n; i++) {
+    int b, amount;
+    if (!(s >> b >> amount) || b < 0 || b >= Count)
+      return false;
+    p.bag[b] = amount;
+  }
+  return true;
 }
 void Store::sql(string query) {
   if (sqlite3_exec(db, query.c_str(), nullptr, nullptr, nullptr) != SQLITE_OK)

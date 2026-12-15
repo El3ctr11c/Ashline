@@ -48,7 +48,8 @@ int World::get(Cell p) {
       return it->second;
   int b = c.blocks[blockIndex(x, y, z)];
   // Keep older excavations clear of newly generated resources.
-  if ((b == Pump || isCrop(b)) && c.editCount && edits.contains({x, y - 1, z}))
+  if ((b == Pump || isCrop(b) || isLitter(b)) && c.editCount &&
+      edits.contains({x, y - 1, z}))
     return Air;
   return b;
 }

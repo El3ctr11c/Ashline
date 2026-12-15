@@ -70,11 +70,15 @@ void box(double x, double y, double z, double r, double h, int c) {
     }
   glPopMatrix();
 }
-const int finishes[] = {0xdb8e37, 0xf4aa3d, 0x419287, 0xd8802e, 0xb64c34,
-                        0x527582, 0x447779, 0x9b6842, 0,        0,
-                        0x5786bd, 0xd9dfcf, 0xb97529, 0x5c878b, 0x626cb1,
-                        0x49c4da, 0x2582ab, 0xb68152, 0x9c7353, 0xeac054,
-                        0x8e5943, 0x80c2cc, 0xb98d55};
+const int finishes[] = {
+    0xdb8e37, 0xf4aa3d, 0x419287, 0xd8802e, 0xb64c34, 0x527582, 0x447779,
+    0x9b6842, 0, 0, 0x5786bd, 0xd9dfcf, 0xb97529, 0x5c878b, 0x626cb1, 0x49c4da,
+    0x2582ab, 0xb68152, 0x9c7353, 0xeac054, 0x8e5943, 0x80c2cc, 0xb98d55,
+    // Coal .. Stones are not machines
+    0, 0, 0, 0, 0, 0, 0, 0, 0,
+    0xe0662a,  // campfire
+    0x6f8fa8}; // shipyard
+static_assert(std::size(finishes) == Count - Generator);
 void part(double x, double y, double z, double w, double h, double depth,
           int c) {
   glPushMatrix();

@@ -14,18 +14,33 @@
 #include "render.hpp"
 using namespace std;
 
-// Arrow keys inside the inventory: move through the three machine pages
-// (Generator..Crate, Solar..Lamp, Door..Bench).
+// Arrow keys inside the inventory: Up/Down move through the current tab,
+// Left/Right switch tabs (see buildCatalog in hud.cpp).
 static int moveInventoryCursor(int menu, SDL_Keycode k) {
+  auto &pages = buildCatalog();
+  int page = 0, row = 0;
+  for (int i = 0; i < int(pages.size()); i++)
+    for (int j = 0; j < int(pages[i].items.size()); j++)
+      if (pages[i].items[j] == menu)
+        page = i, row = j;
+  int tabs = pages.size(), rows = pages[page].items.size();
   if (k == SDLK_UP)
-    return menu == Solar ? Crate : menu == Generator ? Count - 1 : menu - 1;
+    row = (row + rows - 1) % rows;
   if (k == SDLK_DOWN)
-    return menu == Crate ? Solar : menu == Count - 1 ? Generator : menu + 1;
-  if (k == SDLK_RIGHT)
-    return menu < Solar ? Solar : menu < Door ? Door : Generator;
-  if (k == SDLK_LEFT)
-    return menu < Solar ? Door : menu < Door ? Generator : Solar;
-  return menu;
+    row = (row + 1) % rows;
+  if (k == SDLK_LEFT || k == SDLK_RIGHT) {
+    page = (page + (k == SDLK_RIGHT ? 1 : tabs - 1)) % tabs;
+    row = min(row, int(pages[page].items.size()) - 1);
+  }
+  return pages[page].items[row];
+}
+
+// Is block b one of the inventory's buildable entries?
+static bool inCatalog(int b) {
+  for (auto &page : buildCatalog())
+    if (ranges::count(page.items, b))
+      return true;
+  return false;
 }
 
 void handleEvent(const SDL_Event &e, ClientState &c, Game &g, Music &music,
@@ -87,7 +102,7 @@ void handleEvent(const SDL_Event &e, ClientState &c, Game &g, Music &music,
   if (k == SDLK_I || k == SDLK_TAB) {
     effects.cue(Cue::Click);
     tool = Tool::None;
-    menu = menu ? 0 : isMachine(in.slot) ? in.slot : Generator;
+    menu = menu ? 0 : inCatalog(in.slot) ? in.slot : buildCatalog()[0].items[0];
     in.action = Action::None;
     return;
   }

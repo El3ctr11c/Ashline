@@ -9,7 +9,7 @@ using namespace std;
 static string machineInfo(const Machine &m) {
   string s = blockNames[m.type];
   s += m.active == 0 ? " / OFF" : m.active == 1 ? " / RUN" : " / GRID";
-  if (m.type >= Door)
+  if ((m.type >= Door && m.type <= Bench) || m.type == Campfire)
     return blockNames[m.type];
   if (!m.sources.empty() && !m.enabled && m.type != Lamp && m.type != Logic)
     return string(blockNames[m.type]) + " / PAUSED BY WIRE";
@@ -138,68 +138,111 @@ static void wirePanel(World &w, const Player &p, int cx, int cy, int height,
   }
 }
 
+const vector<BuildPage> &buildCatalog() {
+  static const vector<BuildPage> pages{
+      {"BUILD",
+       {Cobble, StoneBrick, Timber, Thatch, Plaster, Ramp, Slab, Door, Window}},
+      {"CAMP", {Campfire, Bench, Crate, Pipe, Tank}},
+      {"FACTORY",
+       {Generator, Cable, Battery, Drill, Furnace, Belt, Press, Shipyard}},
+      {"POWER", {Solar, Wind, Switch, Logic, Sequencer, Lamp}}};
+  return pages;
+}
+
+// A small coloured square standing for block `b`.
+static int swatch(int b) {
+  if (b == Ingot)
+    return 0xdad1bb;
+  if (b == Plate)
+    return 0x829aa5;
+  if (b <= Sand)
+    return palette[b];
+  if (b >= Generator && finishes[b - Generator])
+    return finishes[b - Generator];
+  switch (b) {
+  case Coal:
+    return 0x2b2a2c;
+  case Copper:
+    return 0xc9773d;
+  case Cobble:
+    return 0x8c8a84;
+  case StoneBrick:
+    return 0xa5a39b;
+  case Timber:
+    return 0x4e3425;
+  case Thatch:
+    return 0xd2b062;
+  case Plaster:
+    return 0xe6ded0;
+  case Sticks:
+    return 0x83603a;
+  default:
+    return 0x6f6d68;
+  }
+}
+
+// The inventory: what you carry on the left, what you can build on the
+// right (one tab at a time), and details of the highlighted entry below.
 static void inventory(const Player &p, int selected, int width, int height) {
-  int ink = 0x0d1719, dim = 0x91a6a3, cream = 0xf6efd9, gold = 0xffb64e,
-      green = 0x89d6ab;
-  rect(0, 0, width, height, 0x050b0d, .62);
-  float scale = min({1.f, width / 940.f, height / 550.f});
+  const int ink = 0x0d1719, dim = 0x7d908d, cream = 0xf6efd9, gold = 0xffb64e,
+            green = 0x89d6ab;
+  rect(0, 0, width, height, 0x050b0d, .55);
+  float scale = min({1.f, width / 860.f, height / 470.f});
   glPushMatrix();
-  glTranslatef(width / 2.f - 450 * scale, height / 2.f - 248 * scale, 0);
+  glTranslatef(width / 2.f - 410 * scale, height / 2.f - 210 * scale, 0);
   glScalef(scale, scale, 1);
-  rect(0, 0, 900, 496, ink, .98);
-  rect(0, 0, 900, 4, gold);
-  label(24, 22, "FIELD INVENTORY", cream, 3);
-  label(684, 27, "I / ESC   CLOSE", dim);
-  rect(22, 66, 856, 1, 0x34494b);
-  label(24, 84, "PACK", gold);
-  label(320, 84,
-        selected >= Door    ? "HOME 3/3"
-        : selected >= Solar ? "UTILITIES 2/3"
-                            : "WORKSHOP 1/3",
-        gold);
-  label(514, 84, "BUILD COST", dim);
-  label(789, 84, "KITS", dim);
-  int i = 0;
-  for (int b : {Soil, Rock, Log, Plank, Brick, IronOre, Sand, Ingot, Plate}) {
-    int y = 118 + 25 * i;
-    rect(25, y, 14, 14,
-         b < Ingot    ? palette[b]
-         : b == Ingot ? 0xdad1bb
-                      : 0x829aa5);
-    label(50, y, to_string(++i) + "  " + blockNames[b],
-          p.in.slot == b ? gold : cream);
-    label(212, y, to_string(p.bag[b]), green);
+  rect(0, 0, 820, 420, ink, .97);
+  rect(0, 0, 820, 4, gold);
+  label(24, 22, "INVENTORY", cream, 3);
+  label(690, 26, "I  CLOSE", dim);
+
+  // Carried items: only the ones we have, four to a row.
+  label(24, 74, "PACK", gold);
+  int n = 0;
+  for (int b = 1; b < Count; b++) {
+    if (!p.bag[b])
+      continue;
+    int x = 24 + (n % 2) * 128, y = 98 + (n / 2) * 40;
+    rect(x, y, 30, 30, swatch(b));
+    label(x + 36, y + 2, to_string(p.bag[b]), cream);
+    label(x + 36, y + 17, string(blockNames[b]).substr(0, 7), dim);
+    n++;
   }
-  label(24, 353, "MEAT " + to_string(p.meat) + "  MEALS " + to_string(p.meals),
-        gold);
-  label(24, 375, "BERRIES " + to_string(p.berries), 0xf19470);
-  label(24, 399, "SEEDS   " + to_string(p.seeds), green);
-  label(24, 423, "WATER   " + to_string(p.flask) + "/3", 0x83cee8);
-  rect(285, 80, 1, 358, 0x34494b);
-  int first = selected >= Door ? Door : selected >= Solar ? Solar : Generator;
-  for (int b = first; b < (first == Door    ? Count
-                           : first == Solar ? Door
-                                            : Crate + 1);
-       b++) {
-    int y = 114 + 27 * (b - first);
-    auto r = recipes[b - Generator];
-    int kits = min(p.bag[r.firstItem] / r.firstCount,
-                   p.bag[r.secondItem] / r.secondCount);
+  if (!n)
+    label(24, 100, "EMPTY", dim);
+  label(24, 368,
+        "FOOD " + to_string(p.berries + p.meat + p.meals) + "   WATER " +
+            to_string(p.flask) + "/3",
+        green);
+
+  // Build tabs.
+  auto &pages = buildCatalog();
+  int page = 0;
+  for (int i = 0; i < int(pages.size()); i++)
+    if (ranges::count(pages[i].items, selected))
+      page = i;
+  rect(286, 66, 1, 320, 0x34494b);
+  for (int i = 0; i < int(pages.size()); i++) {
+    int x = 308 + i * 124;
+    if (i == page)
+      rect(x - 8, 68, 112, 24, 0x34423d);
+    label(x, 74, pages[i].name, i == page ? gold : dim);
+  }
+  auto &items = pages[page].items;
+  for (int i = 0; i < int(items.size()); i++) {
+    int b = items[i], y = 106 + 26 * i;
+    bool can = p.creative || p.affordable(b) || p.bag[b] > 0;
     if (b == selected) {
-      rect(306, y - 6, 570, 26, 0x34423d);
-      rect(306, y - 6, 4, 26, gold);
+      rect(300, y - 6, 500, 24, 0x34423d);
+      rect(300, y - 6, 3, 24, gold);
     }
-    rect(322, y, 14, 14, finishes[b - Generator]);
-    label(349, y, blockNames[b], b == selected ? gold : cream);
-    label(514, y, cost(b), kits ? cream : dim);
-    label(798, y, p.creative ? "FREE" : to_string(kits),
-          (kits || p.creative) ? green : dim);
+    rect(312, y - 1, 13, 13, swatch(b));
+    label(336, y, blockNames[b], b == selected ? gold : can ? cream : dim);
+    label(540, y, p.bag[b] ? "HAVE " + to_string(p.bag[b]) : cost(b),
+          can ? green : dim);
   }
-  label(320, 391, recipes[selected - Generator].description, gold);
-  label(320, 419, "ARROWS PAGE/ROW  ENTER EQUIP  RMB BUILD", cream);
-  rect(22, 452, 856, 1, 0x34494b);
-  label(24, 467, "E LOAD    T TAKE    Q TURN BELT    M MUTE    N NEXT TRACK",
-        dim);
+  label(308, 346, recipes[selected - Generator].description, gold);
+  label(308, 372, "ARROWS CHOOSE   ENTER HOLD   RMB PLACE", cream);
   glPopMatrix();
 }
 
@@ -365,6 +408,8 @@ void drawHud(const HudView &v) {
                      : type == Sequencer ? "Q STEP  E TOGGLE BIT"
                      : type == Tank      ? "E REFILL"
                      : type == Ramp      ? "Q ROTATE"
+                     : type == Campfire  ? "E ADD FUEL  Y COOK"
+                     : type == Shipyard  ? "E LOAD PLATE"
                      : type >= Solar     ? "LMB DISMANTLE"
                      : type == Belt      ? "Q TURN  T TAKE"
                      : type == Generator ? "E ADD LOG  T TAKE"

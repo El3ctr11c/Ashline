@@ -24,25 +24,51 @@ const Recipe recipes[] = {
     {IronOre, 1, Plank, 1, "L FOR WIRING / SIGNAL INDICATOR"},
     {Plank, 2, IronOre, 1, "STACK TWO / E OPEN / Q ROTATE"},
     {Sand, 2, Plank, 1, "WINDOW / Q ROTATE"},
-    {Plank, 3, Rock, 1, "E REST AND RECOVER STAMINA"}};
+    {Plank, 3, Rock, 1, "E REST AND RECOVER STAMINA"},
+    {}, // coal and copper are mined, not built
+    {},
+    {Rock, 1, Air, 0, "ROUGH STONE"},
+    {Rock, 2, Air, 0, "CUT STONE"},
+    {Log, 1, Air, 0, "DARK BEAMS"},
+    {Sticks, 3, Air, 0, "STRAW ROOFING"},
+    {Sand, 1, Rock, 1, "SMOOTH WHITE WALL"},
+    {}, // sticks and stones are picked up
+    {},
+    {Sticks, 4, Rock, 3, "E ADD FUEL / COOK MEAT / LIGHT"},
+    {Plate, 6, Copper, 4, "FEED 24 PLATES BY BELT TO BUILD AN AIRSHIP"}};
+static_assert(std::size(recipes) == Count - Generator,
+              "every block from Generator on needs a recipe entry");
 string cost(int type) {
   auto r = recipes[type - Generator];
-  return to_string(r.firstCount) + " " + blockNames[r.firstItem] + " + " +
-         to_string(r.secondCount) + " " + blockNames[r.secondItem];
+  string s = to_string(r.firstCount) + " " + blockNames[r.firstItem];
+  if (r.secondCount)
+    s += " + " + to_string(r.secondCount) + " " + blockNames[r.secondItem];
+  return s;
+}
+bool hasRecipe(int type) {
+  return type >= Generator && type < Count &&
+         recipes[type - Generator].firstCount > 0;
 }
 bool Player::affordable(int type) const {
-  if (!isMachine(type))
+  if (!hasRecipe(type))
     return false;
   if (creative)
     return true;
   auto r = recipes[type - Generator];
   return bag[r.firstItem] >= r.firstCount && bag[r.secondItem] >= r.secondCount;
 }
+// The fuel or raw material a machine is loaded with by hand (E).
 static int feed(int b) {
-  return b == Generator ? Log
-         : b == Furnace ? IronOre
-         : b == Press   ? Ingot
-                        : Air;
+  return b == Generator  ? Log
+         : b == Furnace  ? IronOre
+         : b == Press    ? Ingot
+         : b == Shipyard ? Plate
+         : b == Campfire ? Sticks
+                         : Air;
+}
+// Fuels: everything that burns in a generator or campfire.
+static bool isFuel(int item) {
+  return item == Log || item == Coal || item == Sticks;
 }
 static bool insertItem(Machine &m, int item) {
   if (!isMaterial(item))
@@ -54,7 +80,8 @@ static bool insertItem(Machine &m, int item) {
     m.stock++;
     return true;
   }
-  if (feed(m.type) != item || m.input >= 16)
+  bool burns = (m.type == Generator || m.type == Campfire) && isFuel(item);
+  if ((feed(m.type) != item && !burns) || m.input >= 16)
     return false;
   m.input++;
   return true;
@@ -70,7 +97,7 @@ void Player::operateMachine(World &w, Cell p, Action action) {
     energy = 100;
     rest = 0;
   }
-  if (action == Action::Rotate && m.type >= Door)
+  if (action == Action::Rotate && m.type >= Door && m.type <= Bench)
     m.dir = (m.dir + 1) % 4;
   if (action == Action::Use && m.type == Switch)
     m.charge ^= 1;
@@ -100,6 +127,12 @@ void Player::operateMachine(World &w, Cell p, Action action) {
     m.dir = (m.dir + 1) % 4;
   if (action == Action::Use) {
     int item = m.type == Crate ? in.slot : feed(m.type);
+    if (m.type == Generator || m.type == Campfire) // any fuel we carry
+      for (int fuel : {Coal, Log, Sticks})
+        if (bag[fuel] || creative) {
+          item = fuel;
+          break;
+        }
     if (isMaterial(item) && (creative || bag[item]) && insertItem(m, item) &&
         !creative)
       bag[item]--;
@@ -146,10 +179,11 @@ void World::runFactory(int clock) {
       machineChanges.insert(pos);
     }
   auto connected = [](const Machine &m) {
-    if (m.type >= Pipe || !m.enabled)
+    // Pipes, tanks, building parts and campfires are not electrical.
+    if ((m.type >= Pipe && m.type <= Bench) || m.type == Campfire || !m.enabled)
       return false;
-    if (m.type >= Switch)
-      return m.active != 0;
+    if (m.type >= Switch && m.type <= Sequencer)
+      return m.active != 0; // a switch only joins grids while on
     return true;
   };
   set<Cell> seen;
@@ -267,7 +301,7 @@ void World::runFactory(int clock) {
     for (size_t i = 0; i < group.size(); i++) {
       auto p = group[i];
       auto &m = machines.at(p);
-      if (m.type >= Solar)
+      if (m.type >= Solar && m.type <= Bench)
         m.active = m.type >= Switch || m.charge ? 1 : 0;
       else if (available && m.active == 0)
         m.active = 2;

@@ -33,7 +33,7 @@ struct Player {
   int berries = 1, seeds = 2, flask = 2, deaths = 0;
   int rest = 0;                 // ticks before stamina starts to recover
   int notice = 0;               // ticks left to show a HUD notice
-  std::array<int, Items> bag{}; // how many of each block the player carries
+  std::array<int, Count> bag{}; // how many of each block the player carries
   void metabolism();
   void respawn(World &w);
   void survivalAction(World &w, Action action, Cell hit,

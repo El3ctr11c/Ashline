@@ -46,6 +46,7 @@ struct Recipe {
 };
 extern const Recipe recipes[Count - Generator];
 std::string cost(int type); // e.g. "4 ROCK + 2 IRON", for the HUD
+bool hasRecipe(int type);   // can `type` be built from materials?
 // --- Wildlife, projectiles and explosions (field.cpp) ---------------------
 // Animals are not stored: wildlife() works out where each one is from the
 // seed and the clock. Only hunted ones are remembered (World::fallen).

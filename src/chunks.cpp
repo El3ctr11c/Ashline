@@ -19,6 +19,52 @@
 using namespace std;
 
 static GLuint tex[Count]; // one texture per block id (+ finishes)
+
+static void upload(int b, const unsigned char *pix) {
+  glBindTexture(GL_TEXTURE_2D, tex[b]);
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 16, 16, 0, GL_RGB, GL_UNSIGNED_BYTE,
+               pix);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+}
+
+// One texel (x, y) of the 16x16 texture for one of the newer blocks.
+static void pattern(int b, int x, int y, mt19937 &rng, unsigned char *out) {
+  float f = .86 + (rng() % 28) * .01; // speckle every texel a little
+  int c = 0;
+  switch (b) {
+  case Coal: // rock with black lumps
+    c = rng() % 3 ? 0x92918a : 0x2b2a2c;
+    break;
+  case Copper: // rock with orange-green flecks
+    c = rng() % 3 ? 0x92918a : rng() % 2 ? 0xc9773d : 0x5fa58a;
+    break;
+  case Cobble: { // rounded stones with dark mortar
+    int cx = (x + (y / 5) * 3) % 6, cy = y % 5;
+    c = cx == 0 || cy == 0 ? 0x4d4b48 : 0x8c8a84;
+    f *= .9 + .1 * ((x * 7 + y * 3) % 5) / 4;
+    break;
+  }
+  case StoneBrick: // large cut blocks
+    c = y % 8 == 0 || (x + (y / 8) * 8) % 16 == 0 ? 0x5c5a55 : 0xa5a39b;
+    break;
+  case Timber: // dark vertical boards
+    c = x % 8 == 0 ? 0x2a1b14 : 0x4e3425;
+    f *= .9 + .1 * sin(y * 1.7 + x);
+    break;
+  case Thatch: // straw in horizontal bands
+    c = y % 4 == 0 ? 0x8e6f34 : 0xd2b062;
+    f *= .85 + .15 * sin(x * 2.3 + y);
+    break;
+  case Plaster: // off-white, nearly flat
+    c = 0xe6ded0;
+    f = .94 + (rng() % 7) * .01;
+    break;
+  }
+  for (int i = 0; i < 3; i++)
+    out[i] = min(255.f, ((c >> (16 - i * 8)) & 255) * f);
+}
+
 static void textures() {
   mt19937 rng(13);
   glGenTextures(Count, tex);
@@ -46,11 +92,15 @@ static void textures() {
           pix[3 * (16 * y + x) + i] =
               min(255.f, ((c >> (16 - i * 8)) & 255) * f);
       }
-    glBindTexture(GL_TEXTURE_2D, tex[b]);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, 16, 16, 0, GL_RGB, GL_UNSIGNED_BYTE,
-                 pix);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    upload(b, pix);
+  }
+  // Blocks added later have ids after the machines; each gets a pattern.
+  for (int b = Coal; b <= Plaster; b++) {
+    unsigned char pix[16 * 16 * 3];
+    for (int y = 0; y < 16; y++)
+      for (int x = 0; x < 16; x++)
+        pattern(b, x, y, rng, pix + 3 * (16 * y + x));
+    upload(b, pix);
   }
 }
 static void landscape(World &w, ChunkKey k) {
@@ -153,6 +203,28 @@ static void prop(double x, double y, double z, int b) {
     tube(-.22, .048, .73, 0x463a33);
     tube(.31, .061, .29, 0xec9b43);
     glPopMatrix();
+  } else if (isLitter(b)) {
+    // A few sticks or pebbles, scattered differently in every cell.
+    unsigned seed = unsigned(x) * 73856093u ^ unsigned(z) * 19349663u;
+    auto roll = [&](int n) {
+      return int((seed = seed * 1664525u + 1013904223u) >> 8) % n;
+    };
+    for (int i = 0; i < (b == Sticks ? 3 : 4); i++) {
+      double ox = (roll(60) - 30) * .01, oz = (roll(60) - 30) * .01;
+      glPushMatrix();
+      glTranslated(ox, 0, oz);
+      glRotated(roll(180), 0, 1, 0);
+      if (b == Sticks) {
+        glRotated(roll(8) - 4, 1, 0, 0); // not quite flat
+        part(0, 0, 0, .05, .05, .45 + roll(30) * .01,
+             roll(2) ? 0x6b4a2e : 0x83603a);
+      } else {
+        double size = .09 + roll(8) * .015;
+        part(0, -.02, 0, size * 1.3, size * .7, size,
+             roll(2) ? 0x8d8b84 : 0x6f6d68);
+      }
+      glPopMatrix();
+    }
   } else {
     double scale = b == Sprout ? .39 : b == Growing ? .72 : 1;
     glScaled(scale, scale, scale);
@@ -192,7 +264,7 @@ static void vegetation(World &w, ChunkKey k) {
     for (int z = ChunkSize * k[1]; z < ChunkSize * (k[1] + 1); z++) {
       for (int y = 1; y < WorldHeight; y++) {
         int b = w.get({x, y, z});
-        if (isCrop(b) || b == Pump) {
+        if (isCrop(b) || b == Pump || isLitter(b)) {
           double floorY = y;
           for (int i = 0; i < 5; i++)
             floorY += clamp(density(w, {x + .5, floorY, z + .5}), -.25, .25);

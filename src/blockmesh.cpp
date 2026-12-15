@@ -56,17 +56,12 @@ vector<Quad> mesh(World &w, ChunkKey k) {
             auto q = p;
             q[d] += sign;
             int b = w.get(p);
-            if (!b || isNatural(b) || b == PineLeaves || b == Log ||
-                b >= Sprout) {
+            if (!isCube(b)) {
               mask[j * U + i] = 0;
               continue;
             }
-            int neighbor = w.get(q);
-            mask[j * U + i] =
-                !neighbor || isNatural(neighbor) || neighbor == Log ||
-                        neighbor == PineLeaves || neighbor >= Sprout
-                    ? b
-                    : 0;
+            // A face shows unless another cube covers it.
+            mask[j * U + i] = isCube(w.get(q)) ? 0 : b;
           }
         greedyRectangles(mask, U, V, [&](int i, int j, int a, int h, int b) {
           Quad face{base, {}, {}, b, d * 2 + (sign > 0)};
