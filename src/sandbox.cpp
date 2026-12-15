@@ -3,7 +3,7 @@
 // A bounded search leaves large structures intact.
 void World::checkSupport(Cell removed) {
   auto structural = [](int b) {
-    return b == Board || b == Brick || b == Ramp || b == Slab;
+    return b == Plank || b == Brick || b == Ramp || b == Slab;
   };
   set<Cell> checked;
   for (int face = 0; face < 6; face++) {

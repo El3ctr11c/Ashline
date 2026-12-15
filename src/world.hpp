@@ -25,47 +25,52 @@ using Chunk = array<unsigned char, ChunkSize * ChunkSize * WorldHeight>;
 // Every kind of cell. The numeric ids are stored in saves and sent over the
 // network, so never reorder them; only append before Count.
 enum Block {
-  Air,
-  Earth,
-  Stone,
-  Log,
-  Board,
-  Brick,
-  Ore,
-  Grass,
-  Needle,
-  Sand,
-  Sprout,
-  Young,
-  Berry,
-  Pump,
-  Generator,
+  Air, // 0: empty space
+  // Natural terrain, drawn as the smooth surface (see terrain.hpp).
+  Soil,    // 1  "SOIL"
+  Rock,    // 2  "ROCK"
+  Log,     // 3  "LOG"   tree trunk
+  Plank,   // 4  "PLANK" crafted from logs
+  Brick,   // 5  "BRICK" crafted from rock
+  IronOre, // 6  "IRON"
+  Grass,   // 7  "TURF"  soil with grass on top
+  PineLeaves, // 8 "PINE"
+  Sand,       // 9  "SAND"
+  // Plants: grow from Sprout to Growing to Berry over time (survival.cpp).
+  Sprout,  // 10
+  Growing, // 11
+  Berry,   // 12
+  Pump,    // 13 water pump
+  // Machines (factory.cpp). Each has a Machine record in World::machines.
+  Generator, // 14
   Cable,
   Battery,
   Drill,
   Furnace,
   Belt,
   Press,
-  Crate,
-  Ingot,
-  Plate,
+  Crate, // 21
+  // Processed goods: inventory items that are never placed as blocks.
+  Ingot, // 22
+  Plate, // 23
+  // Everything below this line can only be built, not carried, so the
+  // inventory array (Player::bag) has `Items` slots. Solar shares the id.
   Items,
-  Solar = Items,
+  Solar = Items, // 24
   Wind,
   Switch,
   Logic,
-  Timer,
+  Sequencer,
   Pipe,
   Tank,
   Ramp,
   Slab,
   Lamp,
   Door,
-  Glass,
+  Window,
   Bench,
-  Count
-};
-inline const char *blockNames[] = {
+  Count // number of block types; not a real block
+};inline const char *blockNames[] = {
     "AIR",       "SOIL",  "ROCK",    "LOG",    "PLANK",   "BRICK",   "IRON",
     "TURF",      "PINE",  "SAND",    "SPROUT", "GROWING", "BERRIES", "PUMP",
     "GENERATOR", "CABLE", "BATTERY", "DRILL",  "FURNACE", "BELT",    "PRESS",
@@ -85,11 +90,11 @@ inline bool isMachine(int b) {
   return (b >= Generator && b <= Crate) || (b >= Solar && b < Count);
 }
 inline bool isMaterial(int b) {
-  return (b >= Earth && b <= Ore) || b == Sand || b == Ingot || b == Plate;
+  return (b >= Soil && b <= IronOre) || b == Sand || b == Ingot || b == Plate;
 }
 // Signal wiring: which blocks can send, and which can receive, a signal.
 inline bool hasOutputPin(int b) {
-  return b == Switch || b == Timer || b == Logic;
+  return b == Switch || b == Sequencer || b == Logic;
 }
 inline bool hasInputPin(int b) {
   return b == Logic || b == Lamp || b == Drill || b == Belt || b == Furnace ||
@@ -293,7 +298,7 @@ vector<Quad> mesh(World &w, ChunkKey k);
 // Natural blocks (soil, rock, sand, ore) are drawn as one smooth surface
 // (see terrain.hpp). Everything else is a grid-snapped cube from mesh().
 inline bool isNatural(int b) {
-  return b == Grass || b == Earth || b == Sand || b == Stone || b == Ore;
+  return b == Grass || b == Soil || b == Sand || b == Rock || b == IronOre;
 }
 
 // Greedy meshing, shared by buildings (mesh) and terrain (terrainMesh).

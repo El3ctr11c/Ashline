@@ -50,40 +50,40 @@ int main() {
   p.in.pitch = -1.55;
   p.in.action = Action::Primary;
   p.step(w, g.people);
-  CHECK(p.bag[Earth] == 1 && w.get({0, 18, 0}) == Air);
+  CHECK(p.bag[Soil] == 1 && w.get({0, 18, 0}) == Air);
   for (int i = 0; i < 30; i++)
     p.step(w, g.people);
   CHECK(p.y == 18);
   p.in.action = Action::Place;
   p.step(w, g.people);
-  CHECK(p.bag[Earth] == 1);
+  CHECK(p.bag[Soil] == 1);
   p.y = 19.4;
   p.cooldown = 0;
   p.in.action = Action::Place;
   p.step(w, g.people);
-  CHECK(p.bag[Earth] == 0 && w.get({0, 18, 0}) == Earth);
+  CHECK(p.bag[Soil] == 0 && w.get({0, 18, 0}) == Soil);
   p.bag[Log] = 1;
   p.in.action = Action::CraftPlanks;
   p.cooldown = 0;
   p.step(w, g.people);
-  CHECK(p.bag[Board] == 4 && !p.bag[Log]);
-  w.put({-1, 55, 0}, Board);
-  w.put({0, 55, 0}, Board);
+  CHECK(p.bag[Plank] == 4 && !p.bag[Log]);
+  w.put({-1, 55, 0}, Plank);
+  w.put({0, 55, 0}, Plank);
   int faces = 0;
   for (auto &q : mesh(w, {0, 0}))
-    if (q.block == Board)
+    if (q.block == Plank)
       faces++;
   CHECK(faces == 5);
-  w.put({1, 55, 0}, Board);
+  w.put({1, 55, 0}, Plank);
   faces = 0;
   for (auto &q : mesh(w, {0, 0}))
-    if (q.block == Board)
+    if (q.block == Plank)
       faces++;
   CHECK(faces == 5);
   {
     Store db(":memory:", g, 73);
     db.save(g);
-    CHECK(db.load("test").bag[Board] == 4);
+    CHECK(db.load("test").bag[Plank] == 4);
   }
   cout << "Simulation passed\n";
 }

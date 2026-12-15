@@ -30,14 +30,14 @@ int main() {
   CHECK(w.growing.size() == 2);
   for (int tick = 1; tick <= 1800; tick++)
     w.grow(tick);
-  CHECK(w.get({0, 19, -2}) == Young);
+  CHECK(w.get({0, 19, -2}) == Growing);
   for (int tick = 1801; tick <= 3600; tick++)
     w.grow(tick);
   CHECK(w.get({0, 19, -2}) == Berry && w.growing.empty());
-  p.bag[Stone] = 4;
-  p.bag[Ore] = 2;
+  p.bag[Rock] = 4;
+  p.bag[IronOre] = 2;
   act(Action::BuildPump, 1.5708, -.66);
-  CHECK(w.get({2, 19, 0}) == Pump && p.bag[Stone] == 0 && p.bag[Ore] == 0);
+  CHECK(w.get({2, 19, 0}) == Pump && p.bag[Rock] == 0 && p.bag[IronOre] == 0);
   p.in.keys = Move::Forward | Move::Sprint;
   for (int i = 0; i < 150; i++)
     p.metabolism();
@@ -51,18 +51,18 @@ int main() {
   for (int i = 0; i < 100; i++)
     p.step(w, game.people);
   CHECK(p.health < 90 && p.y == 19);
-  p.bag[Board] = 8;
+  p.bag[Plank] = 8;
   p.water = 0;
   p.health = .01;
   p.step(w, game.people);
-  CHECK(p.deaths == 1 && p.bag[Board] == 4 && p.health == 100 && !p.blocked(w));
+  CHECK(p.deaths == 1 && p.bag[Plank] == 4 && p.health == 100 && !p.blocked(w));
   Store db(":memory:", game, 73);
   db.save(game);
   CHECK(state("Ada", db.load("Ada")) == state("Ada", p));
   istringstream old("Ada 0.5 19 0.5 0 0 0 3 0 0 0 0 0 0 0 0");
   string name;
   Player legacy;
-  CHECK(readState(old, name, legacy) && legacy.bag[Earth] == 3 &&
+  CHECK(readState(old, name, legacy) && legacy.bag[Soil] == 3 &&
         legacy.health == 100);
   Cell plant{30, w.height(30, 20) + 1, 20};
   double prior = density(w, {30.5, plant[1] + .1, 20.5});

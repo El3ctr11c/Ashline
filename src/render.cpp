@@ -30,13 +30,13 @@ static void textures() {
           f = .93 + (rng() % 13) * .01;
         if (b == Brick && (y % 4 == 0 || (x + (y / 4 % 2) * 4) % 8 == 0))
           c = 0x513d35;
-        if (b == Board && y % 4 == 0)
+        if (b == Plank && y % 4 == 0)
           f *= .53;
         if (b == Log)
           f *= .84 + .16 * sin(x * 2.);
-        if (b == Ore && rng() % 3)
+        if (b == IronOre && rng() % 3)
           c = 0x555352;
-        if (b == Needle && rng() % 4 == 0)
+        if (b == PineLeaves && rng() % 4 == 0)
           f *= .58;
         for (int i = 0; i < 3; i++)
           pix[3 * (16 * y + x) + i] =
@@ -53,7 +53,7 @@ static void landscape(World &w, ChunkKey k) {
   auto faces = surface(w, k);
   if (w.biomes)
     for (auto &t : faces) {
-      if (t.material != Grass && t.material != Stone && t.material != Earth)
+      if (t.material != Grass && t.material != Rock && t.material != Soil)
         continue;
       int x = floor(t.a[0]), z = floor(t.a[2]);
       auto zone = w.biome(x, z);
@@ -147,7 +147,7 @@ static void prop(double x, double y, double z, int b) {
     tube(.31, .061, .29, 0xec9b43);
     glPopMatrix();
   } else {
-    double scale = b == Sprout ? .39 : b == Young ? .72 : 1;
+    double scale = b == Sprout ? .39 : b == Growing ? .72 : 1;
     glScaled(scale, scale, scale);
     glBegin(GL_TRIANGLES);
     for (int i = 0; i < 26; i++) {
@@ -191,9 +191,9 @@ static void vegetation(World &w, ChunkKey k) {
             floorY += clamp(density(w, {x + .5, floorY, z + .5}), -.25, .25);
           prop(x, floorY, z, b);
         }
-        if (b != Log && b != Needle)
+        if (b != Log && b != PineLeaves)
           continue;
-        bool pine = b == Needle;
+        bool pine = b == PineLeaves;
         double r = pine ? .91 : .33;
         bool snowy = pine && w.snowy(x, z, y);
         glBindTexture(GL_TEXTURE_2D, tex[snowy ? winterPine : b]);
@@ -546,7 +546,7 @@ static void machinery(World &w, Player &p, int clock) {
         led = m.active ? 0x78ffbc : 0xef5b39;
     double t = clock % 60 / 60.;
     if (b >= Solar) {
-      if (b == Door || b == Glass || b == Bench) {
+      if (b == Door || b == Window || b == Bench) {
         glRotated(90 * m.dir, 0, 1, 0);
         if (b == Bench) {
           part(0, .42, 0, 1, .1, .72, 0xb98d55);
@@ -556,7 +556,7 @@ static void machinery(World &w, Player &p, int clock) {
         } else {
           for (int s : {-1, 1})
             part(s * .47, 0, 0, .06, 1, .15, steel);
-          if (b == Glass) {
+          if (b == Window) {
             for (double h : {0., .46, .92})
               part(0, h, 0, .99, .08, .12, black);
             part(0, 0, 0, .055, 1, .13, black);
@@ -640,7 +640,7 @@ static void machinery(World &w, Player &p, int clock) {
         part(0, 0, 0, .94, .8, .94, c);
         part(0, .8, 0, 1, .14, 1, black);
         part(0, .34, .48, .74, .2, .05, led);
-        if (b == Timer)
+        if (b == Sequencer)
           for (int i = 0; i < 4; i++) {
             part((i - 1.5) * .205, .95, 0, .16, .06, .32,
                  m.charge & (1 << i) ? 0x60ebbb : 0x495252);
@@ -670,7 +670,7 @@ static void machinery(World &w, Player &p, int clock) {
           part(s * i * .055, .462, i * .065 - .12, .09, .015, .092, yellow);
       if (m.stock)
         part(0, .49, .28 - t * .56, .34, .25, .35,
-             m.item == Ore ? 0xe39865 : 0xc4c8c9);
+             m.item == IronOre ? 0xe39865 : 0xc4c8c9);
     } else if (b == Cable) {
       part(0, .26, 0, .4, .4, .4, black);
       for (int i = 0; i < 3; i++)
@@ -763,7 +763,7 @@ static string machineInfo(const Machine &m) {
     s += " / " + to_string(m.charge) + " WATER";
   if (m.type == Logic)
     s += " / " + string(array{"AND", "OR", "NOT"}[m.dir % 3]);
-  if (m.type == Timer) {
+  if (m.type == Sequencer) {
     s += " / ";
     for (int i = 0; i < 4; i++)
       s += m.charge & (1 << i) ? "1" : "0";
@@ -964,7 +964,7 @@ static void inventory(const Player &p, int selected, int width, int height) {
   label(514, 84, "BUILD COST", dim);
   label(789, 84, "KITS", dim);
   int i = 0;
-  for (int b : {Earth, Stone, Log, Board, Brick, Ore, Sand, Ingot, Plate}) {
+  for (int b : {Soil, Rock, Log, Plank, Brick, IronOre, Sand, Ingot, Plate}) {
     int y = 118 + 25 * i;
     rect(25, y, 14, 14,
          b < Ingot    ? palette[b]
@@ -1252,7 +1252,7 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
                                       : tool != Tool::None || titleView ? 32
                                                  : 5);
   if (found && !isNatural(w.get(hit)) && w.get(hit) != Log &&
-      w.get(hit) != Needle && w.get(hit) < Sprout) {
+      w.get(hit) != PineLeaves && w.get(hit) < Sprout) {
     glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
     box(hit[0] - .004, hit[1] - .004, hit[2] - .004, 1.008, 1.008, 0xffdb89);
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
@@ -1406,7 +1406,7 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
       n = "E  DRINK + REFILL";
     if (type == Berry)
       n = "E  HARVEST BERRIES";
-    if (type == Grass || type == Earth)
+    if (type == Grass || type == Soil)
       n = p.creative     ? "G  PLANT / P  PUMP"
           : p.seeds == 0 ? "NEED SEEDS / P PUMP"
           : p.flask == 0 ? "NEED WATER / P PUMP"
@@ -1414,11 +1414,11 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
     if (isMachine(type)) {
       n = machineInfo(w.machines.at(hit));
       string hints = type == Door        ? "E OPEN/CLOSE Q ROTATE"
-                     : type == Glass     ? "Q ROTATE"
+                     : type == Window     ? "Q ROTATE"
                      : type == Bench     ? "E REST  Q ROTATE"
                      : type == Switch    ? "E TOGGLE"
                      : type == Logic     ? "Q CHANGE GATE"
-                     : type == Timer     ? "Q STEP  E TOGGLE BIT"
+                     : type == Sequencer     ? "Q STEP  E TOGGLE BIT"
                      : type == Tank      ? "E REFILL"
                      : type == Ramp      ? "Q ROTATE"
                      : type >= Solar     ? "LMB DISMANTLE"
@@ -1431,7 +1431,7 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
       rect(cx - 160, cy + 49, 320, 27, ink, .9);
       label(cx - int(hints.size()) * 6, cy + 55, hints, gold);
       const auto &device = w.machines.at(hit);
-      if (!compact && type == Timer) {
+      if (!compact && type == Sequencer) {
         rect(cx - 160, cy + 76, 320, 34, ink, .9);
         for (int i = 0; i < 4; i++) {
           int l = cx - 148 + i * 75;

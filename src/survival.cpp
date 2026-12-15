@@ -9,7 +9,7 @@ void World::grow(int clock) {
     Cell p = *it++;
     unsigned phase = (unsigned(p[0]) * 17u + unsigned(p[2]) * 31u) % 30;
     if ((clock / 60) % 30 == phase)
-      put(p, get(p) == Sprout ? Young : Berry);
+      put(p, get(p) == Sprout ? Growing : Berry);
   }
 }
 
@@ -76,7 +76,7 @@ void Player::survivalAction(World &w, Action action, Cell p,
     }
     return;
   }
-  if (b != Grass && b != Earth)
+  if (b != Grass && b != Soil)
     return;
   p[1]++;
   if (p[1] >= WorldHeight || w.get(p))
@@ -88,15 +88,15 @@ void Player::survivalAction(World &w, Action action, Cell p,
     }
     w.put(p, Sprout);
   }
-  if (action == Action::BuildPump && (creative || (bag[Stone] >= 4 && bag[Ore] >= 2))) {
+  if (action == Action::BuildPump && (creative || (bag[Rock] >= 4 && bag[IronOre] >= 2))) {
     if (overlaps(p))
       return;
     for (auto &[id, other] : people)
       if (other.overlaps(p))
         return;
     if (!creative) {
-      bag[Stone] -= 4;
-      bag[Ore] -= 2;
+      bag[Rock] -= 4;
+      bag[IronOre] -= 2;
     }
     w.put(p, Pump);
   }

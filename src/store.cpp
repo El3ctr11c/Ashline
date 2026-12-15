@@ -126,7 +126,7 @@ Store::Store(string file, Game &g, int seed) {
   for (auto &[pos, b] : g.w.edits)
     if (isMachine(b) && !g.w.machines.contains(pos))
       throw runtime_error("Missing machine state");
-    else if (b == Sprout || b == Young)
+    else if (b == Sprout || b == Growing)
       g.w.growing.insert(pos);
 }
 Player Store::load(string id) {

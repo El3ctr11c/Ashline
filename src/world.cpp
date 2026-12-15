@@ -120,7 +120,7 @@ Chunk World::generate(ChunkKey k) const {
           desert || ((h < 14 || (rivers && bank(X + x + .5, Z + z + .5) < 2)) &&
                      zone != Biome::Snow)
               ? Sand
-          : zone == Biome::Mountain && h >= 27 ? Stone
+          : zone == Biome::Mountain && h >= 27 ? Rock
                                                : Grass;
       for (int y = 0; y <= h; y++) {
         if (y > 2 && y < h - 3 &&
@@ -129,10 +129,10 @@ Chunk World::generate(ChunkKey k) const {
         set(x, y, z,
             y == h                              ? top
             : y > h - 3                         ? (desert         ? Sand
-                                                   : top == Stone ? Stone
-                                                                  : Earth)
-            : mix2(X + x, Z + z, seed ^ y) % 29 ? Stone
-                                                : Ore);
+                                                   : top == Rock ? Rock
+                                                                  : Soil)
+            : mix2(X + x, Z + z, seed ^ y) % 29 ? Rock
+                                                : IronOre);
       }
     }
   for (int z = -2; z < ChunkSize + 2; z++)
@@ -155,7 +155,7 @@ Chunk World::generate(ChunkKey k) const {
         for (int i = -2; i <= 2; i++)
           for (int j = -2; j <= 2; j++)
             if (abs(i) + abs(j) <= (8 - y) / 2)
-              set(x + i, h + y, z + j, Needle);
+              set(x + i, h + y, z + j, PineLeaves);
       for (int y = 1; y <= 5; y++)
         set(x, h + y, z, Log);
     }
@@ -163,7 +163,7 @@ Chunk World::generate(ChunkKey k) const {
   for (int x = -10; x <= -3; x++)
     for (int z = -18; z <= -12; z++) {
       for (int y = height(x, z); y <= 19; y++)
-        set(x - X, y, z - Z, Stone);
+        set(x - X, y, z - Z, Rock);
       for (int y = 20; y <= 24; y++)
         if (((x == -10 || x == -3 || z == -18 || z == -12) &&
              !(z == -12 && x >= -7 && x <= -6 && y < 23) &&
@@ -172,7 +172,7 @@ Chunk World::generate(ChunkKey k) const {
           set(x - X, y, z - Z, Brick);
       if (x <= -9 && z <= -17)
         for (int y = 24; y < 34; y++)
-          set(x - X, y, z - Z, y % 4 ? Brick : Stone);
+          set(x - X, y, z - Z, y % 4 ? Brick : Rock);
     }
   // Abandoned rail depots repeat on the high side of alternating river valleys.
   if (rivers) {
@@ -187,14 +187,14 @@ Chunk World::generate(ChunkKey k) const {
           if (x < 0 || z < 0 || x >= ChunkSize || z >= ChunkSize)
             continue;
           for (int y = height(X + x, Z + z); y <= floorY; y++)
-            set(x, y, z, Stone);
-          set(x, floorY, z, Board);
+            set(x, y, z, Rock);
+          set(x, floorY, z, Plank);
           for (int y = 1; y <= 9; y++) {
             bool wall = abs(dx) == 4 || abs(dz) == 5;
             bool opening = (dz == 5 && abs(dx) <= 1 && y < 4) ||
                            (y == 2 && dx % 3 != 0 && dz % 3 != 0);
             bool roof = y == 5 && dx + dz < 4;
-            int b = roof ? Board : wall && !opening && y < 5 ? Brick : Air;
+            int b = roof ? Plank : wall && !opening && y < 5 ? Brick : Air;
             if (dx == -3 && dz == -4 && y > 3)
               b = Brick;
             set(x, floorY + y, z, b);
@@ -225,7 +225,7 @@ Chunk World::generate(ChunkKey k) const {
 int World::get(Cell p) {
   auto [x, y, z] = p;
   if (y < 0)
-    return Stone;
+    return Rock;
   if (y >= WorldHeight)
     return Air;
   if (auto it = edits.find(p); it != edits.end())
@@ -260,7 +260,7 @@ void World::put(Cell p, int b) {
   } else if (machines.erase(p))
     machineChanges.insert(p);
   edits[p] = pendingEdits[p] = b;
-  if (b == Young || b == Sprout)
+  if (b == Growing || b == Sprout)
     growing.insert(p);
   else
     growing.erase(p);
@@ -300,7 +300,7 @@ bool Player::blocked(World &w) const {
         if (block == Ramp || block == Slab) {
           if (y + 1e-6 < j + shapeHeight(w, p, x, z))
             return true;
-        } else if (block && !isNatural(block) && block != Needle && !isCrop(block))
+        } else if (block && !isNatural(block) && block != PineLeaves && !isCrop(block))
           return true;
       }
   for (double h : {.00001, .42, .88, 1.32, 1.79})
@@ -511,13 +511,13 @@ void Player::step(World &w, const map<string, Player> &people) {
   if (a == Action::CraftPlanks) {
     if (bag[Log]) {
       bag[Log]--;
-      bag[Board] += 4;
+      bag[Plank] += 4;
     }
     return;
   }
   if (a == Action::CraftBricks) {
-    if (bag[Stone] >= 2) {
-      bag[Stone] -= 2;
+    if (bag[Rock] >= 2) {
+      bag[Rock] -= 2;
       bag[Brick] += 2;
     }
     return;
@@ -580,7 +580,7 @@ void Player::step(World &w, const map<string, Player> &people) {
     if (energy < 2)
       return;
     energy -= 2;
-    emit(b == Log || b == Board ? Cue::Wood : Cue::Break, p);
+    emit(b == Log || b == Plank ? Cue::Wood : Cue::Break, p);
     rest = 35;
     if (isCrop(b)) {
       if (b == Berry)
@@ -590,16 +590,16 @@ void Player::step(World &w, const map<string, Player> &people) {
       return;
     }
     if (b == Pump) {
-      bag[Stone] += 2;
-      bag[Ore]++;
+      bag[Rock] += 2;
+      bag[IronOre]++;
       w.put(p, Air);
       return;
     }
     Cell above{p[0], p[1] + 1, p[2]};
     if (isCrop(w.get(above)) || w.get(above) == Pump)
       w.put(above, Air);
-    if (b != Needle)
-      bag[b == Grass ? Earth : b]++;
+    if (b != PineLeaves)
+      bag[b == Grass ? Soil : b]++;
     w.put(p, Air);
     w.checkSupport(p);
   }
@@ -658,13 +658,13 @@ vector<Quad> mesh(World &w, ChunkKey k) {
             auto q = p;
             q[d] += sign;
             int b = w.get(p);
-            if (!b || isNatural(b) || b == Needle || b == Log || b >= Sprout) {
+            if (!b || isNatural(b) || b == PineLeaves || b == Log || b >= Sprout) {
               mask[j * U + i] = 0;
               continue;
             }
             int neighbor = w.get(q);
             mask[j * U + i] = !neighbor || isNatural(neighbor) ||
-                                      neighbor == Log || neighbor == Needle ||
+                                      neighbor == Log || neighbor == PineLeaves ||
                                       neighbor >= Sprout
                                   ? b
                                   : 0;

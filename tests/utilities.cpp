@@ -28,7 +28,7 @@ int main() {
   CHECK(w.machines.size() == 1 && p.bag[Plate] == 0);
   p.in.action = Action::FireBlastOrb;
   p.step(w, game.people);
-  CHECK(w.machines.empty() && w.pendingEdits.size() > 10 && w.get({0, 0, 0}) == Stone);
+  CHECK(w.machines.empty() && w.pendingEdits.size() > 10 && w.get({0, 0, 0}) == Rock);
   {
     Store db(":memory:", game, 73);
     db.save(game);
@@ -45,13 +45,13 @@ int main() {
   CHECK(w.machines[c].charge == 10);
   w.runFactory(36000);
   CHECK(w.machines[c].charge == 10);
-  w.put({15, 45, 0}, Stone);
+  w.put({15, 45, 0}, Rock);
   w.runFactory(120);
   CHECK(w.machines[c].charge == 10);
   w.put({15, 45, 0}, Air);
   w.put(a, Wind);
   w.put(b, Logic);
-  w.put(d, Timer);
+  w.put(d, Sequencer);
   p.operateMachine(w, d, Action::Use);
   w.runFactory(240);
   CHECK(w.machines[b].active && w.machines[c].charge > 10);
@@ -72,8 +72,8 @@ int main() {
   p.operateMachine(w, c, Action::Use);
   w.runFactory(60);
   CHECK(p.flask == 3 && w.machines[c].charge == 21);
-  w.put(a, Stone);
-  w.put({15, 45, 0}, Board);
+  w.put(a, Rock);
+  w.put({15, 45, 0}, Plank);
   w.put({16, 45, 0}, Slab);
   w.checkSupport({14, 45, 0});
   CHECK(w.get({16, 45, 0}) == Slab);

@@ -74,7 +74,7 @@ int main() {
   grid.put(d, Crate);
   auto &src = grid.machines[b];
   auto &dst = grid.machines[d];
-  src.item = dst.item = Ore;
+  src.item = dst.item = IronOre;
   src.stock = 3;
   dst.stock = 64;
   grid.machines[c].dir = 1;
@@ -88,19 +88,19 @@ int main() {
   World sandbox;
   p.step(sandbox, {});
   CHECK(sandbox.machines.empty());
-  p.bag[Stone] = 6;
-  p.bag[Board] = 2;
+  p.bag[Rock] = 6;
+  p.bag[Plank] = 2;
   p.cooldown = 0;
   p.in.action = Action::Place;
   p.step(sandbox, {});
-  CHECK(sandbox.machines.size() == 1 && !p.bag[Stone] && !p.bag[Board]);
-  p.bag[Ore] = 2;
+  CHECK(sandbox.machines.size() == 1 && !p.bag[Rock] && !p.bag[Plank]);
+  p.bag[IronOre] = 2;
   p.in.action = Action::Use;
   p.step(sandbox, {});
-  CHECK(p.bag[Ore] == 1 && sandbox.machines.begin()->second.input == 1);
+  CHECK(p.bag[IronOre] == 1 && sandbox.machines.begin()->second.input == 1);
   p.cooldown = 0;
   p.in.action = Action::Primary;
   p.step(sandbox, {});
-  CHECK(sandbox.machines.empty() && p.bag[Ore] == 2 && p.bag[Stone] == 6);
+  CHECK(sandbox.machines.empty() && p.bag[IronOre] == 2 && p.bag[Rock] == 6);
   cout << "Factory passed\n";
 }

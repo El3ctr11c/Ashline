@@ -151,9 +151,9 @@ int main(int argc, char **argv) try {
         p.in.pitch = -.34;
       }
       p.bag[Log] = 10;
-      p.bag[Board] = 24;
-      p.bag[Ore] = 14;
-      p.bag[Stone] = 32;
+      p.bag[Plank] = 24;
+      p.bag[IronOre] = 14;
+      p.bag[Rock] = 32;
       p.bag[Ingot] = 6;
       p.bag[Plate] = 2;
       for (int i = 1; i <= 14; i++)
@@ -237,7 +237,7 @@ int main(int argc, char **argv) try {
   g.w.time = g.clock;
   g.w.chase = scene == "chase";
   Tool tool = tutorial ? Tool::Wiring : Tool::None;
-  int menu = scene == "power" ? Timer : scene == "inventory" ? Generator : 0;
+  int menu = scene == "power" ? Sequencer : scene == "inventory" ? Generator : 0;
   Input in;
   if (!online)
     in = g.people[id].in;

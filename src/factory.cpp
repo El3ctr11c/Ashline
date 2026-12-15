@@ -1,28 +1,28 @@
 #include "world.hpp"
 #include <utility>
-const Recipe recipes[] = {{Stone, 4, Ore, 2, "LOG TO 60 POWER"},
-                        {Board, 1, Ore, 1, "LINK POWER GRIDS"},
-                        {Plate, 1, Ore, 2, "STORE 120 POWER"},
-                        {Ingot, 2, Stone, 4, "EXTRACT ORE BELOW"},
-                        {Stone, 6, Board, 2, "ORE TO INGOT"},
-                        {Board, 2, Ore, 1, "TRANSFER ONE ITEM"},
-                        {Ingot, 3, Board, 2, "2 INGOTS TO PLATE"},
-                        {Board, 4, Stone, 1, "STORE 64 OF ONE ITEM"},
+const Recipe recipes[] = {{Rock, 4, IronOre, 2, "LOG TO 60 POWER"},
+                        {Plank, 1, IronOre, 1, "LINK POWER GRIDS"},
+                        {Plate, 1, IronOre, 2, "STORE 120 POWER"},
+                        {Ingot, 2, Rock, 4, "EXTRACT ORE BELOW"},
+                        {Rock, 6, Plank, 2, "ORE TO INGOT"},
+                        {Plank, 2, IronOre, 1, "TRANSFER ONE ITEM"},
+                        {Ingot, 3, Plank, 2, "2 INGOTS TO PLATE"},
+                        {Plank, 4, Rock, 1, "STORE 64 OF ONE ITEM"},
                         {},
                         {},
-                        {Plate, 2, Ore, 2, "DAYLIGHT / UP TO 10 POWER"},
-                        {Plate, 3, Board, 4, "WIND / 2 TO 8 POWER"},
-                        {Board, 1, Ore, 1, "E TO OPEN OR CLOSE CIRCUIT"},
-                        {Ingot, 1, Ore, 2, "Q AND / OR / NOT . USE SWITCHES"},
-                        {Plate, 1, Ore, 2, "Q SELECT STEP . E TOGGLE BIT"},
-                        {Ingot, 1, Stone, 1, "LINK PUMP TO TANK"},
-                        {Plate, 1, Stone, 4, "STORE 24 WATER / E REFILL"},
-                        {Board, 2, Stone, 1, "WALKABLE SLOPE / Q ROTATE"},
-                        {Board, 1, Stone, 1, "HALF HEIGHT PLATFORM"},
-                        {Ore, 1, Board, 1, "L FOR WIRING / SIGNAL INDICATOR"},
-                        {Board, 2, Ore, 1, "STACK TWO / E OPEN / Q ROTATE"},
-                        {Sand, 2, Board, 1, "WINDOW / Q ROTATE"},
-                        {Board, 3, Stone, 1, "E REST AND RECOVER STAMINA"}};
+                        {Plate, 2, IronOre, 2, "DAYLIGHT / UP TO 10 POWER"},
+                        {Plate, 3, Plank, 4, "WIND / 2 TO 8 POWER"},
+                        {Plank, 1, IronOre, 1, "E TO OPEN OR CLOSE CIRCUIT"},
+                        {Ingot, 1, IronOre, 2, "Q AND / OR / NOT . USE SWITCHES"},
+                        {Plate, 1, IronOre, 2, "Q SELECT STEP . E TOGGLE BIT"},
+                        {Ingot, 1, Rock, 1, "LINK PUMP TO TANK"},
+                        {Plate, 1, Rock, 4, "STORE 24 WATER / E REFILL"},
+                        {Plank, 2, Rock, 1, "WALKABLE SLOPE / Q ROTATE"},
+                        {Plank, 1, Rock, 1, "HALF HEIGHT PLATFORM"},
+                        {IronOre, 1, Plank, 1, "L FOR WIRING / SIGNAL INDICATOR"},
+                        {Plank, 2, IronOre, 1, "STACK TWO / E OPEN / Q ROTATE"},
+                        {Sand, 2, Plank, 1, "WINDOW / Q ROTATE"},
+                        {Plank, 3, Rock, 1, "E REST AND RECOVER STAMINA"}};
 string cost(int type) {
   auto r = recipes[type - Generator];
   return to_string(r.firstCount) + " " + blockNames[r.firstItem] + " + " + to_string(r.secondCount) + " " +
@@ -37,7 +37,7 @@ bool Player::affordable(int type) const {
   return bag[r.firstItem] >= r.firstCount && bag[r.secondItem] >= r.secondCount;
 }
 static int feed(int b) {
-  return b == Generator ? Log : b == Furnace ? Ore : b == Press ? Ingot : Air;
+  return b == Generator ? Log : b == Furnace ? IronOre : b == Press ? Ingot : Air;
 }
 static bool insertItem(Machine &m, int item) {
   if (!isMaterial(item))
@@ -69,7 +69,7 @@ void Player::operateMachine(World &w, Cell p, Action action) {
     m.dir = (m.dir + 1) % 4;
   if (action == Action::Use && m.type == Switch)
     m.charge ^= 1;
-  if (action == Action::Use && m.type == Timer)
+  if (action == Action::Use && m.type == Sequencer)
     m.charge ^= 1 << m.dir;
   if (action == Action::Use && m.type == Tank) {
     int n = min(m.charge, 3 - flask);
@@ -90,7 +90,7 @@ void Player::operateMachine(World &w, Cell p, Action action) {
     w.checkSupport(p);
     return;
   }
-  if (action == Action::Rotate && (m.type == Belt || m.type == Timer || m.type == Ramp))
+  if (action == Action::Rotate && (m.type == Belt || m.type == Sequencer || m.type == Ramp))
     m.dir = (m.dir + 1) % 4;
   if (action == Action::Use) {
     int item = m.type == Crate ? in.slot : feed(m.type);
@@ -122,7 +122,7 @@ static bool findOre(World &w, Cell p, Cell &ore) {
     for (int i = -2; i <= 2; i++)
       for (int j = -2; j <= 2; j++) {
         ore = {p[0] + i, y, p[2] + j};
-        if (w.get(ore) == Ore)
+        if (w.get(ore) == IronOre)
           return true;
       }
   return false;
@@ -220,7 +220,7 @@ void World::runFactory(int clock) {
       if (m.type == Drill && clock % 180 == 0 && demand + 4 <= available &&
           findOre(*this, p, ore) && use(4)) {
         put(ore, Air);
-        m.item = Ore;
+        m.item = IronOre;
         m.stock++;
         m.active = 1;
       }
@@ -283,7 +283,7 @@ void World::workshop() {
   put({-4, 19, -4}, Battery);
   for (int y = 10; y <= 15; y++)
     for (int x = -4; x <= -2; x++)
-      put({x, y, -2}, Ore);
+      put({x, y, -2}, IronOre);
 }
 
 // Control blocks bridge power only while their local signal is high.
@@ -318,14 +318,14 @@ void World::utilities(int clock) {
               ? int(round(max(0., 10 * cos(clock * 6.283185307 / 72000))))
               : int(round(5 + 3 * sin(clock * 6.283185307 / 3600)));
       m.active = m.charge > 0;
-    } else if (m.type == Switch || m.type == Timer)
+    } else if (m.type == Switch || m.type == Sequencer)
       m.active = signal(m);
     else if (m.type == Logic) {
       int high = 0, n = 0;
       for (int i = 0; i < 6; i++) {
         auto it = machines.find(neighbor(p, i));
         if (it == machines.end() ||
-            (it->second.type != Switch && it->second.type != Timer))
+            (it->second.type != Switch && it->second.type != Sequencer))
           continue;
         n++;
         high += signal(it->second);
@@ -370,7 +370,7 @@ void World::showcase() {
     put({x, 19, -3}, Cable);
   put({-7, 20, -3}, Wind);
   put({-5, 20, -3}, Solar);
-  put({-6, 20, -3}, Timer);
+  put({-6, 20, -3}, Sequencer);
   machines.at({-6, 20, -3}).charge = 5;
   put({-3, 19, -3}, Switch);
   machines.at({-3, 19, -3}).charge = 1;

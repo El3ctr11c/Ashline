@@ -74,8 +74,8 @@ void Effects::update(Game &g, string id) {
       auto q = p.feet();
       q[1]--;
       int b = g.w.get(q);
-      cue(b == Board || b == Log     ? Cue::Wood
-          : b == Grass || b == Earth ? Cue::Footstep
+      cue(b == Plank || b == Log     ? Cue::Wood
+          : b == Grass || b == Soil ? Cue::Footstep
                                      : Cue::Break,
           0, .35);
       stride = 0;
