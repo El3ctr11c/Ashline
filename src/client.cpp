@@ -2,17 +2,13 @@
 #include "flight.hpp"
 #include "game.hpp"
 #include "music.hpp"
+#include "render.hpp"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
 #include <fstream>
 #include <iostream>
 #include <memory>
 using namespace std;
-// Defined in render.cpp. The new title menu (menu.cpp, Frontend) is not
-// wired in yet, so the client always passes no menu panel.
-struct Frontend;
-void setWeather(bool low);
-void draw(Game &, string, int, int, bool, int, Tool, bool, const Frontend *);
 static void weatherOption() { // F3: toggle reduced rain/storm effects
   static bool low = false;
   setWeather(low = !low);

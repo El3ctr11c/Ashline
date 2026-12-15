@@ -1,0 +1,49 @@
+#pragma once
+// ===========================================================================
+//  render_parts.hpp  —  how the renderer's .cpp files call each other
+// ===========================================================================
+//  Not used outside the renderer: client code includes render.hpp.
+#include "gfx.hpp"
+
+// --- chunks.cpp -------------------------------------------------------------
+constexpr int ViewChunks = 4; // chunks drawn in each direction from the player
+
+// Compile meshes for chunks near `center` and drop far or stale ones.
+// `reset` throws away every mesh (used when a new world is loaded).
+void updateChunks(World &w, ChunkKey center, bool reset);
+void drawChunks();
+
+// --- scene.cpp --------------------------------------------------------------
+void skyTraffic(Game &g, Player &p, int tick); // airships and projectiles
+void riverSurface(const World &w, const Player &p, int clock);
+void rainLines(const Player &p, int clock, double rain, bool snow);
+void machinery(World &w, Player &p, int clock);
+void wires(World &w, const Player &p, int clock, bool editing);
+void arcadeView(const Player &p, int clock, Tool tool); // held tool
+void survivor(const std::string &name, const Player &b, int clock);
+// Where a machine's signal socket is drawn (wires attach there).
+Point socketPoint(Cell p, bool output, int pin = -1);
+
+// --- creatures.cpp ----------------------------------------------------------
+void wildlife(World &w, Player &p, int clock);
+
+// --- hud.cpp ----------------------------------------------------------------
+// Everything the 3D pass worked out that the 2D overlay also needs.
+struct HudView {
+  Game &g;
+  const Player &player;
+  int width, height;
+  bool help;
+  int menu;
+  Tool tool;
+  bool titleView;
+  const Player &eye; // camera position (differs from player in chase view)
+  double yaw, pitch; // camera direction
+  bool chase;        // airship chase camera
+  std::string region;
+  bool snow;
+  double rain;
+  bool found; // is the crosshair on a block?
+  Cell hit;   // ...and if so, which one
+};
+void drawHud(const HudView &view);
