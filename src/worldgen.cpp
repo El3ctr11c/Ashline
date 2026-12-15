@@ -270,7 +270,9 @@ double World::relief(int x, int z) const {
              clamp((hypot(x + 6, z + 14) - 8) / 15., 0., 1.);
   double ground = 18 + d * (23 * noise(48) + 6 * noise(11) - 12);
   if (biomes) {
-    auto [kind, f] = zoneAt(*this, x, z);
+    auto zone = zoneAt(*this, x, z);
+    auto kind = zone.kind;
+    double f = zone.strength;
     if (kind == Biome::Mountain) {
       double ridge = 1 - abs(sin(.052 * x + .021 * z + 1.9 * noise(43)));
       ground = lerp(ground,
