@@ -1,0 +1,9 @@
+build*/
+*.db
+*.db-shm
+*.db-wal
+frame.ppm
+music/*
+!music/README.md
+
+!music/After Visiting Hours.ogg

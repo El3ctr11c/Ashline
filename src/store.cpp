@@ -1,0 +1,258 @@
+#include "flight.hpp"
+#include "game.hpp"
+string state(const string &id, const Player &p) {
+  ostringstream s;
+  s << setprecision(17) << id << " " << p.x << " " << p.y << " " << p.z << " "
+    << p.in.yaw << " " << p.in.pitch;
+  for (int i = 0; i <= Sand; i++)
+    s << " " << p.bag[i];
+  s << " S1 " << p.health << " " << p.food << " " << p.water << " " << p.energy
+    << " " << p.berries << " " << p.seeds << " " << p.flask << " " << p.deaths
+    << " " << p.rest << " " << p.notice << " " << p.vy << " M1 " << p.bag[Ingot]
+    << " " << p.bag[Plate] << " C1 " << p.creative << " " << p.serial << " "
+    << p.fx << " " << p.impact[0] << " " << p.impact[1] << " " << p.impact[2]
+    << " " << p.lead[0] << " " << p.lead[1] << " " << p.lead[2] << " "
+    << p.feedback << " H1 " << p.meat << " " << p.meals << " D1 " << p.helm;
+  return s.str();
+}
+bool readState(istream &s, string &id, Player &p) {
+  s >> id >> p.x >> p.y >> p.z >> p.in.yaw >> p.in.pitch;
+  for (int i = 0; i <= Sand; i++)
+    s >> p.bag[i];
+  if (!s)
+    return false;
+  if (s.eof())
+    return true; // Original profiles end after the ten inventory slots.
+  string version;
+  if (!(s >> version) || version != "S1")
+    return false;
+  if (!(s >> p.health >> p.food >> p.water >> p.energy >> p.berries >>
+        p.seeds >> p.flask >> p.deaths >> p.rest >> p.notice >> p.vy))
+    return false;
+  if (s.eof())
+    return true;
+  if (!(s >> version >> p.bag[Ingot] >> p.bag[Plate]) || version != "M1")
+    return false;
+  if (s.eof())
+    return true;
+  if (!(s >> version >> p.creative >> p.serial >> p.fx >> p.impact[0] >>
+        p.impact[1] >> p.impact[2]) ||
+      version != "C1")
+    return false;
+  if (s.eof())
+    return true;
+  if (!(s >> p.lead[0] >> p.lead[1] >> p.lead[2] >> p.feedback))
+    return false;
+  if (!s.eof() && (!(s >> version >> p.meat >> p.meals) || version != "H1"))
+    return false;
+  return s.eof() || (bool(s >> version >> p.helm) && version == "D1" &&
+                     p.helm >= -1 && p.helm < 2);
+}
+void Store::sql(string query) {
+  if (sqlite3_exec(db, query.c_str(), nullptr, nullptr, nullptr) != SQLITE_OK)
+    throw runtime_error(sqlite3_errmsg(db));
+}
+Store::Store(string file, Game &g, int seed) {
+  if (sqlite3_open(file.c_str(), &db))
+    throw runtime_error("Cannot open world");
+  // Keep original saves on their terrain generator to preserve excavation
+  // sites.
+  sql("CREATE TABLE IF NOT EXISTS terrain_version(v INTEGER);"
+      "INSERT INTO terrain_version SELECT CASE WHEN EXISTS(SELECT 1 FROM "
+      "sqlite_master WHERE type='table' AND name='meta') THEN 1 ELSE 4 END "
+      "WHERE NOT EXISTS(SELECT 1 FROM terrain_version)");
+  if (sqlite3_exec(
+          db, "SELECT v FROM terrain_version",
+          [](void *d, int, char **v, char **) {
+            static_cast<World *>(d)->varied=atoi(v[0])>=4;static_cast<World *>(d)->biomes = atoi(v[0]) >= 3;
+            static_cast<World *>(d)->rivers = atoi(v[0]) >= 2;
+            return 0;
+          },
+          &g.w, nullptr))
+    throw runtime_error("Unknown terrain version");
+  sql("PRAGMA journal_mode=WAL;CREATE TABLE IF NOT EXISTS meta(seed,t);CREATE "
+      "TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY,data);CREATE TABLE IF "
+      "NOT EXISTS edits(x,y,z,b,PRIMARY KEY(x,y,z));INSERT INTO meta SELECT " +
+      to_string(seed) + ",0 WHERE NOT EXISTS(SELECT 1 FROM meta)");
+  if (sqlite3_exec(
+          db, "SELECT * FROM meta",
+          [](void *d, int, char **v, char **) {
+            auto &g = *(Game *)d;
+            g.w.seed = stoi(v[0]);
+            g.clock = stoi(v[1]);
+            return 0;
+          },
+          &g, nullptr) ||
+      sqlite3_exec(
+          db, "SELECT * FROM edits",
+          [](void *d, int, char **v, char **) {
+            ((World *)d)->edits[{stoi(v[0]), stoi(v[1]), stoi(v[2])}] =
+                stoi(v[3]);
+            return 0;
+          },
+          &g.w, nullptr))
+    throw runtime_error("World read failed");
+  sql("CREATE TABLE IF NOT EXISTS machines(x,y,z,data TEXT,PRIMARY "
+      "KEY(x,y,z))");
+  if (sqlite3_exec(
+          db, "SELECT data FROM machines",
+          [](void *d, int, char **v, char **) {
+            istringstream in(v[0]);
+            return readMachine(in, *static_cast<World *>(d)) ? 0 : 1;
+          },
+          &g.w, nullptr))
+    throw runtime_error("Invalid machine save");
+  g.w.time = g.clock;
+  sql("CREATE TABLE IF NOT EXISTS fleet(id INTEGER PRIMARY KEY,data TEXT)");
+  if (sqlite3_exec(
+          db, "SELECT data FROM fleet WHERE id=1",
+          [](void *d, int, char **v, char **) {
+            istringstream s(v[0]);
+            return readFleet(s, *static_cast<World *>(d)) ? 0 : 1;
+          },
+          &g.w, nullptr))
+    throw runtime_error("Invalid fleet");
+  sql("CREATE TABLE IF NOT EXISTS fauna(id INTEGER PRIMARY KEY, data TEXT)");
+  if (sqlite3_exec(
+          db, "SELECT data FROM fauna WHERE id=1",
+          [](void *d, int, char **v, char **) {
+            istringstream s(v[0]);
+            return readWildlife(s, *static_cast<World *>(d)) ? 0 : 1;
+          },
+          &g.w, nullptr))
+    throw runtime_error("Invalid animal state");
+  for (auto &[pos, b] : g.w.edits)
+    if (machine(b) && !g.w.machines.contains(pos))
+      throw runtime_error("Missing machine state");
+    else if (b == Sprout || b == Young)
+      g.w.growing.insert(pos);
+}
+Player Store::load(string id) {
+  Player p;
+  p.y = 19;
+  p.in.pitch = .075;
+  sqlite3_stmt *s = nullptr;
+  if (sqlite3_prepare_v2(db, "SELECT data FROM players WHERE id=?", -1, &s,
+                         nullptr))
+    throw runtime_error("Profile query failed");
+  sqlite3_bind_text(s, 1, id.c_str(), -1, SQLITE_TRANSIENT);
+  int rc = sqlite3_step(s);
+  if (rc == SQLITE_ROW) {
+    istringstream in((const char *)sqlite3_column_text(s, 0));
+    if (!readState(in, id, p))
+      rc = SQLITE_ERROR;
+  }
+  sqlite3_finalize(s);
+  if (rc != SQLITE_ROW && rc != SQLITE_DONE)
+    throw runtime_error("Profile read failed");
+  p.lead = noPin;
+  p.feedback = 0;
+  return p;
+}
+void Store::save(Game &g) {
+  sql("BEGIN IMMEDIATE");
+  sql("REPLACE INTO fleet VALUES(1,'" + fleetState(g.w) + "')");
+  sql("UPDATE meta SET t=" + to_string(g.clock));
+  for (auto &[pos, b] : g.w.dirty) {
+    auto [x, y, z] = pos;
+    sql("REPLACE INTO edits VALUES(" + to_string(x) + "," + to_string(y) + "," +
+        to_string(z) + "," + to_string(b) + ")");
+  }
+  for (Cell p : g.w.machineChanges) {
+    auto [x, y, z] = p;
+    if (g.w.machines.contains(p))
+      sql("REPLACE INTO machines VALUES(" + to_string(x) + "," + to_string(y) +
+          "," + to_string(z) + ",'" + machineState(p, g.w.machines.at(p)) +
+          "')");
+    else
+      sql("DELETE FROM machines WHERE x=" + to_string(x) +
+          " AND y=" + to_string(y) + " AND z=" + to_string(z));
+  }
+  for (auto &[id, p] : g.people) {
+    char *q = sqlite3_mprintf("REPLACE INTO players VALUES(%Q,%Q)", id.c_str(),
+                              state(id, p).c_str());
+    string query(q);
+    sqlite3_free(q);
+    sql(query);
+  }
+  if (g.w.faunaChanged)
+    sql("REPLACE INTO fauna VALUES(1,'" + wildlifeState(g.w) + "')");
+  sql("COMMIT");
+  g.w.faunaChanged = false;
+  g.w.dirty.clear();
+  g.w.machineChanges.clear();
+}
+
+string machineState(Cell p, const Machine &m) {
+  ostringstream s;
+  s << p[0] << " " << p[1] << " " << p[2] << " " << m.type << " " << m.dir
+    << " " << m.input << " " << m.item << " " << m.stock << " " << m.charge
+    << " " << m.active;
+  if (!m.sources.empty()) {
+    s << " " << m.sources.size() << " " << m.enabled;
+    for (auto v : m.sources)
+      s << " " << v[0] << " " << v[1] << " " << v[2];
+    if (m.loneB)
+      s << " B";
+  }
+  return s.str();
+}
+bool readMachine(istream &s, World &w) {
+  Cell p;
+  Machine m;
+  if (!(s >> p[0] >> p[1] >> p[2] >> m.type >> m.dir >> m.input >> m.item >>
+        m.stock >> m.charge >> m.active))
+    return false;
+  if (!machine(m.type) || w.get(p) != m.type || m.dir < 0 || m.dir > 3 ||
+      m.input < 0 || m.input > 16 || m.stock < 0 || m.stock > 64 ||
+      (m.stock && !material(m.item)) || m.charge < 0 || m.charge > 120)
+    return false;
+  if (!s.eof()) {
+    int n;
+    if (!(s >> n >> m.enabled) || n < 0 || n > 2)
+      return false;
+    for (int i = 0; i < n; i++) {
+      Cell src;
+      if (!(s >> src[0] >> src[1] >> src[2]))
+        return false;
+      m.sources.push_back(src);
+    }
+    if (!s.eof()) {
+      string pin;
+      if (!(s >> pin) || pin != "B" || n != 1 || m.type != Logic)
+        return false;
+      m.loneB = true;
+    }
+  }
+  w.machines[p] = m;
+  return true;
+}
+
+string wildlifeState(const World &w) {
+  ostringstream s;
+  s << setprecision(16) << w.fallen.size();
+  for (auto &[id, v] : w.fallen) {
+    for (int n : id)
+      s << " " << n;
+    for (double x : v.feet)
+      s << " " << x;
+    s << " " << v.since << " " << v.taken;
+  }
+  return s.str();
+}
+bool readWildlife(istream &s, World &w) {
+  size_t n;
+  if (!(s >> n) || n > 100000)
+    return false;
+  map<Cell, Fallen> saved;
+  for (size_t i = 0; i < n; i++) {
+    Cell id;
+    Fallen v;
+    if (!(s >> id[0] >> id[1] >> id[2] >> v.feet[0] >> v.feet[1] >> v.feet[2] >>
+          v.since >> v.taken))
+      return false;
+    saved[id] = v;
+  }
+  w.fallen = move(saved);
+  return true;
+}

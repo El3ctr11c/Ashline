@@ -1,0 +1,201 @@
+# Ashline
+
+A C++20 voxel sandbox prototype for solo play and small trusted LAN experiments. See [the development prompt](PROMPT.md) and [architecture decisions](DESIGN.md).
+
+![World selection](title.png)
+
+## Build
+
+Use CMake 3.20+, a C++20 compiler, SQLite3 development files, SDL3, libsndfile and desktop OpenGL with a compatibility context. Python 3 enables integration tests. On Arch Linux install with `sudo pacman -S --needed base-devel cmake sqlite sdl3 libsndfile libglvnd python`. On distributions shipping SDL3 development packages use the equivalent packages, such as `build-essential cmake libsqlite3-dev libsdl3-dev libsndfile1-dev libgl-dev python3` on recent Debian releases.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel
+ctest --test-dir build --output-on-failure
+./build/ashline
+```
+
+For a headless build add `-DCLIENT=OFF` to configure. For Windows use Visual Studio 2022 with Desktop C++, CMake and vcpkg. Install `vcpkg install sdl3:x64-windows sqlite3:x64-windows libsndfile:x64-windows`, configure with `cmake -S . -B build -A x64 -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake` adjusting the path, then `cmake --build build --config Release`. Run `build\Release\ashline.exe`. Windows remains untested.
+
+## Start here
+
+Launch `./build/ashline` and use Up, Down and Enter to pick a world. The five presets keep separate databases. Direct launch still works with a database name or a preset flag.
+
+### First circuit
+
+Launch **Relay Yard** with `./build/ashline --relay`. The first visit creates `relay.db` in Creative with a working two-switch AND circuit. Wiring mode starts open.
+
+![Relay yard](relay.png)
+
+1. Aim at either orange switch and tap **E**. Within one second the lamp should go dark. **AND** requires both connected inputs to be high.
+2. Leave one switch on. Aim at the gate in the middle and tap **Q** to change AND to OR. The lamp should light again. Q cycles AND, OR and NOT. NOT is high when all connected inputs are low.
+3. Right-click the lamp to remove its incoming wire. Left-click the gate to select its cyan **OUT**, then left-click the lamp to connect its amber **IN**. Aim at the whole device. The cursor snaps to the right socket.
+4. Press **L** to switch between normal play and wiring. Right-click cancels a pending lead. With no pending lead it removes the last input from the aimed device. **I** opens inventory. Left and Right change pages. Choose Utilities for a lamp, switches, gates and sequencers.
+
+The bright green trace and travelling pulse indicate a high signal. Brown is low. Wires are free. Stand within nine blocks of each device. Connections span up to 16 blocks and can cross terrain. Each gate has two separate input terminals marked **A** and **B**. Aim down at a specific top socket to connect or remove its wire. Clicking the center chooses an available input automatically. Removing A leaves B in place. Other receivers accept one. Outputs can feed multiple receivers. Duplicate leads and cycles are rejected. An unwired gate falls back to the original face-adjacent controls.
+
+Logic wires carry a control signal. The indicator lamp needs only the signal. Generators, drills, belts, presses and furnaces accept an enable signal but still require their usual fuel or electrical supply. A low input disconnects that device from its grid. Physical cables still carry electricity. **Q** selects a sequencer step and **E** flips it once wiring mode is closed. Changes apply on the next one-second factory update. Dismantling a source removes its wires. The latest wiring layout persists.
+
+### River Valley
+
+Choose **River Valley** or run `./build/ashline --river` for a separate exploration world. It starts in Creative above a winding river. Land before pressing F2 to enter Survival. In water, hold Space to surface or left Ctrl to dive. Walk west to look for the abandoned depot at approximately X -32, Z -24. Rivers and depots generate in new worlds. Old worlds keep their original terrain.
+
+![Storm near the river](rain.png)
+
+The world clock drives rain, fog, lightning and delayed thunder. **F3** reduces weather effects and turns off flashes. Roofs muffle rain. Deer and circling birds follow predetermined routes. The water surface follows generated river valleys and wider lake basins. It does not spread into newly dug channels.
+
+On the Home inventory page, stack two door panels for a walk-through opening. E operates the whole stack. It will not close on a player. Window panels admit light visually. Use E on a bench to refill stamina. Q rotates individual panels or furniture.
+
+## Sky and wildlife
+
+A full day lasts 20 minutes of simulation. Look north around midnight for the moon. Cloud layers move across the sky and three weather fronts pass each day. The HUD shows local time and weather.
+
+![Moon over the valley](moon.png)
+
+Press **K** for the field knife in Survival or Creative. Approach a deer and follow the hunt prompt. Aim lower at fallen wildlife and left-click to harvest once. Deer yield three meat and birds yield one. Animals return after three minutes of simulation. **I** shows meat and meals. **Y** cooks one meat using one log, free of fuel in Creative. **U** eats a meal for up to 48 food when hungry.
+
+![Deer in the woods](stag.png)
+
+## Atlas and biomes
+
+Choose **Atlas** or launch `./build/ashline --atlas` for a new Creative exploration save in `atlas.db`. Press F4 at the starting point to take the helm. Every newly created world uses the new terrain generator. Earlier saves retain their existing landscapes. Update the client and server together.
+
+The HUD identifies the current biome. Explore from the forest near X 0, Z 0 in these directions.
+
+| Direction | X | Z | Landscape |
+|---|---:|---:|---|
+| North | 0 | -160 | Snowfields, frosted pines and snowfall during wet weather |
+| East | 160 | 0 | Sandy dunes and mesas |
+| West | -160 | 0 | Steep ridges, exposed rock and snowy peaks |
+| South | 0 | 160 | Rolling meadows with scattered trees |
+
+Beyond these starter regions the world seed determines the biome layout. Snow is a surface finish. Mining still yields the underlying material.
+
+![Northern snowfields](snow.png)
+
+## Player-controlled airships
+
+Two airships start near X 0, Z -8 and X -42, Z -19. Press **H** to see current coordinates. Stand outdoors within 14 horizontal blocks of the cabin center and press **F4** to board. Each ship has one pilot seat. In multiplayer the server assigns the seat to the first successful boarding request.
+
+- **F1** switches between the cockpit and a third-person chase camera. Mouse movement orbits the ship in chase view.
+- **W / S** move forward or reverse. **A / D** steer.
+- **Space / Left Ctrl** raise or lower the ship between altitude 32 and 60.
+- The mouse turns your view independently. The cockpit displays heading, view bearing and position.
+- **F4** lowers you to the surface. Leaving the helm or disconnecting parks the ship and releases the seat. Returning players start on the surface. Ship positions and headings persist.
+
+![Third-person airship view](chase.png)
+
+Creative pilots have a fictional Flux Cannon on each airship. A turquoise marker shows selected scenery. Left-click triggers a glowing pulse. Its terrain changes persist. This effect does not damage players or other airships. The server enforces Creative access and cooldowns.
+
+![Airship cockpit](helm.png)
+
+Choose **Sky Front** or run `./build/ashline --front` for a solo Creative save in **front.db**. Only this scenario enables the pilot's **F6** terrain event. It permanently changes the landscape. There are no automatic flyovers or drops.
+
+![Sky Front](airship.png)
+
+Creative includes two fictional terrain effects, Comet and Ember. **0** cycles between them. Left-click terrain for a delayed impact. Number keys **1–7** return to building. Terrain edits persist. These effects do not damage players.
+
+## Creative lab
+
+Run `./build/ashline --lab` to start in flight above a renewable-powered production line. This command uses a separate `lab.db` and resumes it on subsequent runs. Survival and workshop saves are separate. **World edits are permanent in every mode.** Back up your database before experimenting in an existing world.
+
+![Creative engineering lab](lab.png)
+
+- **F2** toggles Creative and Survival. In Creative, Space ascends, left Ctrl descends, Shift accelerates and collision stays on. Survival needs pause. Building, planting and loading inputs are free. Dismantling in Creative deletes contents. Land before returning to Survival because normal gravity and fall damage resume. Players retain their inventory and world changes.
+- **Z**, **X** and **V** equip the fictional Pulse, Nova and Blast Orb effects in Creative. Left-click affects scenery. Number keys restore normal building controls. These arcade effects leave permanent holes and can erase machines, stored items and supports. They do not target characters.
+- **I**, then **Right**, opens Utilities. Up and Down select a plan, Enter equips it, right-click builds. The second page is available in both modes.
+- **J** mutes generated effects. **M** mutes music. **N** advances the playlist. The game synthesizes stereo wind, machine and water ambience, material-dependent footsteps, building impacts, menu cues and arcade sounds. [Listen to the effects preview](effects-preview.mp3).
+- Dedicated servers default to Survival. Run `./build/ash-server lab-server.db 4177 73 --creative` to allow **every connected player** to toggle Creative. Only enable this in a trusted sandbox. Use matching client and server versions. Creative permissions are enforced by the server.
+
+![Utility plans](power.png)
+
+### Utilities and building
+
+Solar panels need clear sky and provide up to ten energy units per second during daylight. Wind turbines need clear sky and provide two to eight units as wind varies. Grids use renewables before burning fuel. Power is routed through connected equipment. A switch in the only path between a supply and load controls that branch. Press **E** to change its state.
+
+Place a logic gate between two cables and one or more switches or sequencers against its other faces. **Q** cycles AND (all inputs high), OR (any high), and NOT (no inputs high). With no input all three stay off. A sequencer has four one-second steps. **Q** selects a step and **E** flips its bit. The yellow bar marks the edit cursor and the white square marks playback. Both switches and sequencers can bridge electricity directly, so keep alternate paths clear.
+
+Place pipe cells face-to-face between a blue pump and a tank. Each connected pump supplies one charge each second. Each tank stores 24. **E** transfers water into the player's flask. Pipes and tanks use a separate water network. The model assumes unlimited groundwater and does not simulate pressure.
+
+Ramps rise in the placement direction. **Q** rotates a ramp. Slabs provide a half-height platform. After support removal, detached clusters of up to 128 connected planks, bricks, ramps and slabs can collapse. Clusters need a direct support below at least one cell. This first pass removes detached cells without simulated debris. Larger structures and machinery are outside this check.
+
+## Try the factory
+
+Run `./build/ashline --workshop` from the project directory. The first launch creates a separate `workshop.db` with a stocked generator, a finite ore pocket, machines and building materials. Later launches resume this world. The normal game still uses `solo.db`. Use the same build on all peers. Back up existing saves before upgrading.
+
+![Operating factory](factory.png)
+
+The line runs left to right. Aim at the last crate and press **T** to collect plates. Aim at the generator behind the drill and press **E** to load another log. Remove the cable to disconnect the production line. Replace it using the inventory. The drill stops extracting when nearby deposits run out. **OFF** means no power on the last tick, **GRID** means connected to available power, and **RUN** means work was performed.
+
+### Inventory and controls
+
+![Field inventory](inventory.png)
+
+- **I** or **Tab** opens the inventory. Use **Up / Down** and **Enter** to equip a machine plan. Right-click an empty face to spend the ingredients and build. Each kit count shows how many of that plan the current materials can fund independently. Escape closes the menu. Survival and machines keep running.
+- **1–7** select building materials. **8** selects ingots and **9** selects plates for storage. Press **E** on a crate to deposit one selected material. A crate holds 64 units of a single material.
+- **E** loads one appropriate ingredient into a generator, furnace or press. **T** takes the output stack, or withdraws unused input if output is empty. Shared machines are accessible to everyone.
+- **Q** turns a belt clockwise. Its arrow points toward the destination. The initial direction follows your view. Belts pull from behind and push forward on separate ticks. Use a belt between each pair of processing machines. Full destinations stop transfers.
+- Left-click a machine to dismantle it and recover its building materials, remaining inputs and output. Stored electrical charge and partly burned logs are lost.
+
+### Build a production line in survival
+
+1. Gather logs, rock and iron ore. Use **C** to make planks. Iron in the hotbar means raw ore.
+2. Build a generator and a furnace touching on a face. Feed the generator logs and the furnace ore. Take the ingots. Basic factory machines conduct electricity through their six faces. Cable bridges gaps.
+3. Build a drill above an ore deposit. It extracts one actual ore cell every three seconds from a 5×5 footprint up to 16 cells deep. It does not generate free material. Use a belt to send ore to the furnace.
+4. Route furnace output through another belt to a press. Two ingots make one plate. Add a belt and a crate to collect the result. Build a battery with a plate and two ore.
+5. One log supplies 60 energy units. Generators and batteries deliver up to 12 units per second each. Batteries store 120 units. Transferring an item costs one unit per belt step, smelting or pressing costs three, and drilling costs four. Production can continue in unloaded regions while the game or server runs.
+
+### Background music
+
+Place your own audio in [music/](music/) and restart the client. The game streams files in filename order, then repeats. Press **M** to mute and **N** to skip. Use mono or stereo WAV, FLAC, OGG or MP3, subject to installed libsndfile codecs. The client looks for a music folder in the working directory first, then beside the executable or up to two directories above. Audio files stay on your computer. The bundled original track is [After Visiting Hours](music/After%20Visiting%20Hours.ogg). Its C++ synthesis source is in tools/score.cpp.
+
+## Survival and farming
+
+At spawn, look down toward the blue pump on the left and the red berries on the right. Aim at a resource within five blocks to see its action. Wild bushes and pumps also appear around the world.
+
+| Input | Effect |
+| --- | --- |
+| Shift + movement | Sprint. Rest to recover stamina after sprinting, mining or jumping. |
+| E on a blue pump | Drink and refill three flask charges. |
+| E on a red bush | Collect three berries and one seed. Leave the plant to regrow. |
+| F / R | Eat a berry for 30 food or drink a flask charge for 35 water. |
+| G on turf or soil | Spend one seed and one water charge to plant in an empty space above it. |
+| P on turf or soil | Spend four rocks and two iron ore to build a pump. |
+
+Growth takes about 30–60 seconds of running world time, including while the area is unloaded. Plants have two visible stages before fruiting. Mining removes a plant permanently. Removing the ground beneath a resource destroys it. The prototype assumes pumps always have groundwater and crops need only one initial watering.
+
+Keep food and water at 60 or higher to heal. An empty meter costs two health per second. Long falls also cause damage. Death returns you to the origin with half of each stack, rounded down. Needs progress while connected, even if you stand still.
+
+The updated client and server must run the same build. Older profiles receive starting survival supplies. Back up existing databases before upgrading. New resources can appear on previously unedited land. Avoid opening updated worlds with older executables.
+
+## First expedition
+
+Move with WASD, look with the mouse and jump with Space. Hold left mouse to mine within five blocks. Aim at a trunk to gather logs. Press C once per log for four planks, or B to turn two rocks into two bricks. Actions share a short cooldown. Select a material with 1–7 and right-click an exposed face to build. Stand clear of the destination. Cut a hillside recess, frame a doorway and extend a plank roof. H toggles help. F5 saves solo play. Escape saves and exits solo or disconnects from the server.
+
+Solo defaults to `solo.db` in the working directory. Run `./build/ashline valley.db 42` for a separate world. Seeds apply only on creation. Solo saves every five seconds and on normal exit. Keep one process per database. Back up the database after shutdown. The special argument `capture` writes a disposable offscreen-test frame to frame.ppm using the default seed.
+
+## LAN experiment
+
+Start a dedicated server and launch each client separately. Substitute the server's numeric IPv4 address for remote machines.
+```sh
+./build/ash-server server.db 4177 73
+./build/ashline join 127.0.0.1 Ada 4177
+./build/ashline join 127.0.0.1 Bo 4177
+```
+Use distinct names of 1–16 ASCII letters, digits or underscores. Reuse a name to recover its profile. The server binds all IPv4 interfaces. Keep it on a trusted private network. Names have no authentication and traffic is plaintext. Stop with Ctrl+C. The server saves block edits immediately and profiles at intervals, disconnect and graceful shutdown. F5 has no server effect.
+
+## Scope and tests
+
+The world spans ±30,000 horizontal blocks and 64 vertical layers with an immutable bottom. Seeded hills, trees, caves, ore, a fixed ruin, collision, gathering, two recipes, seven material slots, day/night shading and edits work in the prototype. The server runs at a target 60 ticks/s with 20 snapshots/s and a 16-connection ceiling. This ceiling is not a measured capacity.
+
+The renderer budgets three chunk builds per frame on the main thread. Terrain uses 16×64×16 columns and a 9×9 render neighborhood. Edits remain resident. Every joining client receives the full edit history by cell and all clients receive every profile. Blocking SQLite commits, TCP backlog and synchronous mesh rebuilding need profiling. There is no prediction, interest filtering or general save migration yet. Temperature, PvP, large structure simulation, general purpose scripting, advanced farming, factions, voice, trade, broad biome variety and large-scale operation remain planned.
+
+CTest covers movement, inventory, placement safety, greedy seam handling, crafting and storage. The LAN integration test exercises TCP where allowed. Unix also runs a two-peer pipe harness with the same server simulation and protocol, including a database restart. For a Linux graphics smoke test with offscreen-capable SDL and Mesa use `SDL_VIDEO_DRIVER=offscreen ./build/ashline capture`.
+
+## Terrain update
+
+Natural ground now uses a continuous marching tetrahedra surface. Mining and refilling change one material sample per action. Soil, sand, ore and rock blend into slopes, including rock placed in older saves. Use planks and brick for square construction. Trunks and pine boughs have separate tapered geometry. Use the updated client and server together. Tests check shared chunk edges, slope walking and agreement between triangle interiors and the collision field.
+
+![Excavation test](excavation.png)
+
+Reproduce the test scene with `SDL_VIDEO_DRIVER=offscreen ./build/ashline capture 73 pit`. This creates a temporary excavation with ordinary cell edits and leaves saved games untouched.

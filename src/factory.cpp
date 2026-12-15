@@ -1,0 +1,382 @@
+#include "world.hpp"
+#include <utility>
+const Recipe plans[] = {{Stone, 4, Ore, 2, "LOG TO 60 POWER"},
+                        {Board, 1, Ore, 1, "LINK POWER GRIDS"},
+                        {Plate, 1, Ore, 2, "STORE 120 POWER"},
+                        {Ingot, 2, Stone, 4, "EXTRACT ORE BELOW"},
+                        {Stone, 6, Board, 2, "ORE TO INGOT"},
+                        {Board, 2, Ore, 1, "TRANSFER ONE ITEM"},
+                        {Ingot, 3, Board, 2, "2 INGOTS TO PLATE"},
+                        {Board, 4, Stone, 1, "STORE 64 OF ONE ITEM"},
+                        {},
+                        {},
+                        {Plate, 2, Ore, 2, "DAYLIGHT / UP TO 10 POWER"},
+                        {Plate, 3, Board, 4, "WIND / 2 TO 8 POWER"},
+                        {Board, 1, Ore, 1, "E TO OPEN OR CLOSE CIRCUIT"},
+                        {Ingot, 1, Ore, 2, "Q AND / OR / NOT . USE SWITCHES"},
+                        {Plate, 1, Ore, 2, "Q SELECT STEP . E TOGGLE BIT"},
+                        {Ingot, 1, Stone, 1, "LINK PUMP TO TANK"},
+                        {Plate, 1, Stone, 4, "STORE 24 WATER / E REFILL"},
+                        {Board, 2, Stone, 1, "WALKABLE SLOPE / Q ROTATE"},
+                        {Board, 1, Stone, 1, "HALF HEIGHT PLATFORM"},
+                        {Ore, 1, Board, 1, "L FOR WIRING / SIGNAL INDICATOR"},
+                        {Board, 2, Ore, 1, "STACK TWO / E OPEN / Q ROTATE"},
+                        {Sand, 2, Board, 1, "WINDOW / Q ROTATE"},
+                        {Board, 3, Stone, 1, "E REST AND RECOVER STAMINA"}};
+string cost(int type) {
+  auto r = plans[type - Generator];
+  return to_string(r.n) + " " + names[r.first] + " + " + to_string(r.m) + " " +
+         names[r.second];
+}
+bool Player::affordable(int type) const {
+  if (!machine(type))
+    return false;
+  if (creative)
+    return true;
+  auto r = plans[type - Generator];
+  return bag[r.first] >= r.n && bag[r.second] >= r.m;
+}
+static int feed(int b) {
+  return b == Generator ? Log : b == Furnace ? Ore : b == Press ? Ingot : Air;
+}
+static bool insertItem(Machine &m, int item) {
+  if (!material(item))
+    return false;
+  if (m.type == Crate || m.type == Belt) {
+    if (m.stock >= (m.type == Crate ? 64 : 1) || (m.stock && m.item != item))
+      return false;
+    m.item = item;
+    m.stock++;
+    return true;
+  }
+  if (feed(m.type) != item || m.input >= 16)
+    return false;
+  m.input++;
+  return true;
+}
+void Player::operate(World &w, Cell p, int action) {
+  auto &m = w.machines.at(p);
+  if (action == 1 && creative) {
+    w.put(p, Air);
+    w.checkSupport(p);
+    return;
+  }
+  if (action == 5 && m.type == Bench) {
+    energy = 100;
+    rest = 0;
+  }
+  if (action == 11 && m.type >= Door)
+    m.dir = (m.dir + 1) % 4;
+  if (action == 5 && m.type == Switch)
+    m.charge ^= 1;
+  if (action == 5 && m.type == Timer)
+    m.charge ^= 1 << m.dir;
+  if (action == 5 && m.type == Tank) {
+    int n = min(m.charge, 3 - flask);
+    flask += n;
+    m.charge -= n;
+  }
+  if (action == 11 && m.type == Logic)
+    m.dir = (m.dir + 1) % 3;
+  if (action == 1) {
+    auto r = plans[m.type - Generator];
+    bag[r.first] += r.n;
+    bag[r.second] += r.m;
+    if (m.stock)
+      bag[m.item] += m.stock;
+    if (m.input)
+      bag[feed(m.type)] += m.input;
+    w.put(p, Air);
+    w.checkSupport(p);
+    return;
+  }
+  if (action == 11 && (m.type == Belt || m.type == Timer || m.type == Ramp))
+    m.dir = (m.dir + 1) % 4;
+  if (action == 5) {
+    int item = m.type == Crate ? in.slot : feed(m.type);
+    if (material(item) && (creative || bag[item]) && insertItem(m, item) &&
+        !creative)
+      bag[item]--;
+  }
+  if (action == 10) {
+    if (m.stock) {
+      bag[m.item] += m.stock;
+      m.stock = 0;
+      m.item = Air;
+    } else if (m.input) {
+      bag[feed(m.type)] += m.input;
+      m.input = 0;
+    }
+  }
+  w.machineChanges.insert(p);
+}
+static constexpr Cell offsets[] = {{0, 0, -1}, {1, 0, 0}, {0, 0, 1},
+                                   {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
+static Cell neighbor(Cell p, int dir) {
+  for (int d = 0; d < 3; d++)
+    p[d] += offsets[dir][d];
+  return p;
+}
+static bool findOre(World &w, Cell p, Cell &ore) {
+  for (int y = p[1] - 1; y >= max(1, p[1] - 16); y--)
+    for (int i = -2; i <= 2; i++)
+      for (int j = -2; j <= 2; j++) {
+        ore = {p[0] + i, y, p[2] + j};
+        if (w.get(ore) == Ore)
+          return true;
+      }
+  return false;
+}
+// Each face-connected component shares a power bus. A producer only burns
+// fuel if a consumer or a battery can accept energy.
+void World::runFactory(int clock) {
+  if (clock % 60 || machines.empty())
+    return;
+  utilities(clock);
+  signals();
+  for (auto &[pos, m] : machines)
+    if (!m.enabled && m.active) {
+      m.active = 0;
+      machineChanges.insert(pos);
+    }
+  auto connected = [](const Machine &m) {
+    if (m.type >= Pipe || !m.enabled)
+      return false;
+    if (m.type >= Switch)
+      return m.active != 0;
+    return true;
+  };
+  set<Cell> seen;
+  for (auto &[root, unused] : machines) {
+    if (!connected(unused) || !seen.insert(root).second)
+      continue;
+    int renewable = 0;
+    vector<Cell> group{root};
+    vector<Machine *> generators, batteries;
+    for (size_t i = 0; i < group.size(); i++) {
+      auto &m = machines.at(group[i]);
+      if (m.type == Solar || m.type == Wind)
+        renewable += m.charge;
+      if (m.type == Generator)
+        generators.push_back(&m);
+      if (m.type == Battery)
+        batteries.push_back(&m);
+      for (int d = 0; d < 6; d++) {
+        auto q = neighbor(group[i], d);
+        if (machines.contains(q) && connected(machines.at(q)) &&
+            seen.insert(q).second)
+          group.push_back(q);
+      }
+    }
+    int available = renewable;
+    for (auto *g : generators)
+      available += min(12, g->charge + (g->input ? 60 : 0));
+    for (auto *b : batteries)
+      available += min(12, b->charge);
+    int demand = 0;
+    auto use = [&](int n) {
+      if (demand + n > available)
+        return false;
+      demand += n;
+      return true;
+    };
+    // Snapshot outgoing counts so a belt never transports a new arrival twice.
+    map<Cell, int> outgoing;
+    vector<Machine> previous;
+    previous.reserve(group.size());
+    for (auto p : group) {
+      auto &m = machines.at(p);
+      previous.push_back(m);
+      m.active = 0;
+      outgoing[p] = m.stock;
+    }
+    for (auto p : group) {
+      auto &m = machines.at(p);
+      if (m.type != Belt)
+        continue;
+      bool pushing = outgoing[p] > 0;
+      auto from = pushing ? p : neighbor(p, (m.dir + 2) % 4);
+      auto to = pushing ? neighbor(p, m.dir) : p;
+      if (!outgoing[from] || !machines.contains(to) ||
+          !machines.at(to).enabled || demand >= available)
+        continue;
+      auto &src = machines.at(from);
+      auto &dest = machines.at(to);
+      if (!pushing && src.type == Belt)
+        continue;
+      if (insertItem(dest, src.item)) {
+        --outgoing[from];
+        if (!--src.stock)
+          src.item = Air;
+        m.active = 1;
+        use(1);
+      }
+    }
+    for (auto p : group) {
+      auto &m = machines.at(p);
+      if (m.stock >= 16)
+        continue;
+      Cell ore;
+      if (m.type == Drill && clock % 180 == 0 && demand + 4 <= available &&
+          findOre(*this, p, ore) && use(4)) {
+        put(ore, Air);
+        m.item = Ore;
+        m.stock++;
+        m.active = 1;
+      }
+      if (m.type == Furnace && m.input && use(3)) {
+        m.input--;
+        m.item = Ingot;
+        m.stock++;
+        m.active = 1;
+      }
+      if (m.type == Press && m.input >= 2 && use(3)) {
+        m.input -= 2;
+        m.item = Plate;
+        m.stock++;
+        m.active = 1;
+      }
+    }
+    int room = 0;
+    for (auto *b : batteries)
+      room += min(12, 120 - b->charge);
+    demand -= min(renewable, demand + room);
+    for (auto *g : generators) {
+      int n = min({12, demand + room, g->charge + (g->input ? 60 : 0)});
+      if (n > g->charge) {
+        g->input--;
+        g->charge += 60;
+      }
+      g->charge -= n;
+      demand -= n;
+      g->active = n > 0;
+    }
+    for (auto *b : batteries) {
+      int change =
+          clamp(-demand, -min(12, b->charge), min(12, 120 - b->charge));
+      b->charge += change;
+      demand += change;
+      b->active = change != 0;
+    }
+    for (size_t i = 0; i < group.size(); i++) {
+      auto p = group[i];
+      auto &m = machines.at(p);
+      if (m.type >= Solar)
+        m.active = m.type >= Switch || m.charge ? 1 : 0;
+      else if (available && m.active == 0)
+        m.active = 2;
+      if (m != previous[i])
+        machineChanges.insert(p);
+    }
+  }
+}
+void World::workshop() {
+  int line[] = {Drill, Belt, Furnace, Belt, Press, Belt, Crate};
+  for (int i = 0; i < 7; i++) {
+    Cell p{i - 3, 19, -2};
+    put(p, line[i]);
+    machines[p].dir = 1;
+  }
+  put({-3, 19, -3}, Cable);
+  put({-3, 19, -4}, Generator);
+  machines.at({-3, 19, -4}).input = 12;
+  put({-4, 19, -4}, Battery);
+  for (int y = 10; y <= 15; y++)
+    for (int x = -4; x <= -2; x++)
+      put({x, y, -2}, Ore);
+}
+
+// Control blocks bridge power only while their local signal is high.
+// A separate pass lets all gates read the same four-step sequencer phase.
+void World::utilities(int clock) {
+  auto signal = [&](const Machine &m) {
+    return m.type == Switch ? m.charge != 0
+                            : (m.charge & (1 << ((clock / 60) % 4))) != 0;
+  };
+  set<Cell> wet;
+  for (auto &[p, m] : machines) {
+    if (m.sources.empty() && !m.enabled) {
+      m.enabled = true;
+      machineChanges.insert(p);
+    }
+    if (m.type == Lamp && m.sources.empty() && m.active) {
+      m.active = 0;
+      machineChanges.insert(p);
+    }
+    if (m.type == Logic && !m.sources.empty())
+      continue;
+    if (m.type < Solar)
+      continue;
+    auto original = m;
+    if (m.type == Solar || m.type == Wind) {
+      bool sky = true;
+      for (int y = p[1] + 1; y < H && sky; y++)
+        sky = get({p[0], y, p[2]}) == Air;
+      m.charge =
+          !sky ? 0
+          : m.type == Solar
+              ? int(round(max(0., 10 * cos(clock * 6.283185307 / 72000))))
+              : int(round(5 + 3 * sin(clock * 6.283185307 / 3600)));
+      m.active = m.charge > 0;
+    } else if (m.type == Switch || m.type == Timer)
+      m.active = signal(m);
+    else if (m.type == Logic) {
+      int high = 0, n = 0;
+      for (int i = 0; i < 6; i++) {
+        auto it = machines.find(neighbor(p, i));
+        if (it == machines.end() ||
+            (it->second.type != Switch && it->second.type != Timer))
+          continue;
+        n++;
+        high += signal(it->second);
+      }
+      m.active = n > 0 && (m.dir == 0   ? high == n
+                           : m.dir == 1 ? high > 0
+                                        : high == 0);
+    } else if ((m.type == Pipe || m.type == Tank) && wet.insert(p).second) {
+      vector<Cell> nodes{p};
+      int supply = 0;
+      set<Cell> pumps;
+      for (size_t i = 0; i < nodes.size(); i++)
+        for (int d = 0; d < 6; d++) {
+          Cell q = neighbor(nodes[i], d);
+          int b = get(q);
+          if (b == Pump)
+            pumps.insert(q);
+          if ((b == Tank || b == Pipe) && wet.insert(q).second)
+            nodes.push_back(q);
+        }
+      supply = pumps.size();
+      for (auto q : nodes) {
+        auto &part = machines.at(q);
+        auto old = part;
+        part.active = !pumps.empty();
+        if (part.type == Tank && part.charge < 24 && supply) {
+          part.charge++;
+          supply--;
+        }
+        if (old != part)
+          machineChanges.insert(q);
+      }
+    }
+    if (m != original)
+      machineChanges.insert(p);
+  }
+}
+
+void World::showcase() {
+  workshop();
+  for (int x = -7; x <= -4; x++)
+    put({x, 19, -3}, Cable);
+  put({-7, 20, -3}, Wind);
+  put({-5, 20, -3}, Solar);
+  put({-6, 20, -3}, Timer);
+  machines.at({-6, 20, -3}).charge = 5;
+  put({-3, 19, -3}, Switch);
+  machines.at({-3, 19, -3}).charge = 1;
+  for (int x = -1; x <= 1; x++)
+    put({x, 19, -4}, Pipe);
+  put({2, 19, -4}, Tank);
+  put({4, 19, -2}, Ramp);
+  put({4, 19, -3}, Slab);
+}
