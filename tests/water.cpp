@@ -1,7 +1,7 @@
 // Flowing water (water.cpp): spreading, falling, drying up, endless
 // sources, the sea coming in through a dug channel, swimming, currents and
 // the flask.
-#include "game.hpp"
+#include "sim/game.hpp"
 #include <iostream>
 #define CHECK(x)                                                               \
   do {                                                                         \

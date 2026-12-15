@@ -1,4 +1,4 @@
-#include "game.hpp"
+#include "sim/game.hpp"
 #include <chrono>
 #include <filesystem>
 #include <iostream>
@@ -7,7 +7,7 @@
     if (!(x))                                                                  \
       throw runtime_error(#x);                                                 \
   } while (false)
-#include "flight.hpp"
+#include "sim/flight.hpp"
 using namespace std;
 static void wardens() {
   auto path =

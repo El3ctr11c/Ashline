@@ -1,4 +1,4 @@
-#include "game.hpp"
+#include "sim/game.hpp"
 #include <algorithm>
 #include <chrono>
 #include <filesystem>

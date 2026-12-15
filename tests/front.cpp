@@ -1,6 +1,6 @@
 // Terrain version 13: whole burnt rings around the cities, fading out into
 // nature, and fortified beaches where they meet the sea.
-#include "game.hpp"
+#include "sim/game.hpp"
 #include <iostream>
 #define CHECK(x)                                                               \
   do {                                                                         \

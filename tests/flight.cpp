@@ -1,4 +1,4 @@
-#include "game.hpp"
+#include "sim/game.hpp"
 #include <chrono>
 #include <filesystem>
 #include <iostream>
@@ -7,8 +7,8 @@
     if (!(x))                                                                  \
       throw runtime_error(#x);                                                 \
   } while (false)
-#include "airship.hpp"
-#include "flight.hpp"
+#include "sim/airship.hpp"
+#include "sim/flight.hpp"
 using namespace std;
 int main() {
   Game g;

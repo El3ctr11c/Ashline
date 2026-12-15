@@ -1,5 +1,5 @@
-#include "game.hpp"
-#include "terrain.hpp"
+#include "sim/game.hpp"
+#include "world/terrain.hpp"
 #include <iostream>
 using namespace std;
 #define CHECK(x)                                                               \

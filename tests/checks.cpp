@@ -1,14 +1,14 @@
-#include "blockmesh.hpp"
-#include "game.hpp"
-#include "hotbar.hpp"
-#include "terrain.hpp"
+#include "client/hotbar.hpp"
+#include "sim/game.hpp"
+#include "world/blockmesh.hpp"
+#include "world/terrain.hpp"
 #include <iostream>
 #include <sstream>
 using namespace std;
 #define CHECK(x)                                                               \
   if (!(x))                                                                    \
   throw runtime_error(#x)
-#include "worlds.hpp"
+#include "save/worlds.hpp"
 #include <filesystem>
 #include <fstream>
 int main() {

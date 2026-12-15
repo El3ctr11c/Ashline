@@ -9,7 +9,11 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
  set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 find_package(SQLite3 REQUIRED)
-add_library(core src/worlds.cpp src/flight.cpp src/tank.cpp src/field.cpp src/wiring.cpp src/sandbox.cpp src/factory.cpp src/survival.cpp src/water.cpp src/terrain.cpp src/worldgen.cpp src/world.cpp src/blockmesh.cpp src/player.cpp src/store.cpp src/net.cpp)
+add_library(core
+  src/world/blockmesh.cpp src/world/terrain.cpp src/world/world.cpp src/world/worldgen.cpp
+  src/sim/factory.cpp src/sim/field.cpp src/sim/flight.cpp src/sim/player.cpp src/sim/sandbox.cpp src/sim/survival.cpp src/sim/tank.cpp src/sim/water.cpp src/sim/wiring.cpp
+  src/save/store.cpp src/save/worlds.cpp
+  src/net/net.cpp)
 target_include_directories(core PUBLIC src)
 if(TARGET SQLite3::SQLite3)
  target_link_libraries(core PUBLIC SQLite3::SQLite3)
@@ -19,14 +23,18 @@ endif()
 if(WIN32)
  target_link_libraries(core PUBLIC ws2_32)
 endif()
-add_executable(ash-server src/server.cpp)
+add_executable(ash-server src/net/server.cpp)
 target_link_libraries(ash-server PRIVATE core)
 option(CLIENT "Build graphical client" ON)
 if(CLIENT)
  find_package(SDL3 CONFIG REQUIRED)
  find_package(OpenGL REQUIRED)
  find_package(SndFile CONFIG REQUIRED)
- add_executable(ashline src/menu.cpp src/creatures.cpp src/sky.cpp src/effects.cpp src/ambience.cpp src/client.cpp src/scenarios.cpp src/controls.cpp src/remote.cpp src/render.cpp src/gfx.cpp src/chunks.cpp src/scene.cpp src/particles.cpp src/hud.cpp src/minimap.cpp src/robot.cpp src/retro.cpp src/textures.cpp src/music.cpp)
+ add_executable(ashline
+   src/net/remote.cpp
+   src/client/client.cpp src/client/controls.cpp src/client/menu.cpp src/client/scenarios.cpp
+   src/render/chunks.cpp src/render/creatures.cpp src/render/gfx.cpp src/render/hud.cpp src/render/minimap.cpp src/render/particles.cpp src/render/render.cpp src/render/retro.cpp src/render/robot.cpp src/render/scene.cpp src/render/sky.cpp src/render/textures.cpp
+   src/audio/ambience.cpp src/audio/effects.cpp src/audio/music.cpp)
  # Keep bundled maps separate from player exports, including multi-config builds.
  add_custom_target(ashline-maps
    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:ashline>/bundled-maps"
@@ -47,7 +55,7 @@ if(Python3_Interpreter_FOUND)
  set_tests_properties(lan PROPERTIES TIMEOUT 15 SKIP_RETURN_CODE 77)
 endif()
 if(UNIX AND Python3_Interpreter_FOUND)
- add_executable(test-server src/server.cpp)
+ add_executable(test-server src/net/server.cpp)
  target_compile_definitions(test-server PRIVATE ASH_TEST_PAIRS)
  target_link_libraries(test-server PRIVATE core)
  add_test(NAME streams COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/lan.py $<TARGET_FILE:test-server> --pairs)

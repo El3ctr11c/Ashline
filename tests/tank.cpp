@@ -1,5 +1,5 @@
 // Ruined cities (terrain version 10) and the tanks parked in their streets.
-#include "game.hpp"
+#include "sim/game.hpp"
 #include <chrono>
 #include <filesystem>
 #include <iostream>
@@ -9,8 +9,8 @@
     if (!(x))                                                                  \
       throw runtime_error(#x);                                                 \
   } while (false)
-#include "flight.hpp"
-#include "tank.hpp"
+#include "sim/flight.hpp"
+#include "sim/tank.hpp"
 using namespace std;
 
 static void encounters() {

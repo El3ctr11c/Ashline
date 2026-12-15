@@ -1,4 +1,4 @@
-#include "game.hpp"
+#include "sim/game.hpp"
 #include <iostream>
 using namespace std;
 #define CHECK(x)                                                               \

@@ -1,7 +1,7 @@
 // Rebuild the bundled custom map into a new file.
 // c++ -std=c++20 -Isrc tools/cinderbridge.cpp build/libcore.a -lsqlite3 -o
 // /tmp/cinderbridge
-#include "game.hpp"
+#include "sim/game.hpp"
 #include <filesystem>
 #include <iostream>
 using namespace std;
