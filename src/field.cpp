@@ -1,5 +1,5 @@
 #include "flight.hpp"
-#include "world.hpp"
+#include "terrain.hpp"
 vector<Animal> World::wildlife(double px, double pz, int tick) {
   vector<Animal> out;
   int gx = round(px / 52), gz = round(pz / 52);

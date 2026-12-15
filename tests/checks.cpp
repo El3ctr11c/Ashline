@@ -1,4 +1,5 @@
 #include "game.hpp"
+#include "terrain.hpp"
 #include <iostream>
 #define CHECK(x)                                                               \
   if (!(x))                                                                    \

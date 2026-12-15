@@ -2,6 +2,7 @@
 #include "flight.hpp"
 #include "game.hpp"
 #include "sky.hpp"
+#include "terrain.hpp"
 #include <SDL3/SDL_opengl.h>
 #include <random>
 static int palette[] = {0,        0x956846, 0x92918a, 0x71432f, 0xd79d5f,

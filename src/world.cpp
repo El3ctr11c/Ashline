@@ -1,4 +1,4 @@
-#include "world.hpp"
+#include "terrain.hpp"
 #include <utility>
 static unsigned mix2(int x, int z, int seed) {
   unsigned a = x * 374761393u + z * 668265263u + seed * 2654435761u;
@@ -659,32 +659,15 @@ vector<Quad> mesh(World &w, Key k) {
                                   ? b
                                   : 0;
           }
-        for (int j = 0; j < V; j++)
-          for (int i = 0; i < U; i++) {
-            int b = mask[j * U + i];
-            if (!b)
-              continue;
-            int a = 1, h = 1;
-            while (i + a < U && mask[j * U + i + a] == b)
-              a++;
-            while (j + h < V) {
-              int n = 0;
-              while (n < a && mask[(j + h) * U + i + n] == b)
-                n++;
-              if (n < a)
-                break;
-              h++;
-            }
-            for (int n = 0; n < h; n++)
-              fill_n(mask + (j + n) * U + i, a, 0);
-            Quad face{base, {}, {}, b, d * 2 + (sign > 0)};
-            face.origin[d] += l + (sign > 0);
-            face.origin[u] += i;
-            face.origin[v] += j;
-            face.u[u] = a;
-            face.v[v] = h;
-            out.push_back(face);
-          }
+        greedyRectangles(mask, U, V, [&](int i, int j, int a, int h, int b) {
+          Quad face{base, {}, {}, b, d * 2 + (sign > 0)};
+          face.origin[d] += l + (sign > 0);
+          face.origin[u] += i;
+          face.origin[v] += j;
+          face.u[u] = a;
+          face.v[v] = h;
+          out.push_back(face);
+        });
       }
     }
   return out;

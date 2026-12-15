@@ -7,8 +7,15 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
-void weatherOption();
-void draw(Game &, string, int, int, bool, int, int);
+// Defined in render.cpp. The new title menu (menu.cpp, Frontend) is not
+// wired in yet, so the client always passes no menu panel.
+struct Frontend;
+void setWeather(bool low);
+void draw(Game &, string, int, int, bool, int, int, const Frontend *);
+static void weatherOption() { // F3: toggle reduced rain/storm effects
+  static bool low = false;
+  setWeather(low = !low);
+}
 int main(int argc, char **argv) try {
   if (!SDL_Init(SDL_INIT_VIDEO))
     throw runtime_error(SDL_GetError());
@@ -66,7 +73,7 @@ int main(int argc, char **argv) try {
       music.update();
       effects.update(backdrop, "view");
       if (width > 0 && height > 0)
-        draw(backdrop, "view", width, height, false, cursor, -1);
+        draw(backdrop, "view", width, height, false, cursor, -1, nullptr);
       SDL_GL_SwapWindow(win);
       SDL_Delay(8);
     }
@@ -499,7 +506,7 @@ int main(int argc, char **argv) try {
       continue;
     }
     effects.update(g, id);
-    draw(g, id, w, h, help, menu, scene == "title" ? -1 : tool);
+    draw(g, id, w, h, help, menu, scene == "title" ? -1 : tool, nullptr);
     if (capture && ++frames == 32) {
       vector<char> rgb(w * h * 3);
       glPixelStorei(GL_PACK_ALIGNMENT, 1);

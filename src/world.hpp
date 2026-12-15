@@ -222,22 +222,48 @@ struct Player {
   bool target(World &w, Cell &hit, Cell &before, double reach = 5) const;
   void step(World &w, const map<string, Player> &people);
 };
+// A rectangle on the side of a box-shaped region: corners are origin,
+// origin + u, origin + u + v and origin + v. `side` is axis * 2 + (facing +).
 struct Quad {
   Cell origin, u, v;
   int block, side;
 };
+// Faces of manufactured blocks (bricks, planks, machines) in one chunk.
 vector<Quad> mesh(World &w, Key k);
 
+// Natural blocks (soil, rock, sand, ore) are drawn as one smooth surface
+// (see terrain.hpp). Everything else is a grid-snapped cube from mesh().
 inline bool natural(int b) {
   return b == Grass || b == Earth || b == Sand || b == Stone || b == Ore;
 }
 
-struct Triangle {
-  Point a, b, c;
-  int material;
-};
-vector<Triangle> surface(World &w, Key k);
-double density(World &w, Point p, Cell *solid = nullptr, Cell *empty = nullptr);
+// Greedy meshing, shared by buildings (mesh) and terrain (terrainMesh).
+// `mask` is a U x V grid of material ids where 0 means "no face". Each run
+// of equal ids grows right as far as it can, then down while every row
+// matches, and becomes one rectangle: emit(i, j, width, height, id).
+// Fewer, larger rectangles mean fewer vertices for the GPU. The mask is
+// cleared as it is consumed.
+template <class Emit> void greedyRectangles(int *mask, int U, int V, Emit emit) {
+  for (int j = 0; j < V; j++)
+    for (int i = 0; i < U; i++) {
+      int b = mask[j * U + i];
+      if (!b)
+        continue;
+      int width = 1, height = 1;
+      while (i + width < U && mask[j * U + i + width] == b)
+        width++;
+      for (; j + height < V; height++) {
+        int n = 0;
+        while (n < width && mask[(j + height) * U + i + n] == b)
+          n++;
+        if (n < width)
+          break;
+      }
+      for (int n = 0; n < height; n++)
+        fill_n(mask + (j + n) * U + i, width, 0);
+      emit(i, j, width, height, b);
+    }
+}
 
 // Shared weather is derived from the authoritative clock, including on join.
 inline double rainfall(int clock) {
