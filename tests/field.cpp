@@ -28,21 +28,21 @@ int main() {
     p.y = it->feet[1];
     p.in.yaw = atan2(1.44, 1.08);
     p.in.pitch = atan2(-.77, 1.8);
-    p.fieldAction(w, 21);
+    p.fieldAction(w, Action::Knife);
     CHECK(w.fallen.empty()); // Tree blocks this approach.
     p.x = it->feet[0] + 1.44;
     p.in.yaw = -p.in.yaw;
-    p.fieldAction(w, 21);
+    p.fieldAction(w, Action::Knife);
     CHECK(w.fallen.size() == 1);
     p.toolDelay = 0;
     p.in.pitch = atan2(-1.41, 1.8);
-    p.fieldAction(w, 21);
+    p.fieldAction(w, Action::Knife);
     CHECK(p.meat == 3);
     p.toolDelay = 0;
-    p.fieldAction(w, 21);
+    p.fieldAction(w, Action::Knife);
     CHECK(p.meat == 3);
     p.bag[Log] = 1;
-    p.fieldAction(w, 24);
+    p.fieldAction(w, Action::Cook);
     CHECK(p.meat == 2 && p.meals == 1 && p.bag[Log] == 0);
     db.save(g);
   }
@@ -52,7 +52,7 @@ int main() {
     auto q = db.load("Ada");
     CHECK(q.meat == 2 && q.meals == 1 && again.w.fallen.size() == 1);
     q.food = 10;
-    q.fieldAction(again.w, 25);
+    q.fieldAction(again.w, Action::EatMeal);
     CHECK(q.food == 58 && q.meals == 0);
     again.w.advance(10800);
     CHECK(again.w.fallen.empty());
@@ -61,10 +61,10 @@ int main() {
   p.x = p.z = .5;
   p.y = 21;
   p.in.pitch = -1.54;
-  p.fieldAction(w, 22);
+  p.fieldAction(w, Action::CometRocket);
   CHECK(w.flights.empty());
   p.creative = true;
-  p.fieldAction(w, 22);
+  p.fieldAction(w, Action::CometRocket);
   CHECK(w.flights.size() == 1);
   auto end = w.flights.front().end;
   w.advance(35);

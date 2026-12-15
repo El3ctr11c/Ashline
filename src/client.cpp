@@ -11,7 +11,7 @@
 // wired in yet, so the client always passes no menu panel.
 struct Frontend;
 void setWeather(bool low);
-void draw(Game &, string, int, int, bool, int, int, const Frontend *);
+void draw(Game &, string, int, int, bool, int, Tool, bool, const Frontend *);
 static void weatherOption() { // F3: toggle reduced rain/storm effects
   static bool low = false;
   setWeather(low = !low);
@@ -73,7 +73,8 @@ int main(int argc, char **argv) try {
       music.update();
       effects.update(backdrop, "view");
       if (width > 0 && height > 0)
-        draw(backdrop, "view", width, height, false, cursor, -1, nullptr);
+        draw(backdrop, "view", width, height, false, cursor, Tool::None, true,
+             nullptr);
       SDL_GL_SwapWindow(win);
       SDL_Delay(8);
     }
@@ -200,7 +201,7 @@ int main(int argc, char **argv) try {
       g.clock = 2150;
       if (scene == "helm" || scene == "chase") {
         p.z = 5;
-        p.in.action = 26;
+        p.in.action = Action::Helm;
         p.step(g.w, g.people);
         p.in.yaw = 0;
         p.in.pitch = -.25;
@@ -235,7 +236,7 @@ int main(int argc, char **argv) try {
   }
   g.w.time = g.clock;
   g.w.chase = scene == "chase";
-  int tool = tutorial ? 16 : 0;
+  Tool tool = tutorial ? Tool::Wiring : Tool::None;
   int menu = scene == "power" ? Timer : scene == "inventory" ? Generator : 0;
   Input in;
   if (!online)
@@ -258,12 +259,15 @@ int main(int argc, char **argv) try {
         in.pitch = clamp(in.pitch - e.motion.yrel * .0028, -1.55, 1.55);
       }
       if (!menu && e.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
-        in.action = e.button.button == 1 ? 1 : e.button.button == 3 ? 2 : 0;
+        in.action = e.button.button == SDL_BUTTON_LEFT    ? Action::Primary
+                    : e.button.button == SDL_BUTTON_RIGHT ? Action::Place
+                                                          : Action::None;
       if (e.type == SDL_EVENT_KEY_DOWN && !e.key.repeat) {
         auto k = e.key.key;
-        if (!menu && (k == SDLK_L || (k == SDLK_ESCAPE && tool == 16))) {
-          tool = tool == 16 ? 0 : 16;
-          in.action = 18;
+        if (!menu &&
+            (k == SDLK_L || (k == SDLK_ESCAPE && tool == Tool::Wiring))) {
+          tool = tool == Tool::Wiring ? Tool::None : Tool::Wiring;
+          in.action = Action::WireCancel;
           continue;
         }
         if (!menu && k == SDLK_F1 && ready && g.people.at(id).helm >= 0) {
@@ -271,12 +275,12 @@ int main(int argc, char **argv) try {
           continue;
         }
         if (!menu && k == SDLK_F4) {
-          in.action = 26;
-          tool = 0;
+          in.action = Action::Helm;
+          tool = Tool::None;
           continue;
         }
         if (!menu && k == SDLK_F6) {
-          in.action = 27;
+          in.action = Action::DropBomb;
           continue;
         }
         if (k == SDLK_F3)
@@ -284,8 +288,8 @@ int main(int argc, char **argv) try {
         if (k == SDLK_J)
           effects.toggle();
         if (k == SDLK_F2 && !menu) {
-          in.action = 12;
-          tool = 0;
+          in.action = Action::ToggleCreative;
+          tool = Tool::None;
           continue;
         }
         if (k == SDLK_M)
@@ -294,9 +298,9 @@ int main(int argc, char **argv) try {
           music.skip();
         if (k == SDLK_I || k == SDLK_TAB) {
           effects.cue(5);
-          tool = 0;
+          tool = Tool::None;
           menu = menu ? 0 : machine(in.slot) ? in.slot : Generator;
-          in.action = 0;
+          in.action = Action::None;
           continue;
         }
         if (menu) {
@@ -324,31 +328,32 @@ int main(int argc, char **argv) try {
           continue;
         }
         if (k >= SDLK_1 && k <= SDLK_9)
-          tool = 0;
+          tool = Tool::None;
         if (k == SDLK_K)
-          tool = 21;
+          tool = Tool::Knife;
         if (k == SDLK_Y)
-          in.action = 24;
+          in.action = Action::Cook;
         if (k == SDLK_U)
-          in.action = 25;
+          in.action = Action::EatMeal;
         if (ready && g.people.at(id).creative) {
           if (k == SDLK_0)
-            tool = tool == 22 ? 23 : 22;
+            tool = tool == Tool::CometRocket ? Tool::EmberRocket
+                                             : Tool::CometRocket;
           if (k == SDLK_Z)
-            tool = 13;
+            tool = Tool::Pulse;
           if (k == SDLK_X)
-            tool = 14;
+            tool = Tool::Nova;
           if (k == SDLK_V)
-            tool = 15;
+            tool = Tool::BlastOrb;
         }
         if (k == SDLK_8)
           in.slot = Ingot;
         if (k == SDLK_9)
           in.slot = Plate;
         if (k == SDLK_T)
-          in.action = 10;
+          in.action = Action::Take;
         if (k == SDLK_Q)
-          in.action = 11;
+          in.action = Action::Rotate;
         if (k == SDLK_ESCAPE)
           running = false;
         if (k >= SDLK_1 && k <= SDLK_7)
@@ -356,19 +361,19 @@ int main(int argc, char **argv) try {
         if (k == SDLK_H)
           help = !help;
         if (k == SDLK_C)
-          in.action = 3;
+          in.action = Action::CraftPlanks;
         if (k == SDLK_B)
-          in.action = 4;
+          in.action = Action::CraftBricks;
         if (k == SDLK_E)
-          in.action = 5;
+          in.action = Action::Use;
         if (k == SDLK_F)
-          in.action = 6;
+          in.action = Action::EatBerries;
         if (k == SDLK_R)
-          in.action = 7;
+          in.action = Action::Drink;
         if (k == SDLK_G)
-          in.action = 8;
+          in.action = Action::Plant;
         if (k == SDLK_P)
-          in.action = 9;
+          in.action = Action::BuildPump;
         if (k == SDLK_F5 && db)
           db->save(g);
       }
@@ -449,16 +454,27 @@ int main(int argc, char **argv) try {
       lastHelm = player.helm;
     }
     if (player.helm >= 0)
-      tool = 0;
+      tool = Tool::None;
+    // Held keys are sampled every frame as Move:: bit flags.
     auto keys = SDL_GetKeyboardState(nullptr);
-    in.keys = keys[SDL_SCANCODE_W] + 2 * keys[SDL_SCANCODE_S] +
-              4 * keys[SDL_SCANCODE_A] + 8 * keys[SDL_SCANCODE_D] +
-              16 * keys[SDL_SCANCODE_SPACE] +
-              32 * (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT]);
-    if (tool != 16 && tool != 21 && !player.creative)
-      tool = 0;
+    in.keys = 0;
+    if (keys[SDL_SCANCODE_W])
+      in.keys |= Move::Forward;
+    if (keys[SDL_SCANCODE_S])
+      in.keys |= Move::Back;
+    if (keys[SDL_SCANCODE_A])
+      in.keys |= Move::Left;
+    if (keys[SDL_SCANCODE_D])
+      in.keys |= Move::Right;
+    if (keys[SDL_SCANCODE_SPACE])
+      in.keys |= Move::Up;
+    if (keys[SDL_SCANCODE_LSHIFT] || keys[SDL_SCANCODE_RSHIFT])
+      in.keys |= Move::Sprint;
     if (keys[SDL_SCANCODE_LCTRL])
-      in.keys |= 64;
+      in.keys |= Move::Down;
+    // Creative weapons are dropped when creative mode is switched off.
+    if (isWeapon(tool) && !player.creative)
+      tool = Tool::None;
     if (menu)
       in.keys = 0;
     auto buttons = SDL_GetMouseState(nullptr, nullptr);
@@ -467,25 +483,32 @@ int main(int argc, char **argv) try {
     prev = now;
     while (acc >= 1. / 60) {
       acc -= 1. / 60;
-      if (!menu && !in.action && tool != 16)
-        in.action = buttons & SDL_BUTTON_LMASK                          ? 1
-                    : (buttons & SDL_BUTTON_RMASK) && !machine(in.slot) ? 2
-                                                                        : 0;
-      if (tool == 16 && in.action == 5)
-        in.action = 19;
-      if (tool == 16 && in.action == 11)
-        in.action = 20;
-      if (tool == 16 && in.action == 2)
-        in.action = 17;
-      if (tool && in.action == 1)
-        in.action = tool;
-      if (tool && in.action == 2)
-        in.action = 0;
+      // Holding a mouse button repeats mining/building every tick (the
+      // simulation's cooldown limits the rate). Machines are placed one per
+      // click, and wiring only reacts to clicks.
+      if (!menu && in.action == Action::None && tool != Tool::Wiring)
+        in.action = buttons & SDL_BUTTON_LMASK ? Action::Primary
+                    : (buttons & SDL_BUTTON_RMASK) && !machine(in.slot)
+                        ? Action::Place
+                        : Action::None;
+      // The held tool changes what the generic actions mean.
+      if (tool == Tool::Wiring) {
+        if (in.action == Action::Use)
+          in.action = Action::WireUse;
+        else if (in.action == Action::Rotate)
+          in.action = Action::WireRotate;
+        else if (in.action == Action::Place)
+          in.action = Action::WireDisconnect;
+      }
+      if (tool != Tool::None && in.action == Action::Primary)
+        in.action = primaryAction(tool);
+      if (tool != Tool::None && in.action == Action::Place)
+        in.action = Action::None; // tools can't build
       player.in = in;
       if (online) {
         ostringstream s;
-        s << in.keys << " " << in.yaw << " " << in.pitch << " " << in.action
-          << " " << in.slot << "\n";
+        s << in.keys << " " << in.yaw << " " << in.pitch << " "
+          << int(in.action) << " " << in.slot << "\n";
         link.output += s.str();
       } else {
         player.step(g.w, g.people);
@@ -496,7 +519,7 @@ int main(int argc, char **argv) try {
         if (g.clock % 300 == 0)
           db->save(g);
       }
-      in.action = 0;
+      in.action = Action::None;
     }
     player.in = in;
     int w, h;
@@ -506,7 +529,7 @@ int main(int argc, char **argv) try {
       continue;
     }
     effects.update(g, id);
-    draw(g, id, w, h, help, menu, scene == "title" ? -1 : tool, nullptr);
+    draw(g, id, w, h, help, menu, tool, scene == "title", nullptr);
     if (capture && ++frames == 32) {
       vector<char> rgb(w * h * 3);
       glPixelStorei(GL_PACK_ALIGNMENT, 1);

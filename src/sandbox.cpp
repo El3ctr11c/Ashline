@@ -40,7 +40,8 @@ void World::checkSupport(Cell removed) {
 }
 
 // Creative effects share terrain edits with the sky events.
-void Player::arcade(World &w, int kind) {
+void Player::arcade(World &w, Action weapon) {
+  int kind = int(weapon); // effect cue number, same as the action number
   if (!creative || toolDelay)
     return;
   Animal animal;
@@ -54,9 +55,9 @@ void Player::arcade(World &w, int kind) {
   Cell hit, prior;
   if (!target(w, hit, prior, 32))
     return;
-  toolDelay = kind == 13 ? 10 : kind == 14 ? 24 : 48;
+  toolDelay = weapon == Action::FirePulse ? 10 : weapon == Action::FireNova ? 24 : 48;
   emit(kind, hit);
-  int r = kind == 13 ? 0 : kind == 14 ? 1 : 3;
+  int r = weapon == Action::FirePulse ? 0 : weapon == Action::FireNova ? 1 : 3;
   w.blast(hit, r);
 }
 void World::blast(Cell hit, int r) {

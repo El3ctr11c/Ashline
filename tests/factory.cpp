@@ -40,9 +40,9 @@ int main() {
       factory.runFactory(t);
     CHECK(factory.machines.at(crate).stock >= 9);
     auto &p = again.people["test"];
-    p.operate(factory, crate, 10);
+    p.operate(factory, crate, Action::Take);
     CHECK(p.bag[Plate] >= 9 && factory.machines.at(crate).stock == 0);
-    p.operate(factory, crate, 1);
+    p.operate(factory, crate, Action::Primary);
     db.save(again);
   }
   {
@@ -84,22 +84,22 @@ int main() {
   CHECK(src.stock == 2 && dst.stock == 64 && grid.machines[c].stock == 1);
   Player p;
   p.y = 19;
-  p.in = {0, 0, -.66, 2, Furnace};
+  p.in = {0, 0, -.66, Action::Place, Furnace};
   World sandbox;
   p.step(sandbox, {});
   CHECK(sandbox.machines.empty());
   p.bag[Stone] = 6;
   p.bag[Board] = 2;
   p.cooldown = 0;
-  p.in.action = 2;
+  p.in.action = Action::Place;
   p.step(sandbox, {});
   CHECK(sandbox.machines.size() == 1 && !p.bag[Stone] && !p.bag[Board]);
   p.bag[Ore] = 2;
-  p.in.action = 5;
+  p.in.action = Action::Use;
   p.step(sandbox, {});
   CHECK(p.bag[Ore] == 1 && sandbox.machines.begin()->second.input == 1);
   p.cooldown = 0;
-  p.in.action = 1;
+  p.in.action = Action::Primary;
   p.step(sandbox, {});
   CHECK(sandbox.machines.empty() && p.bag[Ore] == 2 && p.bag[Stone] == 6);
   cout << "Factory passed\n";

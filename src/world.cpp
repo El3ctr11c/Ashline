@@ -369,12 +369,12 @@ bool Player::target(World &w, Cell &hit, Cell &before, double reach) const {
 void Player::step(World &w, const map<string, Player> &people) {
   if (toolDelay)
     toolDelay--;
-  if (helm >= 0 || in.action == 26) {
+  if (helm >= 0 || in.action == Action::Helm) {
     fly(w, people);
     return;
   }
-  if (in.action == 12) {
-    in.action = 0;
+  if (in.action == Action::ToggleCreative) {
+    in.action = Action::None;
     if (w.allowCreative) {
       creative = !creative;
       vy = 0;
@@ -384,13 +384,15 @@ void Player::step(World &w, const map<string, Player> &people) {
   if (!creative)
     metabolism();
   else
-    sprint = in.keys & 32;
+    sprint = in.keys & Move::Sprint;
   if (health <= 0) {
     respawn(w);
     return;
   }
   int m = in.keys;
-  double f = !!(m & 1) - !!(m & 2), s = !!(m & 8) - !!(m & 4),
+  // f = forward/back and s = strafe right/left, each -1, 0 or 1.
+  double f = !!(m & Move::Forward) - !!(m & Move::Back),
+         s = !!(m & Move::Right) - !!(m & Move::Left),
          v = (sprint ? .124 : .078) / max(1., hypot(f, s));
   if (!creative && w.swimming(x, y, z))
     v *= .65;
@@ -423,7 +425,7 @@ void Player::step(World &w, const map<string, Player> &people) {
   horizontal(z, v * (-f * cos(in.yaw) + s * sin(in.yaw)));
   if (creative) {
     double old = y;
-    y = clamp(y + .12 * (int(bool(m & 16)) - int(bool(m & 64))), 1.,
+    y = clamp(y + .12 * (!!(m & Move::Up) - !!(m & Move::Down)), 1.,
               double(H + 12));
     if (blocked(w))
       y = old;
@@ -431,12 +433,12 @@ void Player::step(World &w, const map<string, Player> &people) {
   } else {
     bool afloat = w.swimming(x, y, z);
     bool grounded = vy == 0;
-    vy = afloat ? ((m & 16)   ? .095
-                   : (m & 64) ? -.07
+    vy = afloat ? ((m & Move::Up)     ? .095
+                   : (m & Move::Down) ? -.07
                               : clamp((15.7 - y) * .13, -.04, .055))
                 : max(-.4, vy - .006);
     double base = y;
-    y += !afloat && grounded && (m & 15) ? -.18 : vy;
+    y += !afloat && grounded && (m & Move::Walking) ? -.18 : vy;
     if (blocked(w)) {
       double freeY = base, bad = y;
       for (int i = 0; i < 18; i++) {
@@ -455,7 +457,7 @@ void Player::step(World &w, const map<string, Player> &people) {
         respawn(w);
         return;
       }
-      if (vy < 0 && (m & 16) && energy >= 8) {
+      if (vy < 0 && (m & Move::Up) && energy >= 8) {
         vy = .14;
         energy -= 8;
         rest = 45;
@@ -464,49 +466,53 @@ void Player::step(World &w, const map<string, Player> &people) {
     } else if (!afloat && grounded)
       y = base + vy;
   }
-  int a = exchange(in.action, 0);
-  if (a >= 21) {
+  // Take this tick's action and clear it so it runs only once.
+  Action a = exchange(in.action, Action::None);
+  // Hand the specialised actions to their own systems. These checks rely
+  // on the numbering in input.hpp: each group occupies a contiguous range.
+  if (a >= Action::Knife) { // knife, rockets, cooking (field.cpp)
     fieldAction(w, a);
     return;
   }
-  if (a >= 16) {
+  if (a >= Action::WireConnect) { // wiring mode (wiring.cpp)
     wire(w, a);
     return;
   }
-  if (a >= 13) {
+  if (a >= Action::FirePulse) { // creative weapons (sandbox.cpp)
     arcade(w, a);
     return;
   }
+  // Mining and building wait out a short cooldown; Use and the rest don't.
   if (cooldown > 0) {
     --cooldown;
-    if (a < 5)
+    if (a < Action::Use)
       return;
   }
-  if (!a)
+  if (a == Action::None)
     return;
   cooldown = 8;
-  if (a == 6) {
+  if (a == Action::EatBerries) {
     if (berries > 0 && food < 99.9) {
       berries--;
       food = min(100., food + 30);
     }
     return;
   }
-  if (a == 7) {
+  if (a == Action::Drink) {
     if (flask > 0 && water < 99.9) {
       flask--;
       water = min(100., water + 35);
     }
     return;
   }
-  if (a == 3) {
+  if (a == Action::CraftPlanks) {
     if (bag[Log]) {
       bag[Log]--;
       bag[Board] += 4;
     }
     return;
   }
-  if (a == 4) {
+  if (a == Action::CraftBricks) {
     if (bag[Stone] >= 2) {
       bag[Stone] -= 2;
       bag[Brick] += 2;
@@ -517,7 +523,7 @@ void Player::step(World &w, const map<string, Player> &people) {
   if (!target(w, p, q))
     return;
   int b = w.get(p), slot = in.slot;
-  if (a == 1 && creative && p[1] > 0) {
+  if (a == Action::Primary && creative && p[1] > 0) {
     w.put(p, Air);
     w.checkSupport(p);
     emit(1, p);
@@ -526,7 +532,7 @@ void Player::step(World &w, const map<string, Player> &people) {
       w.put(above, Air);
     return;
   }
-  if (b == Door && a == 5) {
+  if (b == Door && a == Action::Use) {
     int first = p[1], last = first;
     while (w.get({p[0], first - 1, p[2]}) == Door)
       --first;
@@ -550,23 +556,24 @@ void Player::step(World &w, const map<string, Player> &people) {
     emit(3, p);
     return;
   }
-  if (machine(b) && (a == 5 || a == 10 || a == 11 || a == 1)) {
-    if (a == 1) {
+  if (machine(b) && (a == Action::Use || a == Action::Take ||
+                     a == Action::Rotate || a == Action::Primary)) {
+    if (a == Action::Primary) {
       if (energy < 2)
         return;
       energy -= 2;
       rest = 35;
     }
     operate(w, p, a);
-    emit(a == 1 ? 1 : 5, p);
+    emit(a == Action::Primary ? 1 : 5, p);
     return;
   }
-  if (a >= 5) {
+  if (a >= Action::Use) { // pumps, berries, planting (survival.cpp)
     interact(w, a, p, people);
     emit(5, p);
     return;
   }
-  if (a == 1 && p[1] > 0) {
+  if (a == Action::Primary && p[1] > 0) {
     if (energy < 2)
       return;
     energy -= 2;
@@ -593,7 +600,7 @@ void Player::step(World &w, const map<string, Player> &people) {
     w.put(p, Air);
     w.checkSupport(p);
   }
-  if (a == 2 &&
+  if (a == Action::Place &&
       ((material(slot) && slot <= Sand && (creative || bag[slot])) ||
        affordable(slot)) &&
       q[1] > 0 && q[1] < H && !w.get(q) && !overlaps(q)) {

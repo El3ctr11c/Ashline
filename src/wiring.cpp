@@ -13,8 +13,10 @@ int Player::gatePin(Cell gate) const {
     return -1;
   return v < .5 ? 0 : 1;
 }
-void Player::wire(World &w, int action) {
-  if (action == 18 || (action == 17 && lead[1] >= 0)) {
+void Player::wire(World &w, Action action) {
+  // Cancelling, or right-clicking while holding a lead, drops the lead.
+  if (action == Action::WireCancel ||
+      (action == Action::WireDisconnect && lead[1] >= 0)) {
     lead = noPin;
     feedback = 0;
     return;
@@ -25,9 +27,9 @@ void Player::wire(World &w, int action) {
     return;
   }
   auto &m = w.machines.at(p);
-  if (action == 19 || action == 20) {
+  if (action == Action::WireUse || action == Action::WireRotate) {
     if (outputPin(m.type)) {
-      operate(w, p, action == 19 ? 5 : 11);
+      operate(w, p, action == Action::WireUse ? Action::Use : Action::Rotate);
       emit(5, p);
       feedback = 0;
     } else
@@ -35,7 +37,7 @@ void Player::wire(World &w, int action) {
     return;
   }
   int pin = m.type == Logic ? gatePin(p) : -1;
-  if (action == 17) {
+  if (action == Action::WireDisconnect) {
     if (m.sources.empty()) {
       feedback = 2;
       return;

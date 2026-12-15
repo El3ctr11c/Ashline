@@ -97,16 +97,21 @@ int main(int argc, char **argv) try {
           for (auto &[pos, m] : g.w.machines)
             c.output += "M " + machineState(pos, m) + "\n";
         } else {
+          // One tick of input: "<keys> <yaw> <pitch> <action> <slot>".
+          // Never trust a client: reject anything out of range.
           Input i;
-          if (!(s >> i.keys >> i.yaw >> i.pitch >> i.action >> i.slot) ||
-              !(abs(i.yaw) < 1e6 && abs(i.pitch) <= 1.56) || i.action < 0 ||
-              i.action > 27 || i.keys < 0 || i.keys > 127 || i.slot < 1 ||
-              (!material(i.slot) && !machine(i.slot))) {
+          int action;
+          if (!(s >> i.keys >> i.yaw >> i.pitch >> action >> i.slot) ||
+              !(abs(i.yaw) < 1e6 && abs(i.pitch) <= 1.56) ||
+              !validAction(action) || i.keys < 0 || i.keys > Move::All ||
+              i.slot < 1 || (!material(i.slot) && !machine(i.slot))) {
             ok = false;
             break;
           }
+          i.action = Action(action);
           auto &old = g.people[c.id].in;
-          if (!i.action)
+          // Keep an action the simulation hasn't consumed yet.
+          if (i.action == Action::None)
             i.action = old.action;
           old = i;
           silent[c.id] = 0;

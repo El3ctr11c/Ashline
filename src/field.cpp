@@ -91,8 +91,8 @@ void World::hunt(const Animal &a) {
   fallen[a.id] = {ground, time, false};
   faunaChanged = true;
 }
-void Player::fieldAction(World &w, int action) {
-  if (action == 24 && meat > 0 && (creative || bag[Log])) {
+void Player::fieldAction(World &w, Action action) {
+  if (action == Action::Cook && meat > 0 && (creative || bag[Log])) {
     --meat;
     if (!creative)
       --bag[Log];
@@ -100,7 +100,7 @@ void Player::fieldAction(World &w, int action) {
     emit(5, feet());
     return;
   }
-  if (action == 25 && meals > 0 && food < 99.9) {
+  if (action == Action::EatMeal && meals > 0 && food < 99.9) {
     --meals;
     food = min(100., food + 48);
     emit(5, feet());
@@ -108,7 +108,7 @@ void Player::fieldAction(World &w, int action) {
   }
   if (toolDelay)
     return;
-  if (action == 21) {
+  if (action == Action::Knife) {
     Animal a;
     if (!findAnimal(w, 3., a))
       return;
@@ -125,14 +125,15 @@ void Player::fieldAction(World &w, int action) {
     emit(21, feet());
     return;
   }
-  if (!creative || (action != 22 && action != 23))
+  if (!creative ||
+      (action != Action::CometRocket && action != Action::EmberRocket))
     return;
   Cell to, q;
   if (!target(w, to, q, 44))
     return;
-  w.flights.push_back({{x, y + 1.5, z}, to, w.time, action});
+  w.flights.push_back({{x, y + 1.5, z}, to, w.time, int(action)});
   toolDelay = 60;
-  emit(action, to);
+  emit(int(action), to);
 }
 void World::advance(int tick) {
   time = tick;

@@ -69,7 +69,7 @@ bool Player::fluxContact(World &w, Cell &hit) const {
   return view.target(w, hit, prior, 60);
 }
 void Player::fly(World &w, const map<string, Player> &people) {
-  int a = exchange(in.action, 0);
+  Action a = exchange(in.action, Action::None);
   if (helm < 0) {
     int pick = nearbyShip(w);
     if (pick < 0)
@@ -93,7 +93,7 @@ void Player::fly(World &w, const map<string, Player> &people) {
     helm = pick;
     lead = noPin;
     vy = 0;
-  } else if (a == 26) {
+  } else if (a == Action::Helm) {
     disembark(w);
     return;
   }
@@ -105,21 +105,22 @@ void Player::fly(World &w, const map<string, Player> &people) {
     return;
   }
   auto &s = w.ships[helm];
-  int k = a == 26 ? 0 : in.keys;
+  int k = a == Action::Helm ? 0 : in.keys;
   if (k) {
     auto next = s;
-    next.yaw = remainder(s.yaw + .016 * (!!(k & 8) - !!(k & 4)), 6.28318530718);
-    double distance = (!!(k & 1) - !!(k & 2)) * .13;
+    next.yaw = remainder(s.yaw + .016 * (!!(k & Move::Right) - !!(k & Move::Left)),
+                         6.28318530718);
+    double distance = (!!(k & Move::Forward) - !!(k & Move::Back)) * .13;
     next.x += distance * sin(next.yaw);
     next.z -= distance * cos(next.yaw);
-    next.y += .073 * (!!(k & 16) - !!(k & 64));
+    next.y += .073 * (!!(k & Move::Up) - !!(k & Move::Down));
     if (clearance(w, next, helm))
       s = next;
   }
   x = s.x;
   y = s.y - 6.6;
   z = s.z;
-  if (a == 1 && creative && !toolDelay) {
+  if (a == Action::Primary && creative && !toolDelay) { // flux cannon
     Cell hit;
     if (fluxContact(w, hit)) {
       w.flights.push_back({{x, y + 1.6, z}, hit, w.time, 28});
@@ -127,7 +128,7 @@ void Player::fly(World &w, const map<string, Player> &people) {
       emit(28, feet());
     }
   }
-  if (a == 27 && w.raids && !w.dropDelay) {
+  if (a == Action::DropBomb && w.raids && !w.dropDelay) {
     Cell q = feet();
     while (q[1] > 1 && !w.get(q))
       --q[1];

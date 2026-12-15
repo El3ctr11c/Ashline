@@ -11,21 +11,21 @@ int main() {
   World &w = game.w;
   Player &p = game.people["Ada"];
   p.y = 19;
-  auto act = [&](int action, double yaw, double pitch) {
+  auto act = [&](Action action, double yaw, double pitch) {
     p.in = {0, yaw, pitch, action, 1};
     p.step(w, game.people);
   };
-  act(5, atan2(2., 3.), -.29);
+  act(Action::Use, atan2(2., 3.), -.29);
   CHECK(p.berries == 4 && p.seeds == 3 && w.get({2, 19, -3}) == Sprout);
-  act(5, atan2(2., 3.), -.29);
+  act(Action::Use, atan2(2., 3.), -.29);
   CHECK(p.berries == 4);
-  act(6, 0, 0);
+  act(Action::EatBerries, 0, 0);
   CHECK(p.food == 100 && p.berries == 3);
-  act(7, 0, 0);
+  act(Action::Drink, 0, 0);
   CHECK(p.water == 100 && p.flask == 1);
-  act(5, atan2(-2., 4.), -.23);
+  act(Action::Use, atan2(-2., 4.), -.23);
   CHECK(p.flask == 3 && p.water == 100);
-  act(8, 0, -.66);
+  act(Action::Plant, 0, -.66);
   CHECK(w.get({0, 19, -2}) == Sprout && p.flask == 2 && p.seeds == 2);
   CHECK(w.growing.size() == 2);
   for (int tick = 1; tick <= 1800; tick++)
@@ -36,9 +36,9 @@ int main() {
   CHECK(w.get({0, 19, -2}) == Berry && w.growing.empty());
   p.bag[Stone] = 4;
   p.bag[Ore] = 2;
-  act(9, 1.5708, -.66);
+  act(Action::BuildPump, 1.5708, -.66);
   CHECK(w.get({2, 19, 0}) == Pump && p.bag[Stone] == 0 && p.bag[Ore] == 0);
-  p.in.keys = 33;
+  p.in.keys = Move::Forward | Move::Sprint;
   for (int i = 0; i < 150; i++)
     p.metabolism();
   CHECK(p.energy < 71 && p.water < 100 && p.food < 100);

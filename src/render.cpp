@@ -1006,7 +1006,8 @@ static void inventory(const Player &p, int selected, int width, int height) {
   glPopMatrix();
 }
 
-static void arcadeView(const Player &p, int clock, int tool) {
+// First-person view model of the held tool, plus the flash of its last shot.
+static void arcadeView(const Player &p, int clock, Tool tool) {
   static int last = -1, birth = 0, kind = 0;
   static Cell hit;
   if (last != p.serial) {
@@ -1043,14 +1044,14 @@ static void arcadeView(const Player &p, int clock, int tool) {
           i % 3 ? accent(kind) : 0xffefce);
     }
   }
-  if (!tool)
+  if (tool == Tool::None)
     return;
   glClear(GL_DEPTH_BUFFER_BIT);
   glPushMatrix();
   glLoadIdentity();
   glTranslated(.31, -.29, -.61 + (kind && t < .14 ? .045 : 0));
   glRotated(17, 0, 1, 0);
-  if (tool == 21) {
+  if (tool == Tool::Knife) {
     part(0, -.20, 0, .06, .23, .055, 0x805637);
     part(0, .02, 0, .12, .03, .055, 0xb2a18e);
     color(0xacc8cd);
@@ -1060,8 +1061,8 @@ static void arcadeView(const Player &p, int clock, int tool) {
     glVertex3d(.035, .23, 0);
     glVertex3d(-.038, .31, 0);
     glEnd();
-  } else if (tool == 22 || tool == 23) {
-    int c = tool == 22 ? 0x72faff : 0xff974d;
+  } else if (tool == Tool::CometRocket || tool == Tool::EmberRocket) {
+    int c = tool == Tool::CometRocket ? 0x72faff : 0xff974d;
     for (int i = 0; i < 10; i++) {
       glRotated(36, 0, 0, 1);
       part(0, .125, 0, .087, .036, .58, i % 2 ? 0x44474b : 0x35343a);
@@ -1070,7 +1071,7 @@ static void arcadeView(const Player &p, int clock, int tool) {
     }
     part(0, -.11, .28, .24, .22, .044, 0x192125);
     part(0, -.03, .31, .12, .06, .02, c);
-  } else if (tool == 15) {
+  } else if (tool == Tool::BlastOrb) {
     for (int i = 0; i < 3; i++) {
       glRotated(57, 1, 1, 0);
       part(0, -.066, 0, .13, .132, .13, i == 1 ? 0xf8b144 : 0x67422d);
@@ -1078,10 +1079,11 @@ static void arcadeView(const Player &p, int clock, int tool) {
   } else {
     part(0, -.12, 0, .17, .18, .39, 0x293539);
     part(0, .06, .03, .156, .064, .28, 0xc5c7ae);
-    part(0, .035, 0, .181, .028, .34, accent(tool));
-    for (int i = 0; i < (tool == 13 ? 2 : 4); i++)
-      part(0, -.055, -.19 - i * .042, .135, .135, .028, accent(tool));
-    part(0, -.025, .20, .095, .055, .025, accent(tool));
+    int c = accent(int(primaryAction(tool))); // Pulse or Nova
+    part(0, .035, 0, .181, .028, .34, c);
+    for (int i = 0; i < (tool == Tool::Pulse ? 2 : 4); i++)
+      part(0, -.055, -.19 - i * .042, .135, .135, .028, c);
+    part(0, -.025, .20, .095, .055, .025, c);
   }
   glPopMatrix();
 }
@@ -1132,15 +1134,16 @@ static void survivor(const string &name, const Player &b, int clock) {
 static bool reduced = false;
 void setWeather(bool low){ reduced=low; }
 void draw(Game &g, string id, int width, int height, bool help, int menu,
-          int tool,const Frontend*panel) {
+          Tool tool, bool titleView, const Frontend *panel) {
   static map<Key, GLuint> lists;
   static bool selecting = false;
-  if (selecting && tool != -1) {
+  // Leaving the title view: rebuild every chunk for the new world.
+  if (selecting && !titleView) {
     for (auto &[key, list] : lists)
       glDeleteLists(list, 1);
     lists.clear();
   }
-  selecting = tool == -1;
+  selecting = titleView;
   if (!tex[1])
     textures();
   auto &w = g.w;
@@ -1232,19 +1235,19 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
   glDisable(GL_LIGHTING);
   glDisable(GL_COLOR_MATERIAL);
   machinery(w, p, g.clock);
-  wires(w, p, g.clock, tool == 16);
+  wires(w, p, g.clock, tool == Tool::Wiring);
   for (auto &[name, b] : g.people)
     if (name != id && b.helm < 0)
       survivor(name, b, g.clock);
   if (!reduced && rain && !under && !w.sheltered(p.feet()))
     rainLines(eye, g.clock, rain, snow);
   glDisable(GL_FOG);
-  if (tool >= 0 && tool != 16)
+  if (!titleView && tool != Tool::Wiring)
     arcadeView(p, g.clock, tool);
   Cell hit, q;
   bool found = p.helm < 0 && p.target(w, hit, q,
-                                      tool == 16 ? 9
-                                      : tool     ? 32
+                                      tool == Tool::Wiring ? 9
+                                      : tool != Tool::None || titleView ? 32
                                                  : 5);
   if (found && !natural(w.get(hit)) && w.get(hit) != Log &&
       w.get(hit) != Needle && w.get(hit) < Sprout) {
@@ -1330,7 +1333,7 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
     return;
   }
   int dock = p.nearbyShip(w);
-  if (dock >= 0 && tool == 0 && !menu && (width > 840 || !help)) {
+  if (dock >= 0 && tool == Tool::None && !titleView && !menu && (width > 840 || !help)) {
     bool busy = any_of(g.people.begin(), g.people.end(),
                        [&](auto &kv) { return kv.second.helm == dock; });
     rect(cx - 136, 18, 272, 32, ink, .92);
@@ -1339,7 +1342,7 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
               to_string(dock + 1),
           gold);
   }
-  if (tool == 16) {
+  if (tool == Tool::Wiring) {
     rect(20, 20, 236, 160, ink, 1);
     label(36, 35, "WIRING", cream, 3);
     label(36, 73, "OUT   CYAN", 0x60e2ec);
@@ -1390,7 +1393,7 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
   rect(cx - 9, cy - 1, 18, 2, cream);
   rect(cx - 1, cy - 9, 2, 18, cream);
   Animal animal;
-  if (tool == 21 && p.findAnimal(w, 3, animal)) {
+  if (tool == Tool::Knife && p.findAnimal(w, 3, animal)) {
     rect(cx - 138, cy + 22, 276, 28, ink, .92);
     label(cx - 124, cy + 29, animal.dead ? "LMB HARVEST MEAT" : "LMB HUNT",
           cream);
@@ -1469,14 +1472,14 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
     label(l + 6, t + 41, names[b], active ? gold : cream);
     label(l + 6, t + 59, to_string(i), cream, 1);
   }
-  if (tool) {
+  if (tool != Tool::None) {
     rect(cx - 155, strip - 36, 310, 28, ink, .91);
     label(cx - 139, strip - 29,
-          tool == 21   ? "FIELD KNIFE / 1-7 EXIT"
-          : tool == 22 ? "COMET ROCKET"
-          : tool == 23 ? "EMBER ROCKET"
-          : tool == 13 ? "PULSE / 1-7 UNEQUIP"
-          : tool == 14 ? "NOVA / 1-7 UNEQUIP"
+          tool == Tool::Knife         ? "FIELD KNIFE / 1-7 EXIT"
+          : tool == Tool::CometRocket ? "COMET ROCKET"
+          : tool == Tool::EmberRocket ? "EMBER ROCKET"
+          : tool == Tool::Pulse       ? "PULSE / 1-7 UNEQUIP"
+          : tool == Tool::Nova        ? "NOVA / 1-7 UNEQUIP"
                        : "BLAST ORB / 1-7 UNEQUIP",
           gold);
   } else if (machine(p.in.slot) || p.in.slot >= Ingot) {

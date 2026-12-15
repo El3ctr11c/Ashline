@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 using namespace std;
+#include "input.hpp"
 constexpr int N = 16, H = 64;
 using Cell = array<int, 3>;
 using Key = array<int, 2>;
@@ -176,11 +177,6 @@ struct World {
   void put(Cell p, int b);
   void trim(Key center, int radius);
 };
-struct Input {
-  int keys = 0;
-  double yaw = 0, pitch = 0;
-  int action = 0, slot = 1;
-};
 struct Player {
   int helm = -1;
   int nearbyShip(const World &w) const;
@@ -191,14 +187,14 @@ struct Player {
   array<int, Items> bag{};
   Cell lead = noPin;
   int feedback = 0;
-  void wire(World &w, int action);
+  void wire(World &w, Action action);
   int gatePin(Cell gate) const;
   bool affordable(int type) const;
-  void operate(World &w, Cell p, int action);
+  void operate(World &w, Cell p, Action action);
   double health = 100, food = 78, water = 72, energy = 100;
   int meat = 0, meals = 0;
   bool findAnimal(World &w, double range, Animal &out) const;
-  void fieldAction(World &w, int action);
+  void fieldAction(World &w, Action action);
   int berries = 1, seeds = 2, flask = 2, deaths = 0;
   int rest = 0, notice = 0;
   bool sprint = false, creative = false;
@@ -209,10 +205,10 @@ struct Player {
     impact = point;
     serial = (serial + 1) % 1000000;
   }
-  void arcade(World &w, int kind);
+  void arcade(World &w, Action weapon);
   void metabolism();
   void respawn(World &w);
-  void interact(World &w, int action, Cell hit,
+  void interact(World &w, Action action, Cell hit,
                 const map<string, Player> &people);
   Input in;
   int cooldown = 0;

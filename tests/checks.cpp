@@ -36,7 +36,7 @@ int main() {
     Player walker;
     walker.y = 19;
     walker.x = -1.5;
-    walker.in.keys = 8;
+    walker.in.keys = Move::Right;
     bool partial = false;
     for (int i = 0; i < 52; i++) {
       walker.step(field, {});
@@ -48,22 +48,22 @@ int main() {
   Player &p = g.people["test"];
   p.y = 19;
   p.in.pitch = -1.55;
-  p.in.action = 1;
+  p.in.action = Action::Primary;
   p.step(w, g.people);
   CHECK(p.bag[Earth] == 1 && w.get({0, 18, 0}) == Air);
   for (int i = 0; i < 30; i++)
     p.step(w, g.people);
   CHECK(p.y == 18);
-  p.in.action = 2;
+  p.in.action = Action::Place;
   p.step(w, g.people);
   CHECK(p.bag[Earth] == 1);
   p.y = 19.4;
   p.cooldown = 0;
-  p.in.action = 2;
+  p.in.action = Action::Place;
   p.step(w, g.people);
   CHECK(p.bag[Earth] == 0 && w.get({0, 18, 0}) == Earth);
   p.bag[Log] = 1;
-  p.in.action = 3;
+  p.in.action = Action::CraftPlanks;
   p.cooldown = 0;
   p.step(w, g.people);
   CHECK(p.bag[Board] == 4 && !p.bag[Log]);

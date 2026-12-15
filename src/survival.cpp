@@ -19,7 +19,7 @@ void Player::metabolism() {
     notice--;
   if (rest > 0)
     rest--;
-  sprint = (in.keys & 32) && (in.keys & 15) && energy > 1;
+  sprint = (in.keys & Move::Sprint) && (in.keys & Move::Walking) && energy > 1;
   if (sprint) {
     energy = max(0., energy - 12 * dt);
     rest = 60;
@@ -55,16 +55,16 @@ void Player::respawn(World &w) {
   while (!blocked(w))
     y -= .1;
   y += .1;
-  in.action = 0;
+  in.action = Action::None;
   cooldown = 30;
   notice = 240;
   rest = 0;
 }
 
-void Player::interact(World &w, int action, Cell p,
+void Player::interact(World &w, Action action, Cell p,
                       const map<string, Player> &people) {
   int b = w.get(p);
-  if (action == 5) {
+  if (action == Action::Use) {
     if (b == Pump) {
       flask = 3;
       water = 100;
@@ -81,14 +81,14 @@ void Player::interact(World &w, int action, Cell p,
   p[1]++;
   if (p[1] >= H || w.get(p))
     return;
-  if (action == 8 && (creative || (seeds && flask))) {
+  if (action == Action::Plant && (creative || (seeds && flask))) {
     if (!creative) {
       seeds--;
       flask--;
     }
     w.put(p, Sprout);
   }
-  if (action == 9 && (creative || (bag[Stone] >= 4 && bag[Ore] >= 2))) {
+  if (action == Action::BuildPump && (creative || (bag[Stone] >= 4 && bag[Ore] >= 2))) {
     if (overlaps(p))
       return;
     for (auto &[id, other] : people)

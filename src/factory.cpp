@@ -54,31 +54,31 @@ static bool insertItem(Machine &m, int item) {
   m.input++;
   return true;
 }
-void Player::operate(World &w, Cell p, int action) {
+void Player::operate(World &w, Cell p, Action action) {
   auto &m = w.machines.at(p);
-  if (action == 1 && creative) {
+  if (action == Action::Primary && creative) {
     w.put(p, Air);
     w.checkSupport(p);
     return;
   }
-  if (action == 5 && m.type == Bench) {
+  if (action == Action::Use && m.type == Bench) {
     energy = 100;
     rest = 0;
   }
-  if (action == 11 && m.type >= Door)
+  if (action == Action::Rotate && m.type >= Door)
     m.dir = (m.dir + 1) % 4;
-  if (action == 5 && m.type == Switch)
+  if (action == Action::Use && m.type == Switch)
     m.charge ^= 1;
-  if (action == 5 && m.type == Timer)
+  if (action == Action::Use && m.type == Timer)
     m.charge ^= 1 << m.dir;
-  if (action == 5 && m.type == Tank) {
+  if (action == Action::Use && m.type == Tank) {
     int n = min(m.charge, 3 - flask);
     flask += n;
     m.charge -= n;
   }
-  if (action == 11 && m.type == Logic)
+  if (action == Action::Rotate && m.type == Logic)
     m.dir = (m.dir + 1) % 3;
-  if (action == 1) {
+  if (action == Action::Primary) { // dismantle: refund the build cost
     auto r = plans[m.type - Generator];
     bag[r.first] += r.n;
     bag[r.second] += r.m;
@@ -90,15 +90,15 @@ void Player::operate(World &w, Cell p, int action) {
     w.checkSupport(p);
     return;
   }
-  if (action == 11 && (m.type == Belt || m.type == Timer || m.type == Ramp))
+  if (action == Action::Rotate && (m.type == Belt || m.type == Timer || m.type == Ramp))
     m.dir = (m.dir + 1) % 4;
-  if (action == 5) {
+  if (action == Action::Use) {
     int item = m.type == Crate ? in.slot : feed(m.type);
     if (material(item) && (creative || bag[item]) && insertItem(m, item) &&
         !creative)
       bag[item]--;
   }
-  if (action == 10) {
+  if (action == Action::Take) {
     if (m.stock) {
       bag[m.item] += m.stock;
       m.stock = 0;
