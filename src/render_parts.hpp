@@ -50,6 +50,11 @@ struct HudView {
 };
 void drawHud(const HudView &view);
 
+// --- grain.cpp
+// ---------------------------------------------------------------- Film grain,
+// dither and vignette over the whole screen (before the HUD).
+void drawGrain(int width, int height);
+
 // --- minimap.cpp
 // -------------------------------------------------------------- The map in the
 // corner: size x size pixels with its top-left at (left, top), centred on the

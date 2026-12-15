@@ -7,6 +7,7 @@
 // Player preferences, kept in ashline.cfg.
 struct Options {
   int music = 35, effects = 100, sensitivity = 100;
+  int grain = 50; // film grain strength, 0-100 (see grain.cpp)
   bool low = false, fullscreen = false;
   void load();
   void save() const;
