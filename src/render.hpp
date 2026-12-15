@@ -18,9 +18,10 @@ struct Frontend;
 
 // What to show besides the world itself.
 struct ViewOptions {
-  bool help = false;      // the controls panel (H)
-  bool minimap = false;   // the map in the corner (O)
-  int menu = 0;           // 0, or the machine selected in the open inventory
+  bool help = false;        // the controls panel (H)
+  bool minimap = false;     // the map in the corner (O)
+  bool thirdPerson = false; // camera behind the player (F7)
+  int menu = 0;             // 0, or the machine selected in the open inventory
   Tool tool = Tool::None; // what the player holds (changes HUD and view model)
   bool titleView = false; // the title screen backdrop: no HUD, no view model
 };

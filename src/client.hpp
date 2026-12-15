@@ -42,7 +42,8 @@ struct ClientState {
   int menu = 0;        // 0, or the machine highlighted in the open inventory
   bool help = true;    // show the controls panel
   bool minimap = true; // show the map in the corner
-  bool running = true; // false ends the game loop
+  bool thirdPerson = false;    // camera behind the player, to see yourself
+  bool running = true;         // false ends the game loop
   bool pauseRequested = false; // Esc was pressed: open the pause menu
   double mouseSpeed = 1;       // mouse look sensitivity, from Settings
   bool ready = true;           // online: false until the first snapshot arrives

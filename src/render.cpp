@@ -67,6 +67,30 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
       eye.y++;
     pitch = atan2(p.y + 5 - eye.y, hypot(eye.x - p.x, eye.z - p.z)) - .065;
   }
+  const bool behind = view.thirdPerson && p.helm < 0 && !titleView;
+  if (behind) {
+    // Third person: back away along the view direction,
+    // up to 4 m, stopping short of anything solid so walls and hills
+    // never come between the camera and you.
+    double dir[3] = {sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch)};
+    // Start over the right shoulder, so the crosshair is not hidden by
+    // your own head.
+    double head[3] = {p.x + .55 * cos(yaw), p.y + 1.85, p.z + .55 * sin(yaw)},
+           back = 0;
+    while (back < 4) {
+      double next = back + .1;
+      Cell c{int(floor(head[0] - dir[0] * next)),
+             int(floor(head[1] - dir[1] * next)),
+             int(floor(head[2] - dir[2] * next))};
+      if (w.get(c) && !isLitter(w.get(c)) && !isCrop(w.get(c)))
+        break;
+      back = next;
+    }
+    back = max(0., back - .3);
+    eye.x = head[0] - dir[0] * back;
+    eye.y = head[1] - dir[1] * back - 1.6;
+    eye.z = head[2] - dir[2] * back;
+  }
   glRotated(-pitch * 57.29578, 1, 0, 0);
   glRotated(yaw * 57.29578, 0, 1, 0);
   if (!under)
@@ -110,7 +134,7 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
     wires(w, p, g.clock, tool == Tool::Wiring);
   }
   for (auto &[name, b] : g.people)
-    if (name != id && b.helm < 0)
+    if ((name != id || behind) && b.helm < 0)
       survivor(name, b, g.clock);
   {
     PROFILE("particles");
@@ -120,8 +144,8 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
   if (!reduced && rain && !under && !w.sheltered(p.feet()))
     rainLines(eye, g.clock, rain, snow);
   glDisable(GL_FOG);
-  if (!titleView && tool != Tool::Wiring)
-    arcadeView(p, g.clock, tool);
+  if (!titleView && tool != Tool::Wiring && !behind)
+    arcadeView(p, g.clock, tool); // what you hold, in first person
   Cell hit, q;
   PROFILE("target + hud");
   bool found = p.helm < 0 && p.target(w, hit, q,

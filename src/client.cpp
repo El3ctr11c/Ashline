@@ -369,8 +369,8 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
       if (blend)
         blendMotion(g, beforeLastTick, latest,
                     accumulator * TicksPerSecond); // fraction of a tick
-      ViewOptions view{c.help, c.minimap, c.menu, c.tool,
-                       launch.scene == "title"};
+      ViewOptions view{c.help, c.minimap, c.thirdPerson,
+                       c.menu, c.tool,    launch.scene == "title"};
       draw(g, c.id, width, height, view, paused ? &menu : nullptr);
       if (blend)
         restoreMotion(g, latest); // the simulation continues from here

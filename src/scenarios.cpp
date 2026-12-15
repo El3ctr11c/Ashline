@@ -71,6 +71,7 @@ ClientState initialClientState(const Launch &l, const Scenario &s) {
   c.help = !s.tutorial && !s.startLab && l.choice != "--lab" &&
            l.choice != "--workshop" && l.choice != "--front" && !l.capture &&
            l.scene != "factory";
+  c.thirdPerson = l.scene == "self"; // capture: see your own character
   return c;
 }
 

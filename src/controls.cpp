@@ -172,6 +172,8 @@ void handleEvent(const SDL_Event &e, ClientState &c, Game &g, Music &music,
     c.help = !c.help;
   if (k == SDLK_O)
     c.minimap = !c.minimap;
+  if (k == SDLK_F7)
+    c.thirdPerson = !c.thirdPerson;
   if (k == SDLK_F5 && db)
     db->save(g);
 }

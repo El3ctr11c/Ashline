@@ -599,7 +599,7 @@ void drawHud(const HudView &v) {
           p.creative        ? "F2 SURVIVAL  Z X V 0"
           : w.allowCreative ? "F2 CREATIVE  U MEAL"
                             : "U EAT MEAL",
-          "C 1 LOG / 4 PLANK", "O MAP"}) {
+          "C 1 LOG / 4 PLANK", "O MAP  F7 VIEW"}) {
       label(l + 14, t, line, cream, compact ? 1 : 2);
       t += compact ? 11 : 21;
     }
