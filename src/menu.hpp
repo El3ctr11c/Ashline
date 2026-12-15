@@ -7,6 +7,7 @@
 // Player preferences, kept in ashline.cfg.
 struct Options {
   int music = 35, effects = 100, sensitivity = 100;
+  int pixels = 3; // retro look: screen pixels per scene pixel, 1 = off
   bool low = false, fullscreen = false;
   void load();
   void save() const;

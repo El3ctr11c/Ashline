@@ -36,7 +36,7 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
   float light = sky.light;
   double rain = sky.rain;
   auto &fog = sky.fog;
-  glViewport(0, 0, width, height);
+  beginRetro(width, height); // the 3D view is drawn small (retro.cpp)
   glClearColor(fog[0], fog[1], fog[2], 1);
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
   glMatrixMode(GL_PROJECTION);
@@ -158,6 +158,8 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
     box(hit[0] - .004, hit[1] - .004, hit[2] - .004, 1.008, 1.008, 0xffdb89);
     glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
   }
+
+  finishRetro(width, height); // stretch it over the window, dithered
 
   // ---- 2D overlay ----------------------------------------------------------
   glDisable(GL_DEPTH_TEST);

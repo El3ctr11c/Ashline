@@ -8,6 +8,7 @@
 //    scene.cpp         moving 3D objects: airships, machines, wires, players
 //    particles.cpp     debris, smoke, sparks, pollen, fireflies
 //    minimap.cpp       the map in the corner
+//    retro.cpp         low-resolution, dithered 3D view
 //    hud.cpp           2D overlay: meters, hotbar, inventory, wiring panel
 //    gfx.cpp           shared helpers: colours, boxes, rectangles, text
 //    creatures.cpp     deer and birds
@@ -40,3 +41,5 @@ const std::vector<BuildPage> &buildCatalog();
 
 // F3: reduce rain and lightning effects.
 void setWeather(bool low);
+// Screen pixels per scene pixel for the retro look; 1 = off (retro.cpp).
+void setPixelSize(int size);

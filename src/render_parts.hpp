@@ -50,6 +50,13 @@ struct HudView {
 };
 void drawHud(const HudView &view);
 
+// --- retro.cpp
+// ------------------------------------------------------------------ The
+// low-resolution, dithered look: beginRetro() before the 3D view sets a small
+// viewport; finishRetro() stretches it over the window.
+void beginRetro(int width, int height);
+void finishRetro(int width, int height);
+
 // --- minimap.cpp
 // -------------------------------------------------------------- The map in the
 // corner: size x size pixels with its top-left at (left, top), centred on the

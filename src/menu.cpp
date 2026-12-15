@@ -8,12 +8,17 @@ void Options::load() {
   Options o;
   if (f >> o.music >> o.effects >> o.sensitivity >> o.low >> o.fullscreen &&
       o.music >= 0 && o.music <= 100 && o.effects >= 0 && o.effects <= 100 &&
-      o.sensitivity >= 10 && o.sensitivity <= 250)
+      o.sensitivity >= 10 && o.sensitivity <= 250) {
+    // Added later, so older settings files may not have it.
+    if (!(f >> o.pixels) || o.pixels < 1 || o.pixels > 4)
+      o.pixels = Options{}.pixels;
     *this = o;
+  }
 }
 void Options::save() const {
   ofstream("ashline.cfg") << music << " " << effects << " " << sensitivity
-                          << " " << low << " " << fullscreen << "\n";
+                          << " " << low << " " << fullscreen << " " << pixels
+                          << "\n";
 }
 void Frontend::open(Page p) {
   page = p;
@@ -36,6 +41,8 @@ int Frontend::count() const {
     return 7;
   case Paused:
     return 4;
+  case Settings:
+    return 7;
   default:
     return 6;
   }
@@ -202,11 +209,13 @@ void Frontend::event(SDL_Event &e, SDL_Window *win) {
     if (row == 2)
       options.sensitivity =
           clamp(options.sensitivity + direction * 10, 10, 250);
-    if (row == 3)
-      options.low = !options.low;
+    if (row == 3) // OFF, 2X, 3X, 4X and round again
+      options.pixels = (options.pixels - 1 + direction + 4) % 4 + 1;
     if (row == 4)
+      options.low = !options.low;
+    if (row == 5)
       options.fullscreen = !options.fullscreen;
-    if (row == 5 && !adjust)
+    if (row == 6 && !adjust)
       open(playing ? Paused : Home);
   }
 }
@@ -285,6 +294,9 @@ void Frontend::draw(int w, int h) const {
     rows = {"MUSIC",
             "SOUND FX",
             "MOUSE SPEED",
+            options.pixels == 1
+                ? string("PIXELS    OFF")
+                : "PIXELS    " + to_string(options.pixels) + "X",
             options.low ? "WEATHER   REDUCED" : "WEATHER   FULL",
             options.fullscreen ? "DISPLAY   FULLSCREEN" : "DISPLAY   WINDOWED",
             "BACK"};
