@@ -296,6 +296,13 @@ void handleEvent(const SDL_Event &e, ClientState &c, Game &g, Music &music,
     in.action = Action::DropBomb;
     return;
   }
+  // - and + (= on the main keys) change the creative flying speed.
+  bool slower = k == SDLK_MINUS || k == SDLK_KP_MINUS,
+       faster = k == SDLK_EQUALS || k == SDLK_PLUS || k == SDLK_KP_PLUS;
+  if (!menu && (slower || faster) && c.ready && g.people.at(c.id).creative) {
+    c.speedStep = faster ? 1 : -1;
+    return;
+  }
 
   // --- Client-only settings -------------------------------------------------
   if (k == SDLK_J)

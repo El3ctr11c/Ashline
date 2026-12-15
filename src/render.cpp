@@ -259,6 +259,7 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
              hit,
              view.robotPage,
              view.robotRow,
-             view.avatar});
+             view.avatar,
+             view.speedShown});
   glDisable(GL_BLEND);
 }

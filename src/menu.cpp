@@ -80,10 +80,14 @@ void Frontend::event(SDL_Event &e, SDL_Window *win) {
       draggingSpeed = true;
     if (draggingSpeed) {
       row = 6;
+      // The slider is logarithmic: each step along it multiplies the
+      // speed by the same amount, so slow speeds are as easy to pick as
+      // fast ones.
       float fraction = clamp((x - 224) / 94.f, 0.f, 1.f);
+      double speed = Input::minSpeed *
+                     pow(double(Input::maxSpeed) / Input::minSpeed, fraction);
       options.creativeSpeed =
-          Input::minSpeed +
-          5 * int(fraction * ((Input::maxSpeed - Input::minSpeed) / 5) + .5f);
+          clamp(5 * int(speed / 5 + .5), Input::minSpeed, Input::maxSpeed);
       return;
     }
     if (x < 26 || x > 425 || y < 115 || y >= 115 + rowHeight() * count())
@@ -283,8 +287,8 @@ void Frontend::event(SDL_Event &e, SDL_Window *win) {
     if (row == 5)
       options.fullscreen = !options.fullscreen;
     if (row == 6)
-      options.creativeSpeed = clamp(options.creativeSpeed + direction * 5,
-                                    Input::minSpeed, Input::maxSpeed);
+      options.creativeSpeed =
+          Input::stepSpeed(options.creativeSpeed, direction);
     if (row == 7 && !adjust)
       open(playing ? Paused : Home);
   }
@@ -397,15 +401,13 @@ void Frontend::draw(int w, int h) const {
       label(400, y + 12, "X", i == row ? 0xff6a55 : 0x8a6a62);
     if (page == Settings && i == 6) {
       int speed = options.creativeSpeed;
-      float fill = 94.f * (speed - Input::minSpeed) /
-                   (Input::maxSpeed - Input::minSpeed);
+      float fill = 94.f * log(double(speed) / Input::minSpeed) /
+                   log(double(Input::maxSpeed) / Input::minSpeed);
       rect(224, y + 16, 94, 5, 0x4d6769);
       rect(224, y + 16, fill, 5, mint);
       rect(221 + fill, y + 11, 6, 15, gold);
       label(211, y + 12, "-", gold);
-      string digits = to_string(speed + 1000);
-      label(329, y + 12, digits.substr(1, 1) + "." + digits.substr(2) + "X",
-            paper);
+      label(329, y + 12, speedLabel(speed), paper);
       label(397, y + 12, "+", gold);
     }
     if (page == Settings && i < 3) {

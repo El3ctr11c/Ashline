@@ -392,6 +392,13 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
       }
     }
     auto &player = g.people.at(c.id);
+    if (c.speedStep) { // - or + in creative: the same setting as the menu's
+      menu.options.creativeSpeed =
+          Input::stepSpeed(menu.options.creativeSpeed, c.speedStep);
+      menu.options.save();
+      c.speedStep = 0;
+      c.speedShown = SDL_GetTicks();
+    }
     c.in.creativeSpeed = menu.options.creativeSpeed;
     c.in.avatar = c.avatar;
     c.syncBar(player.creative);
@@ -463,6 +470,9 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
                        c.menu,      c.tool,     c.bar,
                        c.drag,      c.atBench,  launch.scene == "title",
                        c.robotPage, c.robotRow, c.avatar};
+      // Show the creative speed for 1.5 s after it changes.
+      if (c.speedShown && SDL_GetTicks() - c.speedShown < 1500)
+        view.speedShown = menu.options.creativeSpeed;
       draw(g, c.id, width, height, view, paused ? &menu : nullptr);
       if (blend)
         restoreMotion(g, latest); // the simulation continues from here

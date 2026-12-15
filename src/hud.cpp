@@ -736,6 +736,12 @@ void drawHud(const HudView &v) {
     hotbar(p, v.bar, width, height);
     return;
   }
+  if (v.speedShown) { // - or + just changed the creative speed
+    string text = "FLY SPEED " + speedLabel(v.speedShown);
+    int half = int(text.size()) * 6 + 14;
+    rect(cx - half, cy - 92, 2 * half, 30, ink, .9);
+    label(cx - half + 14, cy - 84, text, gold);
+  }
   if (p.inTank)
     if (auto it = w.tanks.find(p.driving); it != w.tanks.end()) {
       tankHud(v, it->second);
@@ -949,7 +955,7 @@ void drawHud(const HudView &v) {
     for (auto line : {"WASD MOVE  SPACE JUMP", "LMB MINE   RMB BUILD",
                       "1-9 AND 0 SELECT", "I INVENTORY", "SHIFT SPRINT",
                       "E  HARVEST OR REFILL", "G GROW Y COOK", "ESC PAUSE",
-                      p.creative        ? "F2 SURVIVAL"
+                      p.creative        ? "F2 SURVIVAL  +/- SPEED"
                       : w.allowCreative ? "F2 CREATIVE  U MEAL"
                                         : "U EAT MEAL",
                       "C 1 LOG / 4 PLANK", "O MAP  F7 VIEW"}) {

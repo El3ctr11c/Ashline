@@ -204,8 +204,15 @@ void Player::walk(World &w) {
         break;
       }
   // Turn "forward/strafe" into world x/z using the look direction (yaw).
-  slide(w, x, speed * (forward * sin(in.yaw) + strafe * cos(in.yaw)));
-  slide(w, z, speed * (-forward * cos(in.yaw) + strafe * sin(in.yaw)));
+  // Fast creative flight moves in steps of at most 0.25 m, so it can't
+  // jump straight through a thin wall.
+  double dx = speed * (forward * sin(in.yaw) + strafe * cos(in.yaw)),
+         dz = speed * (-forward * cos(in.yaw) + strafe * sin(in.yaw));
+  int steps = max(1, int(ceil(max(abs(dx), abs(dz)) / .25)));
+  for (int i = 0; i < steps; i++) {
+    slide(w, x, dx / steps);
+    slide(w, z, dz / steps);
+  }
 }
 
 // Move `delta` along one axis (`axis` is x or z of this player). If that
@@ -239,12 +246,17 @@ void Player::slide(World &w, double &axis, double delta) {
 
 // Creative mode: no gravity; Up and Down keys fly.
 void Player::flyFreely(World &w) {
-  double old = y;
-  y = clamp(y + .12 * (in.creativeSpeed / 100.) *
-                    (!!(in.keys & Move::Up) - !!(in.keys & Move::Down)),
-            1., double(WorldHeight + 12));
-  if (blocked(w))
-    y = old;
+  double dy = .12 * (in.creativeSpeed / 100.) *
+              (!!(in.keys & Move::Up) - !!(in.keys & Move::Down));
+  int steps = max(1, int(ceil(abs(dy) / .25))); // as in walk()
+  for (int i = 0; i < steps; i++) {
+    double old = y;
+    y = clamp(y + dy / steps, 1., double(WorldHeight + 12));
+    if (blocked(w)) {
+      y = old;
+      break;
+    }
+  }
   vy = 0;
 }
 

@@ -33,6 +33,7 @@ struct ViewOptions {
   bool robotPage = false; // inventory: the ROBOT tab is open...
   int robotRow = 0;       // ...with this row highlighted...
   unsigned avatar = 0;    // ...editing this look
+  int speedShown = 0;     // creative speed to show (percent), or 0
 };
 
 // Draws one frame for player `id` into a width x height window. `panel`,

@@ -1,5 +1,6 @@
 #pragma once
 #include "avatar.hpp"
+#include <string>
 // ===========================================================================
 //  input.hpp  —  what a player can ask the simulation to do
 // ===========================================================================
@@ -166,9 +167,35 @@ inline bool isWeapon(Tool tool) {
          tool == Tool::CometRocket || tool == Tool::EmberRocket;
 }
 
+// A creative speed for display: 25 -> "0.25X", 150 -> "1.5X", 2000 -> "20X".
+inline std::string speedLabel(int percent) {
+  std::string whole = std::to_string(percent / 100),
+              part = std::to_string(percent % 100 + 100).substr(1);
+  while (!part.empty() && part.back() == '0')
+    part.pop_back();
+  return whole + (part.empty() ? "" : "." + part) + "X";
+}
+
 // Everything the client sends for one tick.
 struct Input {
-  static constexpr int minSpeed = 25, maxSpeed = 500;
+  static constexpr int minSpeed = 25, maxSpeed = 2000;
+  // The creative speeds - and + step through (percent of normal).
+  static constexpr int speedSteps[] = {25,  50,  75,  100,  150,  200,
+                                       300, 500, 750, 1000, 1500, 2000};
+  // The next step up (direction 1) or down (-1) from `speed`.
+  static int stepSpeed(int speed, int direction) {
+    if (direction > 0) {
+      for (int s : speedSteps)
+        if (s > speed)
+          return s;
+      return maxSpeed;
+    }
+    int below = minSpeed;
+    for (int s : speedSteps)
+      if (s < speed)
+        below = s;
+    return below;
+  }
   int keys = 0;              // Move:: bits
   double yaw = 0, pitch = 0; // look direction in radians
   Action action = Action::None;

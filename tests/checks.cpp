@@ -30,6 +30,28 @@ int main() {
     CHECK(abs(start - mover.z - .078) < 1e-8);
   }
   {
+    // The fastest flight moves 2.5 m a tick, but in small steps: a wall
+    // one block thick still stops it.
+    World world;
+    Player mover;
+    mover.creative = true;
+    mover.x = .5, mover.y = 55, mover.z = .5;
+    mover.in.creativeSpeed = Input::maxSpeed;
+    mover.in.keys = Move::Forward | Move::Sprint;
+    for (int y = 54; y < 60; y++)
+      for (int x = -2; x <= 2; x++)
+        world.put({x, y, -1}, Concrete); // one jump of 2.5 m would clear it
+    mover.step(world, {});
+    CHECK(mover.z > 0); // stopped against it, not through it
+    // - and + step through the speeds; the HUD shows them as multiples.
+    CHECK(Input::stepSpeed(100, 1) == 150 && Input::stepSpeed(100, -1) == 75);
+    CHECK(Input::stepSpeed(Input::maxSpeed, 1) == Input::maxSpeed);
+    CHECK(Input::stepSpeed(Input::minSpeed, -1) == Input::minSpeed);
+    CHECK(Input::stepSpeed(235, 1) == 300 && Input::stepSpeed(235, -1) == 200);
+    CHECK(speedLabel(25) == "0.25X" && speedLabel(150) == "1.5X" &&
+          speedLabel(2000) == "20X" && speedLabel(100) == "1X");
+  }
+  {
     Hotbar bar;
     bar.assign(0, item(Tool::Rifle));
     CHECK(bar.selected() == item(Tool::Rifle) && bar.slots[9] == Soil);

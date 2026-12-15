@@ -60,6 +60,7 @@ struct HudView {
   bool robotPage = false; // inventory: the ROBOT tab (see ViewOptions)
   int robotRow = 0;
   unsigned avatar = 0;
+  int speedShown = 0; // creative speed just changed (percent), or 0
 };
 void drawHud(const HudView &view);
 
