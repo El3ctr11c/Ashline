@@ -103,10 +103,23 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
   glFogf(GL_FOG_START, under ? 0 : 14 - 9 * rain);
   glFogf(GL_FOG_END, under ? 9 : (chase ? 95 : 62) - 28 * rain);
   glEnable(GL_TEXTURE_2D);
-  glEnable(GL_LIGHTING);
-  float ambient[] = {light, light, light, 1};
-  glLightModelfv(GL_LIGHT_MODEL_AMBIENT, ambient);
-  glEnable(GL_COLOR_MATERIAL);
+  sky.lightScene(); // sun or moon, plus sky light in the shadows
+  {
+    // The nearest lit campfire (within 40 m) lights its surroundings.
+    const Cell *fire = nullptr;
+    double nearest = 40;
+    for (auto &[c, m] : w.machines)
+      if (m.type == Campfire && m.charge) {
+        double d = hypot(c[0] - p.x, c[1] - p.y, c[2] - p.z);
+        if (d < nearest) {
+          nearest = d;
+          fire = &c;
+        }
+      }
+    Atmosphere::fireLight(fire, fire ? (*fire)[0] + .5 : 0,
+                          fire ? (*fire)[1] + .7 : 0,
+                          fire ? (*fire)[2] + .5 : 0, g.clock);
+  }
   {
     PROFILE("chunks: draw");
     drawChunks();
@@ -127,6 +140,8 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
     riverSurface(w, p, g.clock);
   }
   glDisable(GL_LIGHTING);
+  glDisable(GL_LIGHT0);
+  glDisable(GL_LIGHT1);
   glDisable(GL_COLOR_MATERIAL);
   {
     PROFILE("machines + wires");

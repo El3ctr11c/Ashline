@@ -9,8 +9,9 @@
 //  sharp.
 //
 //  While stretching, a small fragment shader (a program that runs on the
-//  GPU once per screen pixel) reduces the colours to a few steps per
-//  channel. Plain rounding would turn smooth gradients such as the sky
+//  GPU once per screen pixel) first grades the colours for a darker,
+//  filmic mood (see the comments in it), then reduces them to a few steps
+//  per channel. Plain rounding would turn smooth gradients such as the sky
 //  into flat bands; instead the shader uses *ordered dithering*: before
 //  rounding it adds a threshold from a 4x4 "Bayer" pattern. Where a colour
 //  lies between two steps, some pixels round up and some down, in a
@@ -93,10 +94,18 @@ float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
 
 void main() {
   vec3 c = texture2D(scene, gl_TexCoord[0].xy).rgb;
-  // A touch more saturation and contrast, for a bolder pixel-art palette.
+  // Colour grade, for a moodier, less cartoony palette:
+  // - slightly less saturated,
   float grey = dot(c, vec3(0.299, 0.587, 0.114));
-  c = mix(vec3(grey), c, 1.06);
-  c = (c - 0.5) * 1.06 + 0.5;
+  c = mix(vec3(grey), c, 0.9);
+  // - shadows pushed toward cool blue, highlights toward warm amber,
+  c += (1.0 - grey) * vec3(-0.025, 0.0, 0.035) + grey * vec3(0.03, 0.01, -0.03);
+  // - darker midtones (a gamma curve), a little more contrast,
+  c = pow(max(c, 0.0), vec3(1.15));
+  c = (c - 0.5) * 1.05 + 0.5;
+  // - and a vignette: the edges of the view fall into shadow.
+  vec2 off = gl_TexCoord[0].xy - 0.5;
+  c *= 1.0 - 0.7 * dot(off, off);
   // Dither in scene pixels, so the pattern is as chunky as the pixels.
   float threshold = bayer4(gl_FragCoord.xy / pixel) - 0.5;
   c = floor(c * steps + 0.5 + threshold) / steps;

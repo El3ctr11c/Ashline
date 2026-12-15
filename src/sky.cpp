@@ -12,9 +12,13 @@ Atmosphere::Atmosphere(int tick, bool low, bool submerged) : time(tick) {
       !low && thunderstorm(time) ? max(0., 1 - (time % 1800) / 18.) * .37 : 0;
   light =
       (.24 + .53 * day + .23 * max(0., elevation)) * (1 - .31 * rain) + flash;
-  fog[0] = .108 + .7 * day + .47 * dusk - .24 * rain * day + flash;
-  fog[1] = .166 + .65 * day + .12 * dusk - .19 * rain * day + flash;
-  fog[2] = .253 + .52 * day - .055 * dusk - .09 * rain * day + flash;
+  // Fog (and the horizon) colour: a hazy blue-grey by day, deep blue at
+  // night, warm at dusk, flat grey in rain.
+  const double night[3] = {.05, .07, .12}, clear[3] = {.55, .61, .65},
+               wet[3] = {.40, .43, .46}, sunset[3] = {.28, .10, -.03};
+  for (int i = 0; i < 3; i++)
+    fog[i] = lerp(night[i], lerp(clear[i], wet[i], rain), day) +
+             sunset[i] * dusk * (1 - rain) + flash;
   if (submerged) {
     fog[0] = .1;
     fog[1] = .29;
@@ -66,6 +70,74 @@ static void disc(double x, double y, double size) {
     glVertex3d(x + size * cos(i * tau / 48), y + size * sin(i * tau / 48), -50);
   glEnd();
 }
+// Where the sun or moon is in the sky, as a direction pointing toward it.
+// draw() turns a disc at (0, 0, -50) up by `rise` and round by `turn`;
+// doing the same to the vector (0, 0, -1) gives the direction.
+static void bodyDirection(int time, double out[3]) {
+  double angle = time * tau / 72000;
+  bool moon = cos(angle) < 0;
+  double z = abs(cos(angle)), rise = asin(.6 * z),
+         turn = atan2(sin(angle) * (moon ? -1 : 1), .8 * z);
+  out[0] = cos(rise) * sin(turn);
+  out[1] = sin(rise);
+  out[2] = -cos(rise) * cos(turn);
+}
+
+void Atmosphere::lightScene() const {
+  double elevation = cos(time * tau / 72000);
+  double dir[3];
+  bodyDirection(time, dir);
+  // Sunlight: orange when low, warm white when high, dimmed by rain.
+  // Moonlight: faint and blue.
+  double sun = clamp(elevation * 4, 0., 1.) * (1 - .75 * rain),
+         moon = clamp(-elevation * 4, 0., 1.) * (1 - .8 * rain),
+         high = clamp(elevation * 2.5, 0., 1.);
+  float diffuse[4] = {float(sun * .85 + moon * .2),
+                      float(sun * .85 * lerp(.58, .9, high) + moon * .27),
+                      float(sun * .85 * lerp(.32, .74, high) + moon * .45), 1};
+  // Ambient: the sky's light, which is what lights the shadow side. Cool
+  // blue by day, deep blue at night, purple at dusk, grey in rain.
+  float ambient[4] = {
+      float(lerp(.09, lerp(.30, .31, rain), day) + .08 * dusk + flash),
+      float(lerp(.11, lerp(.34, .32, rain), day) + .03 * dusk + flash),
+      float(lerp(.19, lerp(.42, .34, rain), day) + .08 * dusk + flash), 1};
+  float position[4] = {float(dir[0]), float(dir[1]), float(dir[2]), 0};
+  float none[4] = {0, 0, 0, 1};
+  glEnable(GL_LIGHTING);
+  glEnable(GL_LIGHT0);
+  glEnable(GL_NORMALIZE); // models scaled with glScaled keep unit normals
+  glLightModelfv(GL_LIGHT_MODEL_AMBIENT, ambient);
+  glLightfv(GL_LIGHT0, GL_POSITION, position); // w = 0: a direction
+  glLightfv(GL_LIGHT0, GL_DIFFUSE, diffuse);
+  glLightfv(GL_LIGHT0, GL_AMBIENT, none);
+  glLightfv(GL_LIGHT0, GL_SPECULAR, none);
+  glEnable(GL_COLOR_MATERIAL); // vertex colours act as the material
+  glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE);
+  glNormal3f(0, 1, 0); // anything drawn without normals faces up
+}
+
+void Atmosphere::fireLight(bool lit, double x, double y, double z, int tick) {
+  if (!lit) {
+    glDisable(GL_LIGHT1);
+    return;
+  }
+  // A point light (w = 1) that fades with distance: brightness is divided
+  // by (constant + linear * d + quadratic * d^2).
+  float flicker = .85f + .1f * sin(tick * .37f) * sin(tick * .23f) +
+                  .05f * sin(tick * 1.9f);
+  float position[4] = {float(x), float(y), float(z), 1};
+  float diffuse[4] = {1.6f * flicker, .78f * flicker, .32f * flicker, 1};
+  float none[4] = {0, 0, 0, 1};
+  glLightfv(GL_LIGHT1, GL_POSITION, position);
+  glLightfv(GL_LIGHT1, GL_DIFFUSE, diffuse);
+  glLightfv(GL_LIGHT1, GL_AMBIENT, none);
+  glLightfv(GL_LIGHT1, GL_SPECULAR, none);
+  glLightf(GL_LIGHT1, GL_CONSTANT_ATTENUATION, 1);
+  glLightf(GL_LIGHT1, GL_LINEAR_ATTENUATION, .25f);
+  glLightf(GL_LIGHT1, GL_QUADRATIC_ATTENUATION, .12f);
+  glEnable(GL_LIGHT1);
+}
+
 void Atmosphere::draw() const {
   // Camera-centered sphere covers every viewing direction, including the poles.
   glDisable(GL_DEPTH_TEST);
@@ -79,9 +151,10 @@ void Atmosphere::draw() const {
         double b = k * tau / 64, a = i * tau / 64;
         double f = pow(clamp(sin(b) * 1.25, 0., 1.), .64);
         glColor3d(
-            lerp(double(fog[0]), .018 + day * (.184 - .08 * rain) + flash, f),
-            lerp(double(fog[1]), .032 + day * (.417 - .23 * rain) + flash, f),
-            lerp(double(fog[2]), .091 + day * (.56 - .29 * rain) + flash, f));
+            // Overhead: a deep, muted blue (grey in rain), near black at night.
+            lerp(double(fog[0]), .015 + day * (.12 + .1 * rain) + flash, f),
+            lerp(double(fog[1]), .025 + day * (.23 + .03 * rain) + flash, f),
+            lerp(double(fog[2]), .06 + day * (.34 - .05 * rain) + flash, f));
         glVertex3d(70 * sin(a) * cos(b), 70 * sin(b), -70 * cos(a) * cos(b));
       }
     glEnd();

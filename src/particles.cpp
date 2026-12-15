@@ -77,14 +77,14 @@ void updateParticles(Game &g, const Player &eye) {
     if (m.type != Campfire || !m.charge || abs(c[0] - eye.x) > 40 ||
         abs(c[2] - eye.z) > 40)
       continue;
-    if (random(0, 1) < dt * 14) // smoke: grey, slow, growing
+    if (random(0, 1) < dt * 12) // smoke: faint wisps that drift apart
       particles.push_back(
-          {{c[0] + .5 + random(-.15, .15), c[1] + .5,
+          {{c[0] + .5 + random(-.15, .15), c[1] + .9,
             c[2] + .5 + random(-.15, .15)},
-           {random(-.15, .15), random(.6, 1), random(-.15, .15)},
+           {random(-.35, .35), random(.7, 1.1), random(-.35, .35)},
            0,
            random(2.5, 4),
-           random(.14, .22),
+           random(.04, .07),
            rng() % 2 ? 0x6d6a66 : 0x8a8782,
            -.05f});
     if (random(0, 1) < dt * 9) // sparks: bright, fast, short
@@ -151,9 +151,11 @@ void drawParticles() {
       float t = p.age / p.life;
       // Fade in quickly, out slowly; smoke also grows as it rises.
       float alpha = min(1.f, t * 8) * (1 - t);
-      float s = p.size * (p.gravity < 0 && !p.glow ? 1 + 3 * t : 1);
+      float s = p.size * (p.gravity < 0 && !p.glow ? 1 + 1.5 * t : 1);
       if (p.glow) // flicker
         alpha *= .6f + .4f * sin(p.age * 11 + p.pos[0] * 7);
+      else if (p.gravity < 0)
+        alpha *= .35f; // smoke is a thin haze, not a solid puff
       color(p.color, 1, alpha);
       for (int corner = 0; corner < 4; corner++) {
         float a = corner == 1 || corner == 2 ? s : -s, b = corner >= 2 ? s : -s;

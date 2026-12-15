@@ -83,7 +83,10 @@ static void landscape(World &w, ChunkKey k) {
     int d = abs(n[0]) > abs(n[2]) ? 0 : 2;
     if (abs(n[1]) > abs(n[d]))
       d = 1;
-    float shade = .64 + .29 * n[1] + .19 * n[0] + .13 * n[2];
+    // The light (Atmosphere::lightScene) shades by this normal; the baked
+    // shade only darkens steep faces a little, like soft occlusion.
+    glNormal3d(n[0], n[1], n[2]);
+    float shade = .86 + .14 * n[1];
     for (auto &p : {t.a, t.b, t.c}) {
       float variation = .94 + .075 * sin(.59 * p[0] + .33 * p[2]) +
                         .065 * cos(.82 * p[2] - .25 * p[0]);
@@ -289,7 +292,11 @@ static GLuint compileChunk(World &w, ChunkKey k) {
       glBindTexture(GL_TEXTURE_2D, tex[prev]);
       glBegin(GL_QUADS);
     }
-    float shade[] = {.68, .87, .45, 1, .63, .79};
+    // Normal from the side: axis * 2 + (1 if facing the positive way).
+    float normal[3] = {0, 0, 0};
+    normal[q.side / 2] = q.side % 2 ? 1 : -1;
+    glNormal3fv(normal);
+    float shade[] = {.92, .95, .8, 1, .9, .93}; // a touch of occlusion
     color(0xffffff, shade[q.side]);
     for (int i = 0; i < 4; i++) {
       int a = i == 1 || i == 2, b = i >= 2;
@@ -308,6 +315,7 @@ static GLuint compileChunk(World &w, ChunkKey k) {
   }
   {
     PROFILE("  vegetation");
+    glNormal3f(0, 1, 0); // plants have no normals of their own: face up
     vegetation(w, k);
   }
   glEndList();
