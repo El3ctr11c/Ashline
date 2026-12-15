@@ -50,6 +50,9 @@ struct HudView {
 };
 void drawHud(const HudView &view);
 
+// The OpenGL texture of block b (chunks.cpp); 0 if it has none (yet).
+GLuint blockTexture(int b);
+
 // --- textures.cpp
 // ------------------------------------------------------------- Paints block
 // b's 16x16 pixel-art texture as RGB bytes.

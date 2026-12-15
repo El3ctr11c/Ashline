@@ -28,6 +28,8 @@ static void upload(int b, const unsigned char *pix) {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 }
 
+GLuint blockTexture(int b) { return b > 0 && b < Count ? tex[b] : 0; }
+
 // Paints every block's pixel-art texture (textures.cpp) and uploads it.
 static void textures() {
   glGenTextures(Count, tex);

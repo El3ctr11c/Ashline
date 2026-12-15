@@ -4,6 +4,7 @@
 //  Drawn after the 3D scene with an orthographic projection in which one
 //  unit is one pixel and (0, 0) is the top-left corner of the window.
 #include "render_parts.hpp"
+#include <SDL3/SDL_timer.h>
 using namespace std;
 
 static string machineInfo(const Machine &m) {
@@ -306,6 +307,47 @@ static void statRow(const char *(&rows)[Rows], int x, int y, double value,
   }
 }
 
+// A block drawn as a little cube seen from above, its texture on the top
+// and two sides (the sides darker, as if lit from above). (cx, cy) is the
+// centre of the picture and `size` its half-height.
+static void blockIcon(int b, float cx, float cy, float size, float bright) {
+  GLuint texture = blockTexture(b);
+  if (!texture) { // no texture: a plain square of the item's colour
+    rect(cx - size * .7f, cy - size * .7f, size * 1.4f, size * 1.4f, swatch(b));
+    return;
+  }
+  float s = size, w = size * .87f; // half-width of a cube seen this way
+  struct Face {
+    float shade, corner[4][2];
+  } faces[] = {
+      {1.f,
+       {{cx, cy - s}, {cx + w, cy - s / 2}, {cx, cy}, {cx - w, cy - s / 2}}},
+      {.78f,
+       {{cx - w, cy - s / 2}, {cx, cy}, {cx, cy + s}, {cx - w, cy + s / 2}}},
+      {.6f,
+       {{cx, cy}, {cx + w, cy - s / 2}, {cx + w, cy + s / 2}, {cx, cy + s}}},
+  };
+  const float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+  glEnable(GL_TEXTURE_2D);
+  glBindTexture(GL_TEXTURE_2D, texture);
+  glBegin(GL_QUADS);
+  for (auto &f : faces) {
+    glColor4f(f.shade * bright, f.shade * bright, f.shade * bright, 1);
+    for (int k = 0; k < 4; k++) {
+      glTexCoord2fv(uv[k]);
+      glVertex2fv(f.corner[k]);
+    }
+  }
+  glEnd();
+  glDisable(GL_TEXTURE_2D);
+}
+
+// Text with a 1-pixel dark shadow, readable over any picture.
+static void shadowed(int x, int y, const string &text, int c, int s = 2) {
+  label(x + s / 2 + 1, y + s / 2 + 1, text, 0x0b0f10, s);
+  label(x, y, text, c, s);
+}
+
 void drawHud(const HudView &v) {
   // Unpack the view so the code below can use short local names.
   Game &g = v.g;
@@ -552,10 +594,31 @@ void drawHud(const HudView &v) {
       rect(l - 2, t, 3, 70, gold);
       rect(l + 68, t, 3, 70, gold);
     }
-    rect(l + 8, t + 11, 18, 18, palette[b]);
-    label(l + 35, t + 13, to_string(p.bag[b]), cream);
-    label(l + 6, t + 41, blockNames[b], active ? gold : cream);
-    label(l + 6, t + 59, to_string(i), 0x9aa7a2, 1);
+    // Just the picture and how many: empty slots are dimmed, no number.
+    int have = p.creative ? 1 : p.bag[b];
+    blockIcon(b, l + 34.5f, t + 33, 21, have ? 1 : .35f);
+    if (!p.creative && have) {
+      string n = to_string(have);
+      shadowed(l + 64 - 12 * int(n.size()), t + 50, n, cream);
+    }
+  }
+  // When you pick another slot, its name shows above the hotbar for a
+  // moment and then goes away.
+  {
+    static int shownSlot = -1;
+    static Uint64 changedAt = 0;
+    Uint64 now = SDL_GetTicks();
+    if (p.in.slot != shownSlot) {
+      shownSlot = p.in.slot;
+      changedAt = now;
+    }
+    if (now - changedAt < 1500 && tool == Tool::None && p.in.slot > 0 &&
+        p.in.slot < Count) {
+      string n = blockNames[p.in.slot];
+      int half = 6 * n.size();
+      rect(cx - half - 8, barTop - 92, 2 * half + 16, 24, ink, .75);
+      label(cx - half, barTop - 87, n, cream);
+    }
   }
   if (tool != Tool::None) {
     rect(cx - 155, strip - 36, 310, 28, ink, .91);
