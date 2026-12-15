@@ -1,0 +1,224 @@
+// ===========================================================================
+//  scenarios.cpp  —  which world to open, and how preset worlds begin
+// ===========================================================================
+//  Normal play just loads a save. The preset worlds (relay yard, creative
+//  lab, ...) additionally build a demo the first time they are opened, and
+//  "capture" scenes put the camera somewhere specific for screenshots and
+//  smoke tests (see README for the list).
+#include "client.hpp"
+#include <filesystem>
+using namespace std;
+
+Launch parseLaunch(int argc, char **argv) {
+  Launch l;
+  if (argc > 1)
+    l.choice = argv[1];
+  l.online = l.choice == "join";
+  l.capture = l.choice == "capture";
+  if (l.capture && argc > 3)
+    l.scene = argv[3];
+  if (l.online) {
+    if (argc < 4)
+      throw runtime_error("join IPv4 NAME [PORT]");
+    l.host = argv[2];
+    l.name = argv[3];
+    if (argc > 4)
+      l.port = stoi(argv[4]);
+  } else if (argc > 2)
+    l.seed = stoi(argv[2]);
+  return l;
+}
+
+// Save file for each preset, or the file named on the command line.
+static string worldFile(const Launch &l) {
+  if (l.capture)
+    return ":memory:"; // SQLite's throwaway in-memory database
+  for (auto [flag, file] : {pair{"--atlas", "atlas.db"},
+                            {"--front", "front.db"},
+                            {"--river", "river.db"},
+                            {"--relay", "relay.db"},
+                            {"--lab", "lab.db"},
+                            {"--workshop", "workshop.db"}})
+    if (l.choice == flag)
+      return file;
+  return l.choice; // a file name, or "solo.db" from the title screen
+}
+
+Scenario describeScenario(const Launch &l) {
+  Scenario s;
+  s.file = worldFile(l);
+  s.firstVisit = !filesystem::exists(s.file);
+  s.tutorial =
+      l.choice == "--relay" || l.scene == "relay" || l.scene == "storm";
+  s.startLab = (l.choice == "--lab" && s.firstVisit) || l.scene == "lab" ||
+               l.scene == "power";
+  s.startFactory = s.startLab || (l.choice == "--workshop" && s.firstVisit) ||
+                   l.scene == "factory" || l.scene == "inventory";
+  return s;
+}
+
+ClientState initialClientState(const Launch &l, const Scenario &s) {
+  ClientState c;
+  if (l.online) {
+    c.id = l.name;
+    c.ready = false; // wait for the server's first snapshot
+  }
+  c.tool = s.tutorial ? Tool::Wiring : Tool::None;
+  c.menu = l.scene == "power"       ? Sequencer
+           : l.scene == "inventory" ? Generator
+                                    : 0;
+  // New players get the controls panel; demos and captures start clean.
+  c.help = !s.tutorial && !s.startLab && l.choice != "--lab" &&
+           l.choice != "--workshop" && l.choice != "--front" && !l.capture &&
+           l.scene != "factory";
+  return c;
+}
+
+// --- Preset worlds
+// ------------------------------------------------------------
+
+// Relay yard: a two-switch AND circuit to learn wiring.
+static void setupRelayYard(Game &g, Player &p, const Launch &l) {
+  g.w.relayYard();
+  p.creative = true;
+  p.x = .5;
+  p.y = 20.65;
+  p.z = 4.1;
+  p.in.pitch = -.49;
+  g.clock = l.scene == "storm" ? 9100 : 1200;
+}
+
+// Workshop or creative lab: machines pre-built and run for 14 seconds so
+// the factory is already busy, plus a pack of materials.
+static void setupFactory(Game &g, Player &p, bool lab) {
+  if (lab)
+    g.w.showcase();
+  else
+    g.w.workshop();
+  p.z = 3.6;
+  p.in.pitch = -.23;
+  if (lab) {
+    p.creative = true;
+    p.x = -1.5;
+    p.y = 21.8;
+    p.z = 5.6;
+    p.in.yaw = -.14;
+    p.in.pitch = -.34;
+  }
+  p.bag[Log] = 10;
+  p.bag[Plank] = 24;
+  p.bag[IronOre] = 14;
+  p.bag[Rock] = 32;
+  p.bag[Ingot] = 6;
+  p.bag[Plate] = 2;
+  for (int i = 1; i <= 14; i++)
+    g.w.runFactory(i * 60);
+  g.clock = 840;
+}
+
+// --- Capture scenes
+// -----------------------------------------------------------
+
+// "pit": a fixed excavation straddling a chunk border, made with ordinary
+// terrain edits, to check that dug terrain is seamless.
+static void digTestPit(Game &g, Player &p) {
+  for (int x = -4; x <= 3; x++)
+    for (int z = -8; z < 0; z++)
+      for (int y = 14; y <= 19; y++)
+        if (pow(x + .5, 2) + pow(z + 4.5, 2) + pow((y - 19) * .82, 2) < 10)
+          g.w.put({x, y, z}, Air);
+  p.z = 1.7;
+  p.in.pitch = -.55;
+}
+
+// Applies every camera placement a launch asks for. Several can apply in
+// sequence (e.g. a preset followed by a capture scene).
+static void placeCamera(Game &g, Player &p, const Launch &l,
+                        const Scenario &s) {
+  const string &scene = l.scene;
+  bool river = l.choice == "--river" && s.firstVisit;
+  if (river || scene == "river" || scene == "rain" || scene == "title") {
+    p.creative = true;
+    p.x = 19;
+    p.y = 21;
+    p.z = -6;
+    p.in.yaw = .38;
+    p.in.pitch = -.29;
+    g.clock = scene == "rain" ? 9100 : 2000;
+  }
+  if (scene == "title")
+    p.in.yaw = .16;
+  if (scene == "moon" || scene == "sky" || scene == "sunset") {
+    p.creative = true;
+    p.y = 25;
+    p.in.pitch = scene == "sky" ? 1.52 : .39;
+    g.clock = scene == "moon" ? 36000 : scene == "sky" ? 2400 : 16200;
+    if (scene == "sunset")
+      p.in.yaw = 1.4;
+  }
+  // Sky Front and Atlas start beside the airships.
+  bool newFleet =
+      (l.choice == "--front" || l.choice == "--atlas") && s.firstVisit;
+  if (newFleet || scene == "airship" || scene == "helm" || scene == "chase") {
+    p.creative = true;
+    p.x = .5;
+    p.z = newFleet ? 5 : 20;
+    p.y = newFleet ? 25 : 32;
+    p.in.pitch = newFleet ? .55 : .16;
+    g.clock = 2150;
+    if (scene == "helm" || scene == "chase") {
+      p.z = 5;
+      p.in.action = Action::Helm; // board the airship right away
+      p.step(g.w, g.people);
+      p.in.yaw = 0;
+      p.in.pitch = -.25;
+    }
+  }
+  if (scene == "snow" || scene == "desert" || scene == "mountains" ||
+      scene == "meadow") {
+    p.creative = true;
+    p.x = scene == "desert" ? 134 : scene == "mountains" ? -164 : 0;
+    p.z = scene == "snow"        ? -134
+          : scene == "meadow"    ? 178
+          : scene == "mountains" ? 42
+                                 : 14;
+    p.y = scene == "mountains" ? 45
+          : scene == "desert"  ? 25
+          : scene == "snow"    ? 36
+                               : 32;
+    p.in.pitch = scene == "mountains" ? -.11 : -.27;
+    g.clock = 3800;
+  }
+  if (scene == "stag") {
+    p.creative = true;
+    p.x = 9;
+    p.z = -4;
+    p.y = g.w.height(9, -4) + 1;
+    p.in.yaw = 1.96;
+    p.in.pitch = -.13;
+    g.clock = 0;
+  }
+}
+
+void startLocalGame(Game &g, unique_ptr<Store> &db, const Launch &l,
+                    const Scenario &s, const string &id) {
+  db = make_unique<Store>(s.file, g, l.seed);
+  auto &p = g.people[id];
+  p = db->load(id);
+  if (p.helm >= 0)
+    p.disembark(g.w); // never resume mid-flight
+  if (s.tutorial && (l.choice != "--relay" || s.firstVisit)) {
+    setupRelayYard(g, p, l);
+    db->save(g);
+  }
+  if (s.startFactory) {
+    setupFactory(g, p, s.startLab);
+    db->save(g);
+  }
+  if (l.scene == "pit")
+    digTestPit(g, p);
+  g.w.raids = l.choice == "--front" || l.scene == "airship"; // Sky Front
+  placeCamera(g, p, l, s);
+  while (p.blocked(g.w)) // never start inside a wall
+    p.y++;
+}
