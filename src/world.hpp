@@ -80,6 +80,30 @@ struct Animal {
 struct Threat {
   double x, z, radius;
 };
+// An animal that has been hit and is still alive. It panics, running from
+// where the blow came from, for PanicTicks; its wounds heal after
+// HealTicks without another hit (World::advance).
+struct Wound {
+  double health;       // what it has left, out of maxHealth()
+  int since;           // tick of the last hit
+  double fromX, fromZ; // where the attacker stood
+};
+constexpr int PanicTicks = 300, HealTicks = 1800;
+// How hard an animal is to bring down: a bare-handed punch does 1.
+inline double maxHealth(Species k) {
+  switch (k) {
+  case Species::Cow:
+  case Species::Pig:
+    return 10;
+  case Species::Deer:
+  case Species::Sheep:
+    return 8;
+  case Species::Rabbit:
+    return 3;
+  default: // squirrels and birds
+    return 2;
+  }
+}
 struct Fallen { // a hunted animal lying on the ground
   Point feet;
   int since;          // tick it was hunted; it disappears after a while
@@ -141,6 +165,7 @@ enum class Cue : int {
   Oink = 41,
   Baa = 42,
   Chitter = 43,
+  Punch = 47, // a fist (or blade) striking an animal
   // Airships.
   Cannon = 44, // a deck cannon fires
   Clank = 45,  // taking a station, loading fuel, fitting a battery
@@ -323,6 +348,10 @@ struct World {
   std::map<Cell, Fallen> fallen; // hunted animals, by Animal::id
   bool faunaChanged = false;     // `fallen` not yet saved / sent
   void hunt(const Animal &a);
+  std::map<Cell, Wound> wounds; // hurt but alive, by Animal::id
+  // Hit an animal for `damage`; the attacker stood at (x, z). Returns true
+  // if that killed it (it is then in `fallen`).
+  bool hurt(const Animal &a, double damage, double x, double z);
   // What kind of animal animal n of region (i, j) is.
   Species species(int i, int j, int n) const;
   std::vector<Flight> flights;

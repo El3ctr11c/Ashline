@@ -351,6 +351,13 @@ string wildlifeState(const World &w) {
       s << " " << x;
     s << " " << v.since << " " << v.taken;
   }
+  // W: animals that are hurt (and so maybe panicking), with their health.
+  s << " W " << w.wounds.size();
+  for (auto &[id, v] : w.wounds) {
+    for (int n : id)
+      s << " " << n;
+    s << " " << v.health << " " << v.since << " " << v.fromX << " " << v.fromZ;
+  }
   return s.str();
 }
 bool readWildlife(istream &s, World &w) {
@@ -366,6 +373,22 @@ bool readWildlife(istream &s, World &w) {
       return false;
     saved[id] = v;
   }
+  map<Cell, Wound> hurt;
+  string tag;
+  if (s >> tag) { // older saves end here
+    if (tag != "W" || !(s >> n) || n > 100000)
+      return false;
+    for (size_t i = 0; i < n; i++) {
+      Cell id;
+      Wound v;
+      if (!(s >> id[0] >> id[1] >> id[2] >> v.health >> v.since >> v.fromX >>
+            v.fromZ) ||
+          !(v.health > 0 && v.health <= 10))
+        return false;
+      hurt[id] = v;
+    }
+  }
   w.fallen = move(saved);
+  w.wounds = move(hurt);
   return true;
 }

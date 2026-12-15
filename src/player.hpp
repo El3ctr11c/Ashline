@@ -39,6 +39,8 @@ struct Player {
   void survivalAction(World &w, Action action, Cell hit,
                       const std::map<std::string, Player> &people);
   bool findAnimal(World &w, double range, Animal &out) const;
+  bool punch(World &w); // bare hands: hit the animal in front (field.cpp)
+  void butcher(World &w, const Animal &carcass);
   void fieldAction(World &w, Action action);
 
   // --- Machines and wiring (factory.cpp, wiring.cpp) ----------------------

@@ -317,6 +317,8 @@ void Player::act(World &w, Action a, const map<string, Player> &people) {
   cooldown = 8;
   if (useInventory(a))
     return;
+  if (a == Action::Primary && punch(w)) // an animal in front: hit it
+    return;
 
   // Everything below acts on the block the player is looking at.
   Cell p, q; // p: the block looked at; q: the free cell in front of it

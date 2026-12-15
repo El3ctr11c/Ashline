@@ -194,4 +194,75 @@ int main() {
             }
     CHECK(seen > 50); // there are still animals near the shore
   }
+
+  // At most one squirrel in a region, and only in some wooded ones.
+  {
+    World woods;
+    woods.richTerrain = woods.groves = woods.coasts = woods.climate = true;
+    set<Cell> seenIds;
+    map<pair<int, int>, int> squirrels;
+    int regions = 0;
+    for (int x = -400; x <= 400; x += 52)
+      for (int z = -400; z <= 400; z += 52, regions++)
+        for (auto &a : woods.wildlife(x, z, 0))
+          if (a.species() == Species::Squirrel && seenIds.insert(a.id).second)
+            squirrels[{a.id[0], a.id[1]}]++;
+    for (auto &[region, n] : squirrels)
+      CHECK(n == 1);
+    CHECK(!squirrels.empty() && int(squirrels.size()) < regions / 3);
+  }
+
+  // Punching: animals have health, panic when hit, and heal in time.
+  {
+    Game farm;
+    auto &w2 = farm.w;
+    auto &boxer = farm.people["Ty"];
+    auto herd = w2.wildlife(9, -4, 0);
+    auto deer = find_if(herd.begin(), herd.end(), [](auto &a) {
+      return a.species() == Species::Deer && !a.young();
+    });
+    CHECK(deer != herd.end());
+    auto aimAt = [&](const Animal &a) {
+      // Stand 2 m south of it, on its level, and look at its middle.
+      boxer.x = a.feet[0];
+      boxer.z = a.feet[2] + 2;
+      boxer.y = a.feet[1];
+      boxer.in.yaw = 0;
+      boxer.in.pitch = atan2(.83 - 1.6, 2.);
+    };
+    auto punchOnce = [&] {
+      boxer.cooldown = 0;
+      boxer.in.action = Action::Primary;
+      boxer.step(w2, farm.people);
+    };
+    aimAt(*deer);
+    punchOnce();
+    CHECK(boxer.fx == Cue::Punch && w2.wounds.contains(deer->id) &&
+          w2.wounds.at(deer->id).health == maxHealth(Species::Deer) - 1);
+    // It panics: within a couple of seconds it has run well away.
+    for (int t = 1; t <= 120; t++) {
+      w2.time = t;
+      farm.watchPlayers();
+    }
+    CHECK(hypot(w2.scared[deer->id].dx, w2.scared[deer->id].dz) > 6);
+    // The panic and the wound travel with the wildlife state.
+    {
+      World copy;
+      istringstream line(wildlifeState(w2));
+      CHECK(readWildlife(line, copy) && copy.wounds.size() == 1 &&
+            copy.wounds.at(deer->id).health == maxHealth(Species::Deer) - 1);
+    }
+    // Wounds heal after a while without another hit.
+    w2.advance(HealTicks + 60);
+    CHECK(w2.wounds.empty());
+    // Enough punches bring it down, and punching the body takes its meat.
+    w2.scared.clear();
+    w2.time = 0;
+    for (int i = 0; i < maxHealth(Species::Deer); i++)
+      punchOnce();
+    CHECK(w2.fallen.contains(deer->id) && !w2.wounds.contains(deer->id));
+    int meat = boxer.meat;
+    punchOnce();
+    CHECK(boxer.meat == meat + 3 && w2.fallen.at(deer->id).taken);
+  }
 }

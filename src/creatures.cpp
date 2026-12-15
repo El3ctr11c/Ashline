@@ -43,9 +43,13 @@ void furTexture() {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 }
 
+// 0 to 1: how red the animal being drawn flashes from a fresh hit.
+static double hurtFlash = 0;
 void tint(int c, double shade) {
-  glColor3d((c >> 16 & 255) * shade / 255, (c >> 8 & 255) * shade / 255,
-            (c & 255) * shade / 255);
+  double r = (c >> 16 & 255) * shade / 255, g = (c >> 8 & 255) * shade / 255,
+         b = (c & 255) * shade / 255;
+  glColor3d(r + (1 - r) * hurtFlash * .8, g * (1 - .6 * hurtFlash),
+            b * (1 - .6 * hurtFlash));
 }
 
 // A box centred on (x, y, z), w wide (x), h high (y) and d deep (z).
@@ -482,6 +486,11 @@ void wildlife(Game &g, const Player &p, double clock) {
     glRotated(a.heading * 57.29578, 0, 1, 0);
     double t = clock / 60.; // seconds
     Species kind = a.species();
+    // Flash red for a third of a second after each hit.
+    auto wound = g.w.wounds.find(a.id);
+    hurtFlash = wound == g.w.wounds.end()
+                    ? 0
+                    : max(0., 1 - age(int(clock), wound->second.since) / 20.);
     if (a.dead) { // lying on its side
       double hip = kind == Species::Deer    ? .95
                    : kind == Species::Cow   ? .95
@@ -516,5 +525,6 @@ void wildlife(Game &g, const Player &p, double clock) {
     }
     glPopMatrix();
   }
+  hurtFlash = 0;
   glDisable(GL_TEXTURE_2D);
 }

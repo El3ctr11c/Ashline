@@ -112,6 +112,25 @@ void Effects::update(Game &g, string id) {
   pz = p.z;
   started = true;
 
+  // A hurt animal cries out (in a higher voice) as soon as it is hit.
+  for (auto &[id, wound] : g.w.wounds) {
+    auto [it, fresh] = hurtHeard.try_emplace(id, wound.since);
+    if (!fresh && it->second == wound.since)
+      continue;
+    it->second = wound.since;
+    Species k = g.w.species(id[0], id[1], id[2]);
+    Cue call = k == Species::Cow        ? Cue::Moo
+               : k == Species::Pig      ? Cue::Oink
+               : k == Species::Sheep    ? Cue::Baa
+               : k == Species::Squirrel ? Cue::Chitter
+                                        : Cue::None;
+    if (call == Cue::None)
+      continue;
+    auto [pan, gain] = spatial(cellAt({wound.fromX, p.y + 1, wound.fromZ}));
+    cue(call, pan, sqrt(gain), id[2] == 3 ? 1.8f : 1.25f);
+  }
+  erase_if(hurtHeard, [&](auto &e) { return !g.w.wounds.contains(e.first); });
+
   // Animal calls: a few times a second, each nearby cow, pig, sheep or
   // squirrel may call out, more often when spooked. Calls come from where
   // the animal is, and the young sound higher.
@@ -130,9 +149,11 @@ void Effects::update(Game &g, string id) {
         continue;
       // Chance per check: about one call every 20 s each when calm (pigs
       // and squirrels chatter more), every 2 s when fleeing.
-      double chance = a.activity == Activity::Fleeing               ? .12
-                      : k == Species::Pig || k == Species::Squirrel ? .02
-                                                                    : .012;
+      double chance = k == Species::Squirrel
+                          ? (a.activity == Activity::Fleeing ? .03 : .005)
+                      : a.activity == Activity::Fleeing ? .12
+                      : k == Species::Pig               ? .02
+                                                        : .012;
       if (roll(rng) > chance)
         continue;
       auto [pan, gain] =
@@ -260,6 +281,10 @@ void Effects::update(Game &g, string id) {
               (.42 * sin(tau * (38 * t + 3 * (1 - exp(-30 * t)))) +
                .45 * wind) *
                   exp(-5.5 * t);
+          break;
+        case Cue::Punch: // a dull thump
+          a = (.45 * sin(tau * (95 - 40 * t) * t) + .3 * wind) * exp(-28 * t) +
+              .18 * noise * exp(-80 * t);
           break;
         case Cue::Clank: // struck iron: partials that don't line up
           a = (.16 * sin(tau * 523 * t) + .11 * sin(tau * 1371 * t) +

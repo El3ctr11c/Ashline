@@ -69,10 +69,29 @@ void Game::watchPlayers() {
 // jump. With no threat, the offset walks back to 0 at 1.5 m/s.
 void World::scareAnimals() {
   constexpr double Run = 6. / TicksPerSecond, Return = 1.5 / TicksPerSecond;
+  // A hurt animal panics: it runs from a point that wanders round where
+  // it was hit from, so it zig-zags away instead of fleeing straight.
+  auto panic = [&](const Cell &id, Threat &out) {
+    auto it = wounds.find(id);
+    if (it == wounds.end() || age(time, it->second.since) >= PanicTicks)
+      return false;
+    double t = age(time, it->second.since), phase = id[2] * 1.7 + id[0];
+    out = {it->second.fromX + 6 * sin(t * .045 + phase),
+           it->second.fromZ + 6 * cos(t * .031 + phase), 20};
+    return true;
+  };
+  vector<Threat> near = threats; // where to look for animals to move
+  for (auto &[id, wound] : wounds)
+    if (age(time, wound.since) < PanicTicks)
+      near.push_back({wound.fromX, wound.fromZ, 0});
   set<Cell> seen;
-  for (auto &threat : threats)
+  for (auto &threat : near)
     for (auto &a : wildlife(threat.x, threat.z, time, false)) {
-      if (a.bird() || a.dead || !seen.insert(a.id).second)
+      if (a.bird() || a.dead)
+        continue;
+      Threat own;
+      bool panicking = panic(a.id, own);
+      if ((!panicking && threats.empty()) || !seen.insert(a.id).second)
         continue;
       auto &s = scared[a.id];
       // Where it is now, and how hard each threat inside its radius pushes
@@ -80,7 +99,10 @@ void World::scareAnimals() {
       // still rather than walking back in.
       double x = a.feet[0] + s.dx, z = a.feet[2] + s.dz, pushX = 0, pushZ = 0;
       bool wary = false;
-      for (auto &t : threats) {
+      vector<Threat> fears = threats;
+      if (panicking)
+        fears.push_back(own);
+      for (auto &t : fears) {
         double ax = x - t.x, az = z - t.z, d = max(.1, hypot(ax, az)),
                shy = t.radius * (a.small() ? .8 : 1);
         wary |= d < shy + 2;
@@ -197,7 +219,9 @@ vector<Animal> World::wildlife(double px, double pz, int tick,
           continue;
         }
         Species kind = animal.kind;
-        if (kind == Species::Squirrel && !wooded)
+        // At most one squirrel, in about half the wooded regions.
+        if (kind == Species::Squirrel &&
+            (!wooded || n == 12 || animalHash({i, j, 0}, 31, seed) % 2))
           continue;
         bool small = animal.small();
         // Slot lengths divide the day, so the loop joins up at midnight.
@@ -362,6 +386,23 @@ bool Player::findAnimal(World &w, double range, Animal &out) const {
   }
   return found;
 }
+bool World::hurt(const Animal &a, double damage, double x, double z) {
+  if (a.dead || fallen.contains(a.id))
+    return false;
+  auto [it, fresh] =
+      wounds.try_emplace(a.id, Wound{maxHealth(a.species()), time, x, z});
+  auto &wound = it->second;
+  wound.health -= damage;
+  wound.since = time;
+  wound.fromX = x;
+  wound.fromZ = z;
+  faunaChanged = true;
+  if (wound.health > 0)
+    return false;
+  wounds.erase(it);
+  hunt(a);
+  return true;
+}
 void World::hunt(const Animal &a) {
   if (fallen.contains(a.id))
     return;
@@ -373,6 +414,43 @@ void World::hunt(const Animal &a) {
   }
   fallen[a.id] = {ground, time, false};
   faunaChanged = true;
+}
+// Take the meat from a carcass (once).
+void Player::butcher(World &w, const Animal &a) {
+  auto &rem = w.fallen.at(a.id);
+  if (rem.taken)
+    return;
+  rem.taken = true;
+  Species k = a.species();
+  meat += k == Species::Cow                         ? 4
+          : k == Species::Deer || k == Species::Pig ? 3
+          : k == Species::Sheep                     ? 2
+                                                    : 1;
+  w.faunaChanged = true;
+}
+// A bare-handed punch at the animal in front, if there is one within
+// reach (and nearer than any block): 1 damage, and it panics. Punching a
+// carcass takes its meat. Returns false if there was no animal to hit.
+bool Player::punch(World &w) {
+  Animal a;
+  if (!findAnimal(w, 3.2, a))
+    return false;
+  Cell hit, before;
+  if (target(w, hit, before, 3.2)) {
+    double block =
+               hypot(hit[0] + .5 - x, hit[1] + .5 - (y + 1.6), hit[2] + .5 - z),
+           animal =
+               hypot(a.feet[0] - x, a.feet[1] + .5 - (y + 1.6), a.feet[2] - z);
+    if (block + .5 < animal)
+      return false; // the block is in the way: mine it instead
+  }
+  if (a.dead)
+    butcher(w, a);
+  else
+    w.hurt(a, 1, x, z);
+  cooldown = 20;
+  emit(Cue::Punch, cellAt({a.feet[0], a.feet[1] + .5, a.feet[2]}));
+  return true;
 }
 void Player::fieldAction(World &w, Action action) {
   // Cooking is free beside a lit campfire; elsewhere it burns a log.
@@ -398,7 +476,7 @@ void Player::fieldAction(World &w, Action action) {
       return;
     Animal animal;
     if (findAnimal(w, 3.5, animal) && !animal.dead)
-      w.hunt(animal);
+      w.hurt(animal, 6, x, z);
     toolDelay = 26;
     emit(Cue::Sword, feet());
     return;
@@ -410,7 +488,7 @@ void Player::fieldAction(World &w, Action action) {
   if (action == Action::Spear) {
     Animal animal;
     if (findAnimal(w, SpearRange, animal) && !animal.dead)
-      w.hunt(animal);
+      w.hurt(animal, 8, x, z);
     toolDelay = 36;
     emit(Cue::Spear, feet());
     return;
@@ -421,7 +499,7 @@ void Player::fieldAction(World &w, Action action) {
     toolDelay = 72;
     if (findAnimal(w, RifleRange, animal)) {
       if (!animal.dead)
-        w.hunt(animal);
+        w.hurt(animal, 12, x, z);
     } else if (target(w, hit, before, RifleRange) && hit[1] > 0 &&
                hit[1] < WorldHeight && w.get(hit) != Air) {
       // A blast can collapse nearby structures. Only edit the struck cell.
@@ -436,19 +514,10 @@ void Player::fieldAction(World &w, Action action) {
     Animal a;
     if (!findAnimal(w, 3., a))
       return;
-    if (a.dead) {
-      auto &rem = w.fallen.at(a.id);
-      if (rem.taken)
-        return;
-      rem.taken = true;
-      Species k = a.species();
-      meat += k == Species::Cow                         ? 4
-              : k == Species::Deer || k == Species::Pig ? 3
-              : k == Species::Sheep                     ? 2
-                                                        : 1;
-      w.faunaChanged = true;
-    } else
-      w.hunt(a);
+    if (a.dead)
+      butcher(w, a);
+    else
+      w.hurt(a, 4, x, z);
     toolDelay = 24;
     emit(Cue::Knife, feet());
     return;
@@ -470,6 +539,10 @@ void Player::fieldAction(World &w, Action action) {
 }
 void World::advance(int tick) {
   time = tick;
+  if (tick % 60 == 0 && erase_if(wounds, [&](auto &v) {
+        return age(tick, v.second.since) >= HealTicks;
+      }))
+    faunaChanged = true;
   if (tick % 60 == 0 && erase_if(fallen, [&](auto &v) {
         return age(tick, v.second.since) >= 10800;
       }))
