@@ -8,7 +8,9 @@ class Effects {
     Cue type;
     float pan, gain;
     int frame = 0;
+    float pitch = 1; // animal calls: young ones are higher
   };
+  double nextCall = 0; // time of the next check for animal calls
   std::vector<Voice> voices;
   std::map<std::string, int> last;
   SDL_AudioStream *stream = nullptr;
@@ -31,6 +33,6 @@ public:
   void toggle();
   void close();
   ~Effects() { close(); }
-  void cue(Cue type, float pan = 0, float gain = 1);
+  void cue(Cue type, float pan = 0, float gain = 1, float pitch = 1);
   void update(Game &g, std::string id);
 };

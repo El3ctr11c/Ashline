@@ -54,23 +54,27 @@ bool hasRecipe(int type); // can `type` be built from materials?
 // seed, the clock and nearby players, so the server and every client agree
 // without sending positions. Only hunted ones are remembered
 // (World::fallen).
-enum class Species { Deer, Rabbit, Bird };
+// Each region's herd (animals 0-3) is one of Deer, Pig, Cow or Sheep,
+// picked from the land it lives on (World::herdSpecies). Then come two
+// rabbits, five birds and, in woods, two squirrels.
+enum class Species { Deer, Rabbit, Bird, Pig, Cow, Sheep, Squirrel };
 enum class Activity { Grazing, Walking, Fleeing, Flying, Perched };
-constexpr int AnimalsPerRegion = 11; // 4 deer, 2 rabbits, 5 birds
+constexpr int AnimalsPerRegion = 13;
 struct Animal {
   Cell id; // {region x, region z, number in region}
   Point feet;
   double heading;
   bool dead = false;
   Activity activity = Activity::Grazing;
-  double speed = 0; // metres per second, for animation
-  Species species() const {
-    return id[2] < 4   ? Species::Deer
-           : id[2] < 6 ? Species::Rabbit
-                       : Species::Bird;
+  double speed = 0;             // metres per second, for animation
+  Species kind = Species::Deer; // set by World::wildlife()
+  Species species() const { return kind; }
+  bool bird() const { return kind == Species::Bird; }
+  bool small() const { // rabbits and squirrels: hop, hide, one meat
+    return kind == Species::Rabbit || kind == Species::Squirrel;
   }
-  bool bird() const { return species() == Species::Bird; }
-  bool young() const { return id[2] == 3; } // the fawn
+  bool herd() const { return id[2] < 4; }   // deer, pigs, cows or sheep
+  bool young() const { return id[2] == 3; } // the fawn, calf, lamb or piglet
 };
 // A player animals keep away from: within `radius` metres of (x, z).
 struct Threat {
@@ -124,6 +128,11 @@ enum class Cue : int {
   RifleImpact = 30,
   Spear = 31,
   Sword = 32,
+  // Animal calls (local only: each client hears the animals near it).
+  Moo = 40,
+  Oink = 41,
+  Baa = 42,
+  Chitter = 43,
 };
 // --- Airships (flight.cpp) ------------------------------------------------
 constexpr int PlatesPerAirship = 24; // plates a shipyard needs per ship
@@ -180,9 +189,10 @@ struct World {
   // the seed, and airships that must be built. Off unless a new save
   // switches it on (store.cpp), so tests and old saves keep their terrain.
   bool richTerrain = false;
-  bool groves = false; // terrain v6: sequoias and wildflower valleys
-  bool coasts = false; // terrain v7: oceans, beaches, islands, marsh, savanna
+  bool groves = false;  // terrain v6: sequoias and wildflower valleys
+  bool coasts = false;  // terrain v7: oceans, beaches, islands, marsh, savanna
   bool climate = false; // terrain v8: biomes follow heat, rain and ruggedness
+  bool tallPines = false; // terrain v9: pines 7-9 m tall instead of 5
   bool allowCreative = true;
   bool raids = false; // Sky Front: airships bomb the ground (flight.cpp)
   bool chase = false; // local view preference, never replicated
@@ -286,11 +296,21 @@ struct World {
   std::map<Cell, Fallen> fallen; // hunted animals, by Animal::id
   bool faunaChanged = false;     // `fallen` not yet saved / sent
   void hunt(const Animal &a);
+  // What kind of animal animal n of region (i, j) is.
+  Species species(int i, int j, int n) const;
   std::vector<Flight> flights;
   std::vector<Burst> bursts;
   void advance(int tick); // land projectiles, expire old effects
   void blast(Cell at, int radius);
   void checkSupport(Cell removed); // drop blocks left unsupported
+  // Cutting a tree: the cell `cut` held one of a generated tree's logs.
+  // Takes away every log joined to it at its height or above, and the
+  // leaves around them, and returns how many Log and Redwood blocks came
+  // down. Player-built blocks (in `edits`) are never part of a tree.
+  struct Felled {
+    int logs = 0, redwood = 0;
+  };
+  Felled fellTree(Cell cut);
 
   // --- Airships (flight.cpp) ----------------------------------------------
   std::array<Airship, 2> ships{

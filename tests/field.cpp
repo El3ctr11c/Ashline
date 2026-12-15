@@ -20,6 +20,9 @@ int main() {
        ".db");
   {
     Store db(path.string(), g, 73, true);
+    // These checks shoot down at a deer from 9 m up, which the taller
+    // pines of terrain 9 would be in the way of: use the older trees.
+    w.tallPines = false;
     auto animals = w.wildlife(9, -4, 0);
     auto it = find_if(animals.begin(), animals.end(), [](auto &a) {
       return a.species() == Species::Deer && !a.dead;
@@ -146,7 +149,8 @@ int main() {
   {
     Game again;
     Store db(path.string(), again, 73, true);
-    CHECK(again.clock == g.clock && again.w.sunTime(again.clock) == dayTicks / 2);
+    CHECK(again.clock == g.clock &&
+          again.w.sunTime(again.clock) == dayTicks / 2);
     auto q = db.load("Ada");
     CHECK(q.meat == 2 && q.meals == 1 && again.w.fallen.size() == 1);
     q.food = 10;

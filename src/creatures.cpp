@@ -1,5 +1,6 @@
 // ===========================================================================
-//  creatures.cpp  —  drawing deer, rabbits and birds
+//  creatures.cpp  —  drawing deer, cows, pigs, sheep, rabbits, squirrels
+//                    and birds
 // ===========================================================================
 //  Where animals are and what they are doing comes from World::wildlife()
 //  (field.cpp). This file only draws them.
@@ -281,6 +282,196 @@ void bird(const Animal &a, double t) {
     glPopMatrix();
   }
 }
+// --- Farm animals: cow, pig, sheep -------------------------------------------
+// These three share a body plan: a box of a body on four legs, a head on
+// the front that dips to graze, and a tail. legs() draws the legs; each
+// animal draws its own body, head and tail.
+
+// Four legs hanging from hips `hipY` high, `wide` apart side to side and
+// `long_` apart front to back, each `length` long. Walking, diagonal pairs
+// swing together; running, front then back pair.
+void legs(const Animal &a, double t, double hipY, double wide, double long_,
+          double length, double thick, int coat, int hoof) {
+  double speed = a.dead ? 0 : a.speed;
+  double phase = t * (2.8 + 1.4 * speed), swing = min(30., 10 * speed);
+  bool running = a.activity == Activity::Fleeing;
+  for (int side : {-1, 1})
+    for (int end : {-1, 1}) {
+      bool first = running ? end > 0 : side * end > 0;
+      glPushMatrix();
+      joint(side * wide / 2, hipY, end * long_ / 2,
+            swing * sin(phase + (first ? 0 : M_PI)));
+      box(0, -length / 2, 0, thick, length, thick, coat);
+      box(0, -length + .03, .01, thick * 1.1, .06, thick * 1.2, hoof);
+      glPopMatrix();
+    }
+}
+
+// How far the head dips: down to the grass while grazing, looking up now
+// and then; level while walking; up when fleeing. Degrees, nose down.
+double headDip(const Animal &a, double t) {
+  if (a.dead)
+    return 10;
+  if (a.activity == Activity::Grazing)
+    return 55 - 45 * nowAndThen(t, .35) + 3 * sin(t * 6);
+  return a.activity == Activity::Fleeing ? -10 : 8;
+}
+
+void cow(const Animal &a, double t) {
+  t += a.id[2] * 1.7;
+  bool bull = a.id[2] == 0;
+  // Each herd is black-and-white or brown, picked from its region.
+  bool patched = (a.id[0] * 31 + a.id[1] * 17) & 1;
+  int coat = patched ? 0xe8e4dc
+             : bull  ? 0x5c3720
+                     : 0x7d4a2b,
+      patch = 0x23201f, pale = 0xeee6d8, pink = 0xd9a093, hoof = 0x2a2420;
+  double bob = a.dead ? 0 : .02 * sin(t * 5 * a.speed);
+  glTranslated(0, bob, 0);
+  box(0, .98, 0, .66, .66, 1.3, coat, pale); // body
+  if (patched)                               // black patches on the hide
+    for (int i = 0; i < 4; i++)
+      box((i % 2 ? .312 : -.312), 1.0 + .1 * (i % 3), -.4 + i * .27, .01, .26,
+          .3, patch);
+  if (!bull)
+    box(0, .63, -.28, .24, .1, .26, pink); // udder
+  legs(a, t, .68, .44, .92, .68, .16, coat, hoof);
+  // Tail: hangs from the rump, swishes, with a dark tuft.
+  glPushMatrix();
+  joint(0, 1.24, -.66, 175, 25 * sin(t * 1.3));
+  box(0, .3, 0, .05, .6, .05, coat);
+  box(0, .64, 0, .09, .14, .09, patch);
+  glPopMatrix();
+  // Head: a long skull with a broad pale muzzle, ears out and short horns.
+  glPushMatrix();
+  joint(0, 1.12, .66, headDip(a, t), 10 * sin(t * .5));
+  box(0, 0, .2, .34, .36, .4, coat);
+  box(0, -.08, .43, .3, .22, .14, pink); // muzzle
+  for (int side : {-1, 1}) {
+    box(side * .06, -.07, .505, .06, .05, .01, 0x3a2622); // nostrils
+    box(side * .171, .06, .3, .01, .05, .06, 0x161212);   // eyes
+    glPushMatrix();
+    joint(side * .19, .11, .12, 0, 0, side * (-80 - 20 * nowAndThen(t, 1.4)));
+    box(0, .1, 0, .08, .2, .1, coat, pink); // ears
+    glPopMatrix();
+    glPushMatrix();
+    joint(side * .14, .18, .1, 0, 0, side * -60);
+    box(0, .07, 0, .05, bull ? .22 : .12, .05, 0xe0d3b0); // horns
+    glPopMatrix();
+  }
+  glPopMatrix();
+}
+
+void pig(const Animal &a, double t) {
+  t += a.id[2] * 2.3;
+  bool boar = a.id[2] == 0;
+  // Pink farm pigs, or brown, bristly hogs.
+  bool wild = (a.id[0] * 13 + a.id[1] * 7) % 3 == 0;
+  int coat = wild ? (boar ? 0x4a372c : 0x66503f) : (boar ? 0xd88f86 : 0xe6a59c),
+      snout = wild ? 0x7b6152 : 0xf1b7ae, hoof = 0x3a2c28;
+  box(0, .45, 0, .44, .4, .82, coat); // body
+  box(0, .5, .32, .46, .44, .22, coat);
+  if (wild) // a bristly ridge along the back
+    box(0, .67, .05, .08, .04, .7, 0x2c221c);
+  legs(a, t, .3, .28, .56, .3, .1, coat, hoof);
+  // A curly tail: three little boxes, each turned from the last.
+  glPushMatrix();
+  joint(0, .58, -.41, -40 + 20 * sin(t * 4));
+  for (int i = 0; i < 3; i++) {
+    box(0, 0, -.03, .04, .04, .06, coat);
+    joint(0, 0, -.05, -70);
+  }
+  glPopMatrix();
+  // Head with a flat snout; rooting at the ground while grazing.
+  glPushMatrix();
+  joint(0, .52, .44, headDip(a, t) * .7 + 8 * nowAndThen(t, 2));
+  box(0, 0, .12, .32, .3, .26, coat);
+  box(0, -.04, .29, .17, .13, .08, snout);
+  for (int side : {-1, 1}) {
+    box(side * .04, -.04, .334, .03, .04, .01, 0x5c3b36); // nostrils
+    box(side * .161, .05, .17, .01, .04, .04, 0x161212);  // eyes
+    glPushMatrix();                                       // floppy ears
+    joint(side * .11, .14, .08, 35 + 10 * nowAndThen(t + side, 1.2), 0,
+          side * -20);
+    box(0, .02, .07, .1, .03, .14, coat);
+    glPopMatrix();
+    if (boar) // tusks
+      box(side * .07, -.1, .33, .025, .06, .025, 0xece3cc);
+  }
+  glPopMatrix();
+}
+
+void sheep(const Animal &a, double t) {
+  t += a.id[2] * 1.3;
+  bool ram = a.id[2] == 0, black = a.id[2] == 2 && (a.id[0] + a.id[1]) % 2;
+  int wool = black ? 0x3b3633 : 0xe7e1d1, face = 0x2b2725, leg = 0x2f2a27,
+      hoof = 0x1d1a18;
+  // A woolly body: a big box with a few lumps so it looks fluffy.
+  box(0, .72, 0, .56, .48, .82, wool);
+  for (int i = 0; i < 6; i++)
+    box((i % 3 - 1) * .2, .96 + .02 * (i % 2), -.3 + i * .12, .2, .08, .18,
+        wool);
+  legs(a, t, .5, .32, .58, .5, .08, leg, hoof);
+  box(0, .82, -.44, .14, .14, .08, wool); // stubby tail
+  glPushMatrix();
+  joint(0, .86, .42, headDip(a, t));
+  box(0, .04, .1, .26, .22, .22, wool); // wool cap
+  box(0, -.02, .2, .18, .2, .26, face); // long dark face
+  for (int side : {-1, 1}) {
+    box(side * .091, .03, .24, .01, .03, .04, 0xd8c38a); // eyes
+    glPushMatrix();
+    joint(side * .12, .02, .14, 0, 0, side * -95);
+    box(0, .08, 0, .05, .16, .08, face); // ears stick out sideways
+    glPopMatrix();
+    if (ram) { // horns curling round beside the face
+      glPushMatrix();
+      joint(side * .12, .1, .08, 0, side * 20, 0);
+      for (int i = 0; i < 4; i++) {
+        box(side * .03, 0, 0, .07, .07, .07, 0xc8b590);
+        joint(side * .03, -.03, .04, 50);
+      }
+      glPopMatrix();
+    }
+  }
+  glPopMatrix();
+}
+
+// --- Squirrel ---------------------------------------------------------------
+
+void squirrel(const Animal &a, double t) {
+  int coat = a.id[2] == 11 ? 0x9b5530 : 0x8a6a55, pale = 0xe8d9c2,
+      dark = 0x1b1514;
+  bool moving = a.speed > 0 && !a.dead;
+  t += a.id[2] * 1.9;
+  double hop = moving ? abs(sin(t * 9)) : 0;
+  // Sitting up to nibble, now and then: the body tips back.
+  double sit = moving || a.dead ? 0 : 1 - nowAndThen(t, .5);
+  glTranslated(0, .1 * hop, 0);
+  glRotated(-45 * sit - 10 * hop, 1, 0, 0);
+  box(0, .1, 0, .1, .1, .2, coat, pale); // body
+  for (int side : {-1, 1}) {
+    box(side * .05, .03, -.05, .04, .06, .08, coat);              // haunches
+    box(side * .03, .05 + .03 * sit, .09, .025, .05, .025, coat); // paws
+  }
+  // The bushy tail curls up over the back, swishing.
+  glPushMatrix();
+  joint(0, .11, -.09, 120 + 15 * sin(t * 3));
+  box(0, 0, -.06, .09, .09, .12, coat);
+  joint(0, 0, -.11, -40);
+  box(0, 0, -.06, .11, .11, .13, coat);
+  joint(0, 0, -.11, -40);
+  box(0, 0, -.04, .09, .09, .1, coat);
+  glPopMatrix();
+  glPushMatrix();
+  joint(0, .14, .1, -10 * sit);
+  box(0, .02, .04, .09, .08, .09, coat);
+  box(0, .0, .09, .04, .04, .02, pale);
+  for (int side : {-1, 1}) {
+    box(side * .046, .04, .06, .005, .02, .02, dark);
+    box(side * .03, .08, .02, .025, .05, .02, coat); // ears
+  }
+  glPopMatrix();
+}
 } // namespace
 
 void wildlife(Game &g, const Player &p, double clock) {
@@ -292,18 +483,33 @@ void wildlife(Game &g, const Player &p, double clock) {
     double t = clock / 60.; // seconds
     Species kind = a.species();
     if (a.dead) { // lying on its side
-      double hip = kind == Species::Deer     ? .95
-                   : kind == Species::Rabbit ? .15
-                                             : .06;
+      double hip = kind == Species::Deer    ? .95
+                   : kind == Species::Cow   ? .95
+                   : kind == Species::Sheep ? .7
+                   : kind == Species::Pig   ? .45
+                   : a.small()              ? .13
+                                            : .06;
       glTranslated(0, .2 * hip + .05, 0);
       glRotated(90, 0, 0, 1);
       glTranslated(0, -hip, 0);
     }
+    // The young of a herd are smaller copies.
+    double young = a.young() ? .6 : 1;
     if (kind == Species::Bird)
       bird(a, t);
     else if (kind == Species::Rabbit)
       rabbit(a, t);
-    else {
+    else if (kind == Species::Squirrel)
+      squirrel(a, t);
+    else if (kind != Species::Deer) {
+      glScaled(young, young, young);
+      if (kind == Species::Cow)
+        cow(a, t);
+      else if (kind == Species::Pig)
+        pig(a, t);
+      else
+        sheep(a, t);
+    } else {
       double s = a.young() ? .6 : a.id[2] == 0 ? 1.05 : .9;
       glScaled(s, s, s);
       deer(a, t);

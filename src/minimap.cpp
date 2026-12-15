@@ -166,7 +166,7 @@ void drawMinimap(Game &g, const Player &p, double yaw, int left, int top,
   double sx, sy;
   for (auto &a : w.wildlife(p.x, p.z, g.clock))
     if (!a.bird() && !a.dead && onMap(a.feet[0], a.feet[2], sx, sy))
-      dot(sx, sy, 3, a.species() == Species::Deer ? 0xc98a55 : 0xd8cbb4);
+      dot(sx, sy, 3, a.herd() ? 0xc98a55 : 0xd8cbb4);
   for (auto &[c, m] : w.machines)
     if (m.type == Campfire && m.charge && onMap(c[0] + .5, c[2] + .5, sx, sy))
       dot(sx, sy, 4, 0xff9a3a);

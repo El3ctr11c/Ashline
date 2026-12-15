@@ -82,7 +82,7 @@ void World::scareAnimals() {
       bool wary = false;
       for (auto &t : threats) {
         double ax = x - t.x, az = z - t.z, d = max(.1, hypot(ax, az)),
-               shy = t.radius * (a.species() == Species::Rabbit ? .8 : 1);
+               shy = t.radius * (a.small() ? .8 : 1);
         wary |= d < shy + 2;
         if (d < shy) {
           pushX += ax / d * (shy - d);
@@ -132,6 +132,38 @@ void World::scareAnimals() {
   });
 }
 
+// The herd's species depends on the land around the region's centre: deer
+// in woods, cows and sheep on open grass, sheep on cold slopes, pigs in
+// forests and marshes. Herds round spawn are always deer.
+Species World::species(int i, int j, int n) const {
+  if (n >= 11)
+    return Species::Squirrel;
+  if (n >= 6)
+    return Species::Bird;
+  if (n >= 4)
+    return Species::Rabbit;
+  if (abs(i) <= 1 && abs(j) <= 1)
+    return Species::Deer;
+  unsigned roll = animalHash({i, j, 0}, 77, seed) % 10;
+  switch (biome(i * RegionSize + 7, j * RegionSize - 6)) {
+  case Biome::Forest:
+  case Biome::Sequoia:
+    return roll < 7 ? Species::Deer : Species::Pig;
+  case Biome::Meadow:
+  case Biome::Wildflowers:
+    return roll < 4 ? Species::Cow : roll < 8 ? Species::Sheep : Species::Deer;
+  case Biome::Savanna:
+    return roll < 6 ? Species::Cow : Species::Deer;
+  case Biome::Snow:
+  case Biome::Mountain:
+    return roll < 5 ? Species::Sheep : Species::Deer;
+  case Biome::Marsh:
+    return roll < 6 ? Species::Pig : Species::Deer;
+  default:
+    return Species::Deer;
+  }
+}
+
 vector<Animal> World::wildlife(double px, double pz, int tick,
                                bool withScares) {
   vector<Animal> out;
@@ -149,16 +181,27 @@ vector<Animal> World::wildlife(double px, double pz, int tick,
       Point a = homeAt(k), b = homeAt(k + 1);
       double homeX = lerp(a[0], b[0], hu), homeZ = lerp(a[2], b[2], hu);
 
+      // Squirrels only live where there are trees.
+      Biome land = biome(i * RegionSize + 7, j * RegionSize - 6);
+      bool wooded = land == Biome::Forest || land == Biome::Sequoia ||
+                    land == Biome::Snow || land == Biome::Marsh;
       for (int n = 0; n < AnimalsPerRegion; n++) {
         Animal animal{{i, j, n}, {}, 0};
+        animal.kind = species(i, j, n);
         if (auto it = fallen.find(animal.id); it != fallen.end()) {
-          if (!it->second.taken)
-            out.push_back({animal.id, it->second.feet, 1., true});
+          if (!it->second.taken) {
+            Animal body{animal.id, it->second.feet, 1., true};
+            body.kind = animal.kind;
+            out.push_back(body);
+          }
           continue;
         }
-        Species kind = animal.species();
+        Species kind = animal.kind;
+        if (kind == Species::Squirrel && !wooded)
+          continue;
+        bool small = animal.small();
         // Slot lengths divide the day, so the loop joins up at midnight.
-        int slot = kind == Species::Rabbit ? 600
+        int slot = small                   ? 600
                    : kind == Species::Bird ? 1800
                                            : array{900, 1200, 1440, 1800}[n];
         int offset = animalHash(animal.id, 99, seed) % slot;
@@ -166,12 +209,13 @@ vector<Animal> World::wildlife(double px, double pz, int tick,
             slots = dayTicks / slot;
         double u = double(t % slot) / slot; // 0..1 through this slot
         auto spot = [&](int which) {
-          double range = kind == Species::Rabbit ? 5 : 7;
-          // Rabbits keep their own burrow a little away from the herd.
-          double cx = kind == Species::Rabbit ? homeX + (n == 4 ? 11 : -9)
-                                              : homeX,
-                 cz = kind == Species::Rabbit ? homeZ + (n == 4 ? -6 : 8)
-                                              : homeZ;
+          double range = small ? 5 : 7;
+          // Rabbits keep their own burrow a little away from the herd, and
+          // squirrels their own tree.
+          double dx[] = {11, -9, 6, -12}, dz[] = {-6, 8, 13, -5};
+          int burrow = n == 4 ? 0 : n == 5 ? 1 : n == 11 ? 2 : 3;
+          double cx = small ? homeX + dx[burrow] : homeX,
+                 cz = small ? homeZ + dz[burrow] : homeZ;
           // Animals keep to dry land: if the spot is in the sea or a pool,
           // try a few others, and stay at home if they are all wet. (Only
           // near the player, since checking for water takes a while.)
@@ -225,7 +269,7 @@ vector<Animal> World::wildlife(double px, double pz, int tick,
 
         // Ground animals: graze at `from`, then walk (rabbits: hop) to `to`
         // in the last part of the slot.
-        double move = kind == Species::Rabbit ? .25 : .3;
+        double move = small ? .25 : .3;
         double walk = clamp((u - (1 - move)) / move, 0., 1.);
         for (int c : {0, 2})
           pos[c] = lerp(from[c], to[c], smooth(walk));
@@ -236,7 +280,7 @@ vector<Animal> World::wildlife(double px, double pz, int tick,
                            : 0;
         animal.heading = walk > 0 ? atan2(dx, dz)
                                   : unit(animalHash(animal.id, s, seed)) * 6.28;
-        if (kind == Species::Deer && n == 3) { // the fawn trails its mother
+        if (animal.young()) { // the young one trails its mother
           pos[0] += 1.2;
           pos[2] += .8;
         }
@@ -247,7 +291,10 @@ vector<Animal> World::wildlife(double px, double pz, int tick,
           if (f->second.running) {
             animal.activity = Activity::Fleeing;
             animal.heading = f->second.heading;
-            animal.speed = kind == Species::Rabbit ? 6 : 5;
+            animal.speed = small                  ? 6
+                           : kind == Species::Cow ? 3.5
+                           : kind == Species::Pig ? 4
+                                                  : 5;
           }
         }
         if (hypot(pos[0] - px, pos[2] - pz) > 47 ||
@@ -284,10 +331,15 @@ bool Player::findAnimal(World &w, double range, Animal &out) const {
   bool found = false;
   for (auto &a : w.wildlife(x, z, w.time)) {
     Point pos = a.feet;
-    pos[1] += a.dead                           ? .19
-              : a.species() == Species::Deer   ? .83
-              : a.species() == Species::Rabbit ? .15
-                                               : 0;
+    // Aim at the middle of the body.
+    Species k = a.species();
+    pos[1] += a.dead                ? .19
+              : k == Species::Deer  ? .83
+              : k == Species::Cow   ? .85
+              : k == Species::Pig   ? .45
+              : k == Species::Sheep ? .6
+              : a.small()           ? .15
+                                    : 0;
     double d = 0, r = 0;
     for (int k = 0; k < 3; k++)
       d += (pos[k] - eye[k]) * dir[k];
@@ -295,10 +347,13 @@ bool Player::findAnimal(World &w, double range, Animal &out) const {
       continue;
     for (int k = 0; k < 3; k++)
       r += pow(pos[k] - eye[k] - dir[k] * d, 2);
-    double size = a.dead                           ? .72
-                  : a.species() == Species::Deer   ? .77
-                  : a.species() == Species::Rabbit ? .4
-                                                   : .54;
+    double size = a.dead                ? .72
+                  : k == Species::Deer  ? .77
+                  : k == Species::Cow   ? .85
+                  : k == Species::Pig   ? .6
+                  : k == Species::Sheep ? .62
+                  : a.small()           ? .4
+                                        : .54;
     if (r > size * size || !clearPath(w, eye, pos))
       continue;
     range = d;
@@ -386,7 +441,11 @@ void Player::fieldAction(World &w, Action action) {
       if (rem.taken)
         return;
       rem.taken = true;
-      meat += a.species() == Species::Deer ? 3 : 1;
+      Species k = a.species();
+      meat += k == Species::Cow                         ? 4
+              : k == Species::Deer || k == Species::Pig ? 3
+              : k == Species::Sheep                     ? 2
+                                                        : 1;
       w.faunaChanged = true;
     } else
       w.hunt(a);

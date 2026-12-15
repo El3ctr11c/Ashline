@@ -178,10 +178,33 @@ static void lightCampfire(Game &g, Player &p) {
 static void watchHerd(Game &g, Player &p) {
   if (auto clock = getenv("ASHLINE_CLOCK"))
     g.clock = g.w.time = atoi(clock);
+  // ASHLINE_SPECIES (a Species number): first go to the nearest region
+  // with that kind of animal.
+  auto wanted = getenv("ASHLINE_SPECIES");
+  if (wanted)
+    for (int r = 0; r < 40; r++) {
+      bool found = false;
+      for (int i = -r; i <= r && !found; i++)
+        for (int j = -r; j <= r && !found; j++) {
+          if (max(abs(i), abs(j)) != r)
+            continue;
+          for (auto &a : g.w.wildlife(i * 52 + 7, j * 52 - 6, g.clock))
+            if (!a.dead && int(a.species()) == atoi(wanted)) {
+              p.x = a.feet[0] + 8, p.z = a.feet[2];
+              p.y = g.w.height(floor(p.x), floor(p.z)) + 1;
+              found = true;
+              break;
+            }
+        }
+      if (found)
+        break;
+    }
   for (auto &a : g.w.wildlife(p.x, p.z, g.clock)) {
-    // ASHLINE_ANIMAL: 0-3 deer, 4-5 rabbits, 6+ birds (default: deer).
+    // ASHLINE_ANIMAL: 0-3 the herd, 4-5 rabbits, 6-10 birds, 11-12
+    // squirrels (default: the herd). ASHLINE_SPECIES picks the kind.
     auto pick = getenv("ASHLINE_ANIMAL");
-    if (a.dead || (pick ? a.id[2] != atoi(pick) : a.bird()))
+    if (a.dead || (pick ? a.id[2] != atoi(pick) : a.bird()) ||
+        (wanted && int(a.species()) != atoi(wanted)))
       continue;
     // ASHLINE_SIDE: look at it side-on, whatever is in the way.
     if (getenv("ASHLINE_SIDE")) {
@@ -195,8 +218,8 @@ static void watchHerd(Game &g, Player &p) {
     }
     // Try directions until nothing blocks the view.
     for (int k = 0; k < 16; k++) {
-      double far = getenv("ASHLINE_ANIMAL") ? 3 : 7, angle = k * .3927,
-             dx = far * cos(angle), dz = far * sin(angle);
+      double far = getenv("ASHLINE_ANIMAL") || wanted ? 3 : 7,
+             angle = k * .3927, dx = far * cos(angle), dz = far * sin(angle);
       bool clear = true;
       for (double t = .1; t <= 1 && clear; t += .05)
         for (double up : {.6, 1.4, 2.4})

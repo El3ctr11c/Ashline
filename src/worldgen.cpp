@@ -436,12 +436,21 @@ static void trees(const World &w, ChunkBuilder &chunk) {
       if (h < 15 || (w.rivers && w.bank(a, b) < 2) ||
           (w.coasts && h <= WaterLevel + 1 && w.sea(a, b) > 0))
         continue; // not in rivers or on beaches
-      for (int y = 3; y <= 7; y++)
+      // Older worlds: a 5 m trunk under boughs from 3 to 7 m. Newer ones
+      // (tallPines): a 7-9 m trunk, boughs from 4 m to 2 m above it,
+      // widest low down and tapering to a point.
+      int trunk = 5, lowest = 3, top = 7;
+      if (w.tallPines) {
+        trunk = 7 + positionHash(a, b, w.seed ^ 0x7a11) % 3;
+        lowest = 4;
+        top = trunk + 2;
+      }
+      for (int y = lowest; y <= top; y++)
         for (int i = -2; i <= 2; i++)
           for (int j = -2; j <= 2; j++)
-            if (abs(i) + abs(j) <= (8 - y) / 2)
+            if (abs(i) + abs(j) <= min(2, (top + 1 - y) / 2))
               chunk.set(x + i, h + y, z + j, PineLeaves);
-      for (int y = 1; y <= 5; y++)
+      for (int y = 1; y <= trunk; y++)
         chunk.set(x, h + y, z, Log);
     }
 }

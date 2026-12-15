@@ -19,9 +19,9 @@ void Effects::toggle() {
   if (stream)
     SDL_SetAudioStreamGain(stream, muted ? 0 : volume);
 }
-void Effects::cue(Cue type, float pan, float gain) {
+void Effects::cue(Cue type, float pan, float gain, float pitch) {
   if (stream && voices.size() < 32)
-    voices.push_back({type, pan, gain});
+    voices.push_back({type, pan, gain, 0, pitch});
 }
 void Effects::update(Game &g, string id) {
   if (!stream)
@@ -93,6 +93,37 @@ void Effects::update(Game &g, string id) {
   px = p.x;
   pz = p.z;
   started = true;
+
+  // Animal calls: a few times a second, each nearby cow, pig, sheep or
+  // squirrel may call out, more often when spooked. Calls come from where
+  // the animal is, and the young sound higher.
+  if (time >= nextCall) {
+    nextCall = time + .25;
+    uniform_real_distribution<double> roll(0, 1);
+    for (auto &a : g.w.wildlife(p.x, p.z, g.clock)) {
+      Species k = a.species();
+      Cue call = k == Species::Cow        ? Cue::Moo
+                 : k == Species::Pig      ? Cue::Oink
+                 : k == Species::Sheep    ? Cue::Baa
+                 : k == Species::Squirrel ? Cue::Chitter
+                                          : Cue::None;
+      double d = hypot(a.feet[0] - p.x, a.feet[2] - p.z);
+      if (call == Cue::None || a.dead || d > 32)
+        continue;
+      // Chance per check: about one call every 20 s each when calm (pigs
+      // and squirrels chatter more), every 2 s when fleeing.
+      double chance = a.activity == Activity::Fleeing               ? .12
+                      : k == Species::Pig || k == Species::Squirrel ? .02
+                                                                    : .012;
+      if (roll(rng) > chance)
+        continue;
+      auto [pan, gain] =
+          spatial({int(floor(a.feet[0])), int(floor(a.feet[1] + 1)),
+                   int(floor(a.feet[2]))});
+      cue(call, pan, .9 * sqrt(gain),
+          float((a.young() ? 1.5 : 1) * (.92 + .16 * roll(rng))));
+    }
+  }
 
   // Ambience: which background sounds fit this place and time.
   {
@@ -211,6 +242,54 @@ void Effects::update(Game &g, string id) {
                .3 * sin(tau * (45 * t + 4 * (1 - exp(-25 * t))))) *
               exp(-4.7 * t);
           break;
+        // --- Animal calls. A voice is a buzzy source (a sum of harmonics,
+        // like vocal cords) shaped by a "formant": a band of loudest
+        // frequencies, like a mouth. Moving the formant changes the vowel.
+        case Cue::Moo: { // "mmm-OOO": a low voice whose mouth opens
+          double p = v.pitch, f = 0;
+          // Pitch rises, then sags; phase is the integral of frequency.
+          double phase =
+              p * (118 * t + 25 * 1.3 / M_PI * (1 - cos(M_PI * t / 1.3)) -
+                   9 * t * t);
+          double mouth = 280 + 420 * sin(min(M_PI, t * 2.6)); // formant
+          for (int k = 1; k <= 10; k++) {
+            double hz = k * 120 * p, near = (hz - mouth) / 260;
+            f += sin(tau * k * phase) / k * exp(-near * near);
+          }
+          a = .5 * f * min(1., t * 8) * max(0., 1 - t / 1.45);
+          break;
+        }
+        case Cue::Baa: { // "baa-a-a": a nasal bleat that wobbles
+          double p = v.pitch, f = 0;
+          double phase = p * (360 * t - 40 * t * t);
+          double wobble = .55 + .45 * sin(tau * 21 * t); // the shake
+          for (int k = 1; k <= 8; k++) {
+            double hz = k * 360 * p, near = (hz - 1050) / 450;
+            f += sin(tau * k * phase) / k * exp(-near * near);
+          }
+          a = .38 * f * wobble * min(1., t * 14) * max(0., 1 - t / .8);
+          break;
+        }
+        case Cue::Oink: { // two or three quick, rough grunts
+          double p = v.pitch, f = 0;
+          double each = fmod(t, .17), which = floor(t / .17);
+          if (which < (p > 1.2 ? 3 : 2) && each < .11) {
+            double phase = p * (170 * each + 150 * each * each);
+            for (int k = 1; k <= 7; k++) {
+              double hz = k * 170 * p, near = (hz - 520) / 300;
+              f += sin(tau * k * phase) / k * exp(-near * near);
+            }
+            a = (.45 * f + .12 * noise) * sin(M_PI * each / .11);
+          }
+          break;
+        }
+        case Cue::Chitter: { // fast, high squeaks
+          double each = fmod(t * 15, 1.);
+          if (t < .7 && each < .35)
+            a = .16 * sin(tau * v.pitch * (2900 + 900 * each) * t) *
+                sin(M_PI * each / .35);
+          break;
+        }
         default: // Click, Creative: a short beep
           a = .11 * sin(tau * (v.type == Cue::Creative ? 720 : 480) * t) *
               exp(-30 * t);
@@ -224,8 +303,11 @@ void Effects::update(Game &g, string id) {
     }
     erase_if(voices, [](auto &v) {
       return v.frame > (v.type == Cue::Thunder ? 135000
-                        : v.type == Cue::Blast ? 48000
-                                               : 17000);
+                        : v.type == Cue::Moo   ? 72000
+                        : v.type == Cue::Blast || v.type == Cue::Baa ||
+                                v.type == Cue::Chitter
+                            ? 48000
+                            : 17000);
     });
     if (!SDL_PutAudioStreamData(stream, data, sizeof(data)))
       break;

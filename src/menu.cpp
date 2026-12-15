@@ -279,7 +279,7 @@ static void preview(int seed) {
   static array<int, 72 * 72> pixels;
   if (last != seed) {
     World w; // with the terrain a new world gets (store.cpp)
-    w.richTerrain = w.groves = w.coasts = w.climate = true;
+    w.richTerrain = w.groves = w.coasts = w.climate = w.tallPines = true;
     w.seed = seed;
     last = seed;
     for (int j = 0; j < 72; ++j)

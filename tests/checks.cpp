@@ -215,5 +215,50 @@ int main() {
     Player copy;
     CHECK(readState(line, name, copy) && copy.in.avatar == look.pack());
   }
+  {
+    // Cutting a tree's log fells the whole tree (terrain 9: taller pines).
+    World forest;
+    forest.richTerrain = forest.groves = forest.coasts = forest.climate =
+        forest.tallPines = true;
+    int h = forest.height(4, -5); // spawn always has a pine here
+    int trunk = 0;
+    while (forest.get({4, h + 1 + trunk, -5}) == Log)
+      trunk++;
+    CHECK(trunk >= 7 && trunk <= 9);
+    CHECK(forest.get({4, h + trunk + 2, -5}) == PineLeaves); // the crown
+    // Another tree nearby, to check it keeps its leaves.
+    Cell other = noPin;
+    for (int x = -30; x <= 30 && other == noPin; x++)
+      for (int z = -30; z <= 30 && other == noPin; z++)
+        if (abs(x - 4) + abs(z + 5) > 8 &&
+            forest.get({x, forest.height(x, z) + 1, z}) == Log)
+          other = {x, forest.height(x, z) + 1, z};
+    CHECK(other != noPin);
+    int otherLeaves = 0;
+    for (int dy = 0; dy < 14; dy++)
+      otherLeaves +=
+          forest.get({other[0] + 1, other[1] + dy, other[2]}) == PineLeaves;
+    auto felled = forest.fellTree({4, h + 1, -5});
+    CHECK(felled.logs == trunk && felled.redwood == 0);
+    for (int y = h + 1; y < h + trunk + 4; y++)
+      for (int dx = -2; dx <= 2; dx++)
+        for (int dz = -2; dz <= 2; dz++) {
+          if (abs(dx) + abs(dz) > 2)
+            continue; // the corners may hold a neighbouring pine's boughs
+          int b = forest.get({4 + dx, y, -5 + dz});
+          CHECK(b != Log && b != PineLeaves);
+        }
+    int stillThere = 0;
+    for (int dy = 0; dy < 14; dy++)
+      stillThere +=
+          forest.get({other[0] + 1, other[1] + dy, other[2]}) == PineLeaves;
+    CHECK(stillThere == otherLeaves && otherLeaves > 0);
+    // Logs a player built with are not a tree: only the one you hit goes.
+    Cell wall{10, h + 30, 10};
+    for (int dy = 0; dy < 3; dy++)
+      forest.put({wall[0], wall[1] + dy, wall[2]}, Log);
+    CHECK(forest.fellTree(wall).logs == 1 &&
+          forest.get({wall[0], wall[1] + 1, wall[2]}) == Log);
+  }
   cout << "Simulation passed\n";
 }
