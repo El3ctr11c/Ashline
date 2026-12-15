@@ -145,8 +145,28 @@ void World::landShot(const Flight &f) {
       if (t->armor == 0)
         wreckTank(*t);
     }
+  } else if (shell) {
+    constexpr int r = 2;
+    Cell hit = f.end;
+    vector<Cell> removed;
+    for (int x = -r; x <= r; x++)
+      for (int y = -r; y <= r; y++)
+        for (int z = -r; z <= r; z++) {
+          Cell q{hit[0] + x, hit[1] + y, hit[2] + z};
+          if (q[1] < 1 || q[1] >= WorldHeight ||
+              x * x + y * y + z * z > r * r || !get(q))
+            continue;
+          put(q, Air);
+          removed.push_back(q);
+        }
+    for (auto q : removed) {
+      Cell above{q[0], q[1] + 1, q[2]};
+      if (isCrop(get(above)) || get(above) == Pump)
+        put(above, Air);
+      checkSupport(q);
+    }
   } else
-    markLanding(f, shell ? .34 : .27);
+    markLanding(f, .27);
   bursts.push_back({f.end, time, shell ? 55 : 45});
 }
 

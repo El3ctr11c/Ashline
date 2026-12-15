@@ -69,7 +69,7 @@ The **Front** tab at the crafting bench contains the Spark Pistol, Storm Carbine
 
 ![Storm Carbine and Gun Turret](screenshots/front-gear.png)
 
-Shots leave small holes on block faces. Larger impacts leave scorch marks. The last 384 marks stay visible until you change the affected blocks or end the session. Mining still removes blocks.
+Tank shells destroy blocks within a two-block radius, leaving a permanent crater. Other shots leave cosmetic holes or scorch marks. The last 384 marks stay visible until you change the affected blocks or end the session. Mining still removes blocks.
 
 ![Impact marks on wood and concrete](screenshots/impacts.png)
 
