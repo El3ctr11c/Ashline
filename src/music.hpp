@@ -11,9 +11,14 @@ class Music {
   int channels = 0;
   bool muted = false;
 
-float volume = .35f;
+  float volume = .35f;
+
 public:
-  void gain(float level){volume=level;if(stream) SDL_SetAudioStreamGain(stream,muted?0:volume);}
+  void gain(float level) {
+    volume = level;
+    if (stream)
+      SDL_SetAudioStreamGain(stream, muted ? 0 : volume);
+  }
   Music();
   Music(const Music &) = delete;
   ~Music() { skip(); }

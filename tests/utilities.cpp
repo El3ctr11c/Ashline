@@ -29,7 +29,8 @@ int main() {
   CHECK(w.machines.size() == 1 && p.bag[Plate] == 0);
   p.in.action = Action::FireBlastOrb;
   p.step(w, game.people);
-  CHECK(w.machines.empty() && w.pendingEdits.size() > 10 && w.get({0, 0, 0}) == Rock);
+  CHECK(w.machines.empty() && w.pendingEdits.size() > 10 &&
+        w.get({0, 0, 0}) == Rock);
   {
     Store db(":memory:", game, 73);
     db.save(game);

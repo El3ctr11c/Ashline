@@ -11,9 +11,10 @@ string state(const string &id, const Player &p) {
     << " " << p.berries << " " << p.seeds << " " << p.flask << " " << p.deaths
     << " " << p.rest << " " << p.notice << " " << p.vy << " M1 " << p.bag[Ingot]
     << " " << p.bag[Plate] << " C1 " << p.creative << " " << p.serial << " "
-    << int(p.fx) << " " << p.impact[0] << " " << p.impact[1] << " " << p.impact[2]
-    << " " << p.lead[0] << " " << p.lead[1] << " " << p.lead[2] << " "
-    << p.feedback << " H1 " << p.meat << " " << p.meals << " D1 " << p.helm;
+    << int(p.fx) << " " << p.impact[0] << " " << p.impact[1] << " "
+    << p.impact[2] << " " << p.lead[0] << " " << p.lead[1] << " " << p.lead[2]
+    << " " << p.feedback << " H1 " << p.meat << " " << p.meals << " D1 "
+    << p.helm;
   return s.str();
 }
 bool readState(istream &s, string &id, Player &p) {
@@ -67,7 +68,8 @@ Store::Store(string file, Game &g, int seed) {
   if (sqlite3_exec(
           db, "SELECT v FROM terrain_version",
           [](void *d, int, char **v, char **) {
-            static_cast<World *>(d)->varied=atoi(v[0])>=4;static_cast<World *>(d)->biomes = atoi(v[0]) >= 3;
+            static_cast<World *>(d)->varied = atoi(v[0]) >= 4;
+            static_cast<World *>(d)->biomes = atoi(v[0]) >= 3;
             static_cast<World *>(d)->rivers = atoi(v[0]) >= 2;
             return 0;
           },

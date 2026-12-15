@@ -18,13 +18,13 @@
 // Movement keys held during a tick, combined as bit flags with `|`.
 // Example: walking forward while sprinting is Move::Forward | Move::Sprint.
 namespace Move {
-constexpr int Forward = 1;  // W
-constexpr int Back = 2;     // S
-constexpr int Left = 4;     // A
-constexpr int Right = 8;    // D
-constexpr int Up = 16;      // Space: jump, swim up, fly up, raise airship
-constexpr int Sprint = 32;  // Shift
-constexpr int Down = 64;    // Ctrl: swim down, fly down, lower airship
+constexpr int Forward = 1; // W
+constexpr int Back = 2;    // S
+constexpr int Left = 4;    // A
+constexpr int Right = 8;   // D
+constexpr int Up = 16;     // Space: jump, swim up, fly up, raise airship
+constexpr int Sprint = 32; // Shift
+constexpr int Down = 64;   // Ctrl: swim down, fly down, lower airship
 constexpr int Walking = Forward | Back | Left | Right;
 constexpr int All = 127; // every valid bit; the server rejects anything else
 } // namespace Move
@@ -37,17 +37,17 @@ enum class Action : int {
   None = 0,
 
   // Basic hands (left/right mouse and letter keys).
-  Primary = 1,        // LMB: mine terrain, dismantle a machine
-  Place = 2,          // RMB: place the selected block or machine
-  CraftPlanks = 3,    // C: 1 log -> 4 planks
-  CraftBricks = 4,    // B: 2 rock -> 2 bricks
-  Use = 5,            // E: harvest, drink, open doors, load machines
-  EatBerries = 6,     // F
-  Drink = 7,          // R: drink from the flask
-  Plant = 8,          // G: plant a seed (uses one seed and one water)
-  BuildPump = 9,      // P: build a water pump (4 rock + 2 iron)
-  Take = 10,          // T: take the output out of a machine
-  Rotate = 11,        // Q: rotate a machine, change gate type
+  Primary = 1,         // LMB: mine terrain, dismantle a machine
+  Place = 2,           // RMB: place the selected block or machine
+  CraftPlanks = 3,     // C: 1 log -> 4 planks
+  CraftBricks = 4,     // B: 2 rock -> 2 bricks
+  Use = 5,             // E: harvest, drink, open doors, load machines
+  EatBerries = 6,      // F
+  Drink = 7,           // R: drink from the flask
+  Plant = 8,           // G: plant a seed (uses one seed and one water)
+  BuildPump = 9,       // P: build a water pump (4 rock + 2 iron)
+  Take = 10,           // T: take the output out of a machine
+  Rotate = 11,         // Q: rotate a machine, change gate type
   ToggleCreative = 12, // F2
 
   // Creative-mode weapons (fired with LMB while the tool is held).
@@ -82,12 +82,12 @@ inline bool validAction(int n) { return n >= 0 && n <= int(Action::Last); }
 // changes what the mouse buttons send, and what the HUD and the first-person
 // view model show. The simulation only ever sees the resulting Action.
 enum class Tool {
-  None,    // bare hands: mine and build
-  Wiring,  // L
-  Knife,   // K
-  Pulse,   // Z (creative)
-  Nova,    // X (creative)
-  BlastOrb, // V (creative)
+  None,        // bare hands: mine and build
+  Wiring,      // L
+  Knife,       // K
+  Pulse,       // Z (creative)
+  Nova,        // X (creative)
+  BlastOrb,    // V (creative)
   CometRocket, // 0 (creative), press again for the ember rocket
   EmberRocket,
 };
@@ -123,7 +123,7 @@ inline bool isWeapon(Tool tool) {
 
 // Everything the client sends for one tick.
 struct Input {
-  int keys = 0; // Move:: bits
+  int keys = 0;              // Move:: bits
   double yaw = 0, pitch = 0; // look direction in radians
   Action action = Action::None;
   int slot = 1; // selected block or machine id (a Block value)

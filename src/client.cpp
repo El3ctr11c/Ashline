@@ -238,7 +238,9 @@ int main(int argc, char **argv) try {
   g.w.time = g.clock;
   g.w.chase = scene == "chase";
   Tool tool = tutorial ? Tool::Wiring : Tool::None;
-  int menu = scene == "power" ? Sequencer : scene == "inventory" ? Generator : 0;
+  int menu = scene == "power"       ? Sequencer
+             : scene == "inventory" ? Generator
+                                    : 0;
   Input in;
   if (!online)
     in = g.people[id].in;

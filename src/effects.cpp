@@ -38,7 +38,8 @@ void Effects::update(Game &g, string id) {
     cue(Cue::Thunder, .24, .54);
     lastStorm = g.clock / 1800;
   }
-  double river = g.w.rivers ? max(0., 1. - max(0., g.w.bank(p.x, p.z)) / 10.) : 0;
+  double river =
+      g.w.rivers ? max(0., 1. - max(0., g.w.bank(p.x, p.z)) / 10.) : 0;
   double cs = cos(p.in.yaw), sn = sin(p.in.yaw);
   auto spatial = [&](Cell q) {
     double x = q[0] + .5 - p.x, z = q[2] + .5 - p.z,
@@ -75,9 +76,9 @@ void Effects::update(Game &g, string id) {
       auto q = p.feet();
       q[1]--;
       int b = g.w.get(q);
-      cue(b == Plank || b == Log     ? Cue::Wood
+      cue(b == Plank || b == Log    ? Cue::Wood
           : b == Grass || b == Soil ? Cue::Footstep
-                                     : Cue::Break,
+                                    : Cue::Break,
           0, .35);
       stride = 0;
     }
@@ -136,7 +137,9 @@ void Effects::update(Game &g, string id) {
           break;
         case Cue::Pulse:
         case Cue::Nova:
-          a = .2 * sin(tau * (v.type == Cue::Pulse ? 280 : 160) * (1 - exp(-6 * t))) *
+          a = .2 *
+              sin(tau * (v.type == Cue::Pulse ? 280 : 160) *
+                  (1 - exp(-6 * t))) *
               exp(-12 * t);
           break;
         case Cue::FluxCannon:
@@ -150,7 +153,8 @@ void Effects::update(Game &g, string id) {
         case Cue::CometRocket:
         case Cue::EmberRocket:
           a = (.26 * noise +
-               .16 * sin(tau * (v.type == Cue::CometRocket ? 94 : 64) * (t + 3 * t * t))) *
+               .16 * sin(tau * (v.type == Cue::CometRocket ? 94 : 64) *
+                         (t + 3 * t * t))) *
               exp(-10 * t);
           break;
         case Cue::Thunder:
@@ -163,7 +167,8 @@ void Effects::update(Game &g, string id) {
               exp(-4.7 * t);
           break;
         default: // Click, Creative: a short beep
-          a = .11 * sin(tau * (v.type == Cue::Creative ? 720 : 480) * t) * exp(-30 * t);
+          a = .11 * sin(tau * (v.type == Cue::Creative ? 720 : 480) * t) *
+              exp(-30 * t);
         }
         a *= v.gain * min(1., t * 600);
         mix[0] += a * (1 - v.pan);
@@ -174,8 +179,8 @@ void Effects::update(Game &g, string id) {
     }
     erase_if(voices, [](auto &v) {
       return v.frame > (v.type == Cue::Thunder ? 135000
-                       : v.type == Cue::Blast ? 48000
-                                              : 17000);
+                        : v.type == Cue::Blast ? 48000
+                                               : 17000);
     });
     if (!SDL_PutAudioStreamData(stream, data, sizeof(data)))
       break;

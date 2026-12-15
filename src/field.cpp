@@ -47,8 +47,8 @@ static bool clearPath(World &w, Point a, Point b) {
     }
     int v = w.get(c);
     if (isNatural(v) ? density(w, p) > 0
-                   : v && !isCrop(v) && v != PineLeaves &&
-                         !(v == Door && w.machines.at(c).charge))
+                     : v && !isCrop(v) && v != PineLeaves &&
+                           !(v == Door && w.machines.at(c).charge))
       return false;
   }
   return true;
@@ -133,8 +133,11 @@ void Player::fieldAction(World &w, Action action) {
   if (!target(w, to, q, 44))
     return;
   bool comet = action == Action::CometRocket;
-  w.flights.push_back({{x, y + 1.5, z}, to, w.time,
-                       comet ? Projectile::CometRocket : Projectile::EmberRocket});
+  w.flights.push_back(
+      {{x, y + 1.5, z},
+       to,
+       w.time,
+       comet ? Projectile::CometRocket : Projectile::EmberRocket});
   toolDelay = 60;
   emit(comet ? Cue::CometRocket : Cue::EmberRocket, to);
 }

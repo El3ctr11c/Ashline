@@ -109,8 +109,9 @@ void Player::fly(World &w, const map<string, Player> &people) {
   int k = a == Action::Helm ? 0 : in.keys;
   if (k) {
     auto next = s;
-    next.yaw = remainder(s.yaw + .016 * (!!(k & Move::Right) - !!(k & Move::Left)),
-                         6.28318530718);
+    next.yaw =
+        remainder(s.yaw + .016 * (!!(k & Move::Right) - !!(k & Move::Left)),
+                  6.28318530718);
     double distance = (!!(k & Move::Forward) - !!(k & Move::Back)) * .13;
     next.x += distance * sin(next.yaw);
     next.z -= distance * cos(next.yaw);
@@ -124,7 +125,8 @@ void Player::fly(World &w, const map<string, Player> &people) {
   if (a == Action::Primary && creative && !toolDelay) { // flux cannon
     Cell hit;
     if (fluxContact(w, hit)) {
-      w.flights.push_back({{x, y + 1.6, z}, hit, w.time, Projectile::FluxCannon});
+      w.flights.push_back(
+          {{x, y + 1.6, z}, hit, w.time, Projectile::FluxCannon});
       toolDelay = 90;
       emit(Cue::FluxCannon, feet());
     }

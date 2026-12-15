@@ -30,7 +30,8 @@ void Player::wiringAction(World &w, Action action) {
   auto &m = w.machines.at(p);
   if (action == Action::WireUse || action == Action::WireRotate) {
     if (hasOutputPin(m.type)) {
-      operateMachine(w, p, action == Action::WireUse ? Action::Use : Action::Rotate);
+      operateMachine(w, p,
+                     action == Action::WireUse ? Action::Use : Action::Rotate);
       emit(Cue::Click, p);
       feedback = 0;
     } else

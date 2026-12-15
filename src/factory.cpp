@@ -1,33 +1,34 @@
 #include "world.hpp"
 #include <utility>
 using namespace std;
-const Recipe recipes[] = {{Rock, 4, IronOre, 2, "LOG TO 60 POWER"},
-                        {Plank, 1, IronOre, 1, "LINK POWER GRIDS"},
-                        {Plate, 1, IronOre, 2, "STORE 120 POWER"},
-                        {Ingot, 2, Rock, 4, "EXTRACT ORE BELOW"},
-                        {Rock, 6, Plank, 2, "ORE TO INGOT"},
-                        {Plank, 2, IronOre, 1, "TRANSFER ONE ITEM"},
-                        {Ingot, 3, Plank, 2, "2 INGOTS TO PLATE"},
-                        {Plank, 4, Rock, 1, "STORE 64 OF ONE ITEM"},
-                        {},
-                        {},
-                        {Plate, 2, IronOre, 2, "DAYLIGHT / UP TO 10 POWER"},
-                        {Plate, 3, Plank, 4, "WIND / 2 TO 8 POWER"},
-                        {Plank, 1, IronOre, 1, "E TO OPEN OR CLOSE CIRCUIT"},
-                        {Ingot, 1, IronOre, 2, "Q AND / OR / NOT . USE SWITCHES"},
-                        {Plate, 1, IronOre, 2, "Q SELECT STEP . E TOGGLE BIT"},
-                        {Ingot, 1, Rock, 1, "LINK PUMP TO TANK"},
-                        {Plate, 1, Rock, 4, "STORE 24 WATER / E REFILL"},
-                        {Plank, 2, Rock, 1, "WALKABLE SLOPE / Q ROTATE"},
-                        {Plank, 1, Rock, 1, "HALF HEIGHT PLATFORM"},
-                        {IronOre, 1, Plank, 1, "L FOR WIRING / SIGNAL INDICATOR"},
-                        {Plank, 2, IronOre, 1, "STACK TWO / E OPEN / Q ROTATE"},
-                        {Sand, 2, Plank, 1, "WINDOW / Q ROTATE"},
-                        {Plank, 3, Rock, 1, "E REST AND RECOVER STAMINA"}};
+const Recipe recipes[] = {
+    {Rock, 4, IronOre, 2, "LOG TO 60 POWER"},
+    {Plank, 1, IronOre, 1, "LINK POWER GRIDS"},
+    {Plate, 1, IronOre, 2, "STORE 120 POWER"},
+    {Ingot, 2, Rock, 4, "EXTRACT ORE BELOW"},
+    {Rock, 6, Plank, 2, "ORE TO INGOT"},
+    {Plank, 2, IronOre, 1, "TRANSFER ONE ITEM"},
+    {Ingot, 3, Plank, 2, "2 INGOTS TO PLATE"},
+    {Plank, 4, Rock, 1, "STORE 64 OF ONE ITEM"},
+    {},
+    {},
+    {Plate, 2, IronOre, 2, "DAYLIGHT / UP TO 10 POWER"},
+    {Plate, 3, Plank, 4, "WIND / 2 TO 8 POWER"},
+    {Plank, 1, IronOre, 1, "E TO OPEN OR CLOSE CIRCUIT"},
+    {Ingot, 1, IronOre, 2, "Q AND / OR / NOT . USE SWITCHES"},
+    {Plate, 1, IronOre, 2, "Q SELECT STEP . E TOGGLE BIT"},
+    {Ingot, 1, Rock, 1, "LINK PUMP TO TANK"},
+    {Plate, 1, Rock, 4, "STORE 24 WATER / E REFILL"},
+    {Plank, 2, Rock, 1, "WALKABLE SLOPE / Q ROTATE"},
+    {Plank, 1, Rock, 1, "HALF HEIGHT PLATFORM"},
+    {IronOre, 1, Plank, 1, "L FOR WIRING / SIGNAL INDICATOR"},
+    {Plank, 2, IronOre, 1, "STACK TWO / E OPEN / Q ROTATE"},
+    {Sand, 2, Plank, 1, "WINDOW / Q ROTATE"},
+    {Plank, 3, Rock, 1, "E REST AND RECOVER STAMINA"}};
 string cost(int type) {
   auto r = recipes[type - Generator];
-  return to_string(r.firstCount) + " " + blockNames[r.firstItem] + " + " + to_string(r.secondCount) + " " +
-         blockNames[r.secondItem];
+  return to_string(r.firstCount) + " " + blockNames[r.firstItem] + " + " +
+         to_string(r.secondCount) + " " + blockNames[r.secondItem];
 }
 bool Player::affordable(int type) const {
   if (!isMachine(type))
@@ -38,7 +39,10 @@ bool Player::affordable(int type) const {
   return bag[r.firstItem] >= r.firstCount && bag[r.secondItem] >= r.secondCount;
 }
 static int feed(int b) {
-  return b == Generator ? Log : b == Furnace ? IronOre : b == Press ? Ingot : Air;
+  return b == Generator ? Log
+         : b == Furnace ? IronOre
+         : b == Press   ? Ingot
+                        : Air;
 }
 static bool insertItem(Machine &m, int item) {
   if (!isMaterial(item))
@@ -91,7 +95,8 @@ void Player::operateMachine(World &w, Cell p, Action action) {
     w.checkSupport(p);
     return;
   }
-  if (action == Action::Rotate && (m.type == Belt || m.type == Sequencer || m.type == Ramp))
+  if (action == Action::Rotate &&
+      (m.type == Belt || m.type == Sequencer || m.type == Ramp))
     m.dir = (m.dir + 1) % 4;
   if (action == Action::Use) {
     int item = m.type == Crate ? in.slot : feed(m.type);

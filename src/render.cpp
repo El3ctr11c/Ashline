@@ -1,6 +1,6 @@
-#include "menu.hpp"
 #include "flight.hpp"
 #include "game.hpp"
+#include "menu.hpp"
 #include "sky.hpp"
 #include "terrain.hpp"
 #include <SDL3/SDL_opengl.h>
@@ -455,15 +455,16 @@ static void skyTraffic(Game &g, Player &p, int tick) {
       continue;
     for (int j = 0; j <= 7; j++) {
       double t = max(0., (elapsed - j) / 36.);
-      double r = (shot.kind == Projectile::FluxCannon ? 2.5 : 1) * (.13 - .011 * j);
+      double r =
+          (shot.kind == Projectile::FluxCannon ? 2.5 : 1) * (.13 - .011 * j);
       double x = lerp(shot.start[0], shot.end[0] + .5, t),
              y = lerp(shot.start[1], shot.end[1] + .5, t),
              z = lerp(shot.start[2], shot.end[2] + .5, t);
       part(x, y, z, 2 * r, 2 * r, 2 * r,
-           j == 0            ? 0xffedc4
+           j == 0                                 ? 0xffedc4
            : shot.kind == Projectile::FluxCannon  ? 0x44ffcf
            : shot.kind == Projectile::CometRocket ? 0x81ede7
-                             : 0xff6927);
+                                                  : 0xff6927);
     }
   }
   for (auto &b : w.bursts) {
@@ -480,7 +481,7 @@ static void skyTraffic(Game &g, Player &p, int tick) {
   }
 }
 
-static void riverSurface(const World&w,const Player &p, int clock) {
+static void riverSurface(const World &w, const Player &p, int clock) {
   double t = clock / 60.;
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -988,7 +989,8 @@ static void inventory(const Player &p, int selected, int width, int height) {
        b++) {
     int y = 114 + 27 * (b - first);
     auto r = recipes[b - Generator];
-    int kits = min(p.bag[r.firstItem] / r.firstCount, p.bag[r.secondItem] / r.secondCount);
+    int kits = min(p.bag[r.firstItem] / r.firstCount,
+                   p.bag[r.secondItem] / r.secondCount);
     if (b == selected) {
       rect(306, y - 6, 570, 26, 0x34423d);
       rect(306, y - 6, 4, 26, gold);
@@ -1135,7 +1137,7 @@ static void survivor(const string &name, const Player &b, int clock) {
 }
 
 static bool reduced = false;
-void setWeather(bool low){ reduced=low; }
+void setWeather(bool low) { reduced = low; }
 void draw(Game &g, string id, int width, int height, bool help, int menu,
           Tool tool, bool titleView, const Frontend *panel) {
   static map<ChunkKey, GLuint> lists;
@@ -1234,7 +1236,7 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
   glFogf(GL_FOG_END, under ? 9 : (chase ? 95 : 62) - 28 * rain);
   wildlife(w, p, g.clock);
   if (w.rivers)
-    riverSurface(w,p, g.clock);
+    riverSurface(w, p, g.clock);
   glDisable(GL_LIGHTING);
   glDisable(GL_COLOR_MATERIAL);
   machinery(w, p, g.clock);
@@ -1249,9 +1251,9 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
     arcadeView(p, g.clock, tool);
   Cell hit, q;
   bool found = p.helm < 0 && p.target(w, hit, q,
-                                      tool == Tool::Wiring ? 9
+                                      tool == Tool::Wiring              ? 9
                                       : tool != Tool::None || titleView ? 32
-                                                 : 5);
+                                                                        : 5);
   if (found && !isNatural(w.get(hit)) && w.get(hit) != Log &&
       w.get(hit) != PineLeaves && w.get(hit) < Sprout) {
     glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
@@ -1269,7 +1271,7 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
   int cx = width / 2, cy = height / 2, ink = 0x111b1d, cream = 0xfff4d8,
       gold = 0xffb64e;
   if (panel) {
-    panel->draw(width,height);
+    panel->draw(width, height);
     glDisable(GL_BLEND);
     return;
   }
@@ -1336,7 +1338,8 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
     return;
   }
   int dock = p.nearbyShip(w);
-  if (dock >= 0 && tool == Tool::None && !titleView && !menu && (width > 840 || !help)) {
+  if (dock >= 0 && tool == Tool::None && !titleView && !menu &&
+      (width > 840 || !help)) {
     bool busy = any_of(g.people.begin(), g.people.end(),
                        [&](auto &kv) { return kv.second.helm == dock; });
     rect(cx - 136, 18, 272, 32, ink, .92);
@@ -1415,11 +1418,11 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
     if (isMachine(type)) {
       n = machineInfo(w.machines.at(hit));
       string hints = type == Door        ? "E OPEN/CLOSE Q ROTATE"
-                     : type == Window     ? "Q ROTATE"
+                     : type == Window    ? "Q ROTATE"
                      : type == Bench     ? "E REST  Q ROTATE"
                      : type == Switch    ? "E TOGGLE"
                      : type == Logic     ? "Q CHANGE GATE"
-                     : type == Sequencer     ? "Q STEP  E TOGGLE BIT"
+                     : type == Sequencer ? "Q STEP  E TOGGLE BIT"
                      : type == Tank      ? "E REFILL"
                      : type == Ramp      ? "Q ROTATE"
                      : type >= Solar     ? "LMB DISMANTLE"
@@ -1483,7 +1486,7 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
           : tool == Tool::EmberRocket ? "EMBER ROCKET"
           : tool == Tool::Pulse       ? "PULSE / 1-7 UNEQUIP"
           : tool == Tool::Nova        ? "NOVA / 1-7 UNEQUIP"
-                       : "BLAST ORB / 1-7 UNEQUIP",
+                                      : "BLAST ORB / 1-7 UNEQUIP",
           gold);
   } else if (isMachine(p.in.slot) || p.in.slot >= Ingot) {
     string n = blockNames[p.in.slot];

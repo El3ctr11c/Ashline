@@ -63,7 +63,7 @@ void Player::respawn(World &w) {
 }
 
 void Player::survivalAction(World &w, Action action, Cell p,
-                      const map<string, Player> &people) {
+                            const map<string, Player> &people) {
   int b = w.get(p);
   if (action == Action::Use) {
     if (b == Pump) {
@@ -89,7 +89,8 @@ void Player::survivalAction(World &w, Action action, Cell p,
     }
     w.put(p, Sprout);
   }
-  if (action == Action::BuildPump && (creative || (bag[Rock] >= 4 && bag[IronOre] >= 2))) {
+  if (action == Action::BuildPump &&
+      (creative || (bag[Rock] >= 4 && bag[IronOre] >= 2))) {
     if (overlaps(p))
       return;
     for (auto &[id, other] : people)

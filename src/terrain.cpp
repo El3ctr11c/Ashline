@@ -75,8 +75,8 @@ static Sample sample(World &w, Cell p, double level) {
 double density(World &w, Point p, Cell *solid, Cell *empty) {
   Cell c, order{0, 1, 2};
   for (int i = 0; i < 3; i++) {
-    c[i] = floor(p[i] - .5);  // cube's lowest corner (a cell)
-    p[i] -= c[i] + .5;        // p is now local, each axis in [0, 1)
+    c[i] = floor(p[i] - .5); // cube's lowest corner (a cell)
+    p[i] -= c[i] + .5;       // p is now local, each axis in [0, 1)
   }
   sort(order.begin(), order.end(), [&](int a, int b) { return p[a] > p[b]; });
   double last = 1, sum = 0, bestIn = -1, bestOut = -1;

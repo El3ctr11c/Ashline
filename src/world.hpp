@@ -1,4 +1,5 @@
 #pragma once
+#include "input.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -6,7 +7,6 @@
 #include <set>
 #include <string>
 #include <vector>
-#include "input.hpp"
 
 // A note on `std::`: headers spell out std::vector, std::map and so on.
 // A `using namespace std;` in a header would leak every standard name into
@@ -22,10 +22,13 @@
 // and WorldHeight cells tall. Chunks are the unit of generation, streaming
 // and meshing; each is identified by its ChunkKey {chunk x, chunk z}.
 constexpr int ChunkSize = 16, WorldHeight = 64;
-static_assert((ChunkSize & (ChunkSize - 1)) == 0, "ChunkSize must be a power of two");
-using Cell = std::array<int, 3>;     // integer world position {x, y, z}
-using ChunkKey = std::array<int, 2>; // {x / ChunkSize, z / ChunkSize}, rounded down
-// Block ids of one generated chunk, indexed (y * ChunkSize + z) * ChunkSize + x.
+static_assert((ChunkSize & (ChunkSize - 1)) == 0,
+              "ChunkSize must be a power of two");
+using Cell = std::array<int, 3>; // integer world position {x, y, z}
+using ChunkKey =
+    std::array<int, 2>; // {x / ChunkSize, z / ChunkSize}, rounded down
+// Block ids of one generated chunk, indexed (y * ChunkSize + z) * ChunkSize +
+// x.
 using Chunk = std::array<unsigned char, ChunkSize * ChunkSize * WorldHeight>;
 
 // Every kind of cell. The numeric ids are stored in saves and sent over the
@@ -33,13 +36,13 @@ using Chunk = std::array<unsigned char, ChunkSize * ChunkSize * WorldHeight>;
 enum Block {
   Air, // 0: empty space
   // Natural terrain, drawn as the smooth surface (see terrain.hpp).
-  Soil,    // 1  "SOIL"
-  Rock,    // 2  "ROCK"
-  Log,     // 3  "LOG"   tree trunk
-  Plank,   // 4  "PLANK" crafted from logs
-  Brick,   // 5  "BRICK" crafted from rock
-  IronOre, // 6  "IRON"
-  Grass,   // 7  "TURF"  soil with grass on top
+  Soil,       // 1  "SOIL"
+  Rock,       // 2  "ROCK"
+  Log,        // 3  "LOG"   tree trunk
+  Plank,      // 4  "PLANK" crafted from logs
+  Brick,      // 5  "BRICK" crafted from rock
+  IronOre,    // 6  "IRON"
+  Grass,      // 7  "TURF"  soil with grass on top
   PineLeaves, // 8 "PINE"
   Sand,       // 9  "SAND"
   // Plants: grow from Sprout to Growing to Berry over time (survival.cpp).
@@ -76,7 +79,8 @@ enum Block {
   Window,
   Bench,
   Count // number of block types; not a real block
-};inline const char *blockNames[] = {
+};
+inline const char *blockNames[] = {
     "AIR",       "SOIL",  "ROCK",    "LOG",    "PLANK",   "BRICK",   "IRON",
     "TURF",      "PINE",  "SAND",    "SPROUT", "GROWING", "BERRIES", "PUMP",
     "GENERATOR", "CABLE", "BATTERY", "DRILL",  "FURNACE", "BELT",    "PRESS",
@@ -177,7 +181,7 @@ enum class Cue : int {
   Creative = 12, // creative mode toggled
   Pulse = 13,    // creative weapons
   Nova = 14,
-  Blast = 15, // also every explosion (World::bursts)
+  Blast = 15,   // also every explosion (World::bursts)
   Thunder = 19, // (local only)
   Knife = 21,
   CometRocket = 22,
@@ -196,9 +200,9 @@ inline constexpr const char *regionNames[] = {"FOREST", "SNOWFIELDS", "DESERT",
 struct World {
   bool chase = false; // local view preference, never replicated
   bool biomes = true;
-  bool varied=true;
-  double channel(double z)const;
-  double bank(double x,double z)const;
+  bool varied = true;
+  double channel(double z) const;
+  double bank(double x, double z) const;
   Biome biome(int x, int z) const;
   bool snowy(int x, int z, int h) const {
     auto b = biome(x, z);
@@ -283,10 +287,12 @@ struct Player {
   void metabolism();
   void respawn(World &w);
   void survivalAction(World &w, Action action, Cell hit,
-                const std::map<std::string, Player> &people);
+                      const std::map<std::string, Player> &people);
   Input in;
   int cooldown = 0;
-  Cell feet() const { return {(int)std::floor(x), (int)std::floor(y), (int)std::floor(z)}; }
+  Cell feet() const {
+    return {(int)std::floor(x), (int)std::floor(y), (int)std::floor(z)};
+  }
   bool overlaps(Cell p) const;
   bool blocked(World &w) const;
   bool target(World &w, Cell &hit, Cell &before, double reach = 5) const;
@@ -313,7 +319,8 @@ inline bool isNatural(int b) {
 // matches, and becomes one rectangle: emit(i, j, width, height, id).
 // Fewer, larger rectangles mean fewer vertices for the GPU. The mask is
 // cleared as it is consumed.
-template <class Emit> void greedyRectangles(int *mask, int U, int V, Emit emit) {
+template <class Emit>
+void greedyRectangles(int *mask, int U, int V, Emit emit) {
   for (int j = 0; j < V; j++)
     for (int i = 0; i < U; i++) {
       int b = mask[j * U + i];

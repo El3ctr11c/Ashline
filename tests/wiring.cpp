@@ -52,7 +52,8 @@ int main() {
   w.runFactory(360);
   CHECK(w.machines.at(lamp).active);
   double dx = .14 - p.x, dz = p.z + .78;
-  p.in = {0, atan2(dx, dz), atan2(20.045 - p.y - 1.6, hypot(dx, dz)), Action::WireDisconnect, 1};
+  p.in = {0, atan2(dx, dz), atan2(20.045 - p.y - 1.6, hypot(dx, dz)),
+          Action::WireDisconnect, 1};
   p.step(w, g.people);
   CHECK(w.machines.at(gate).sources == vector<Cell>{b});
   CHECK(w.machines.at(gate).pin(0) == 1);

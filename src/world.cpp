@@ -12,7 +12,7 @@ struct Region {
   Biome kind;
   double strength;
 };
-static Region region(int x, int z, int seed,bool varied) {
+static Region region(int x, int z, int seed, bool varied) {
   if (abs(x) < 54 && abs(z) < 54)
     return {Biome::Forest, 1};
   double phase = (unsigned(seed) % 1000) * .00628;
@@ -30,28 +30,35 @@ static Region region(int x, int z, int seed,bool varied) {
     kind = Biome::Desert;
   if (!j && i == -1)
     kind = Biome::Mountain;
-  if(varied&&seed!=73&&abs(i)+abs(j)==1){
-  // Permute all four compass neighbors without losing any nearby biome.
-  unsigned order=mix2(73,19,seed);
-  array<Biome,4> choices{Biome::Desert,Biome::Mountain,Biome::Snow,Biome::Meadow};
-  for(unsigned n=4;n>1;n--){swap(choices[n-1],choices[order%n]);order/=n;}
-  kind=choices[i==1?0:i==-1?1:j==-1?2:3];
+  if (varied && seed != 73 && abs(i) + abs(j) == 1) {
+    // Permute all four compass neighbors without losing any nearby biome.
+    unsigned order = mix2(73, 19, seed);
+    array<Biome, 4> choices{Biome::Desert, Biome::Mountain, Biome::Snow,
+                            Biome::Meadow};
+    for (unsigned n = 4; n > 1; n--) {
+      swap(choices[n - 1], choices[order % n]);
+      order /= n;
+    }
+    kind = choices[i == 1 ? 0 : i == -1 ? 1 : j == -1 ? 2 : 3];
   }
   double t =
       clamp((80 - max(abs(u - 160 * i), abs(v - 160 * j))) / 39., 0., 1.);
   return {kind, t * t * (3 - 2 * t)};
 }
-double World::channel(double z)const{
- double base=riverCenter(z);
- if(!varied||seed==73)return base;
- double phase=(mix2(11,5,seed)%10000)*.0006283185;
- return base+clamp((abs(z)-40.)/65.,0.,1.)*(18*sin(z*.018+phase)+8*cos(z*.041+2*phase));
+double World::channel(double z) const {
+  double base = riverCenter(z);
+  if (!varied || seed == 73)
+    return base;
+  double phase = (mix2(11, 5, seed) % 10000) * .0006283185;
+  return base +
+         clamp((abs(z) - 40.) / 65., 0., 1.) *
+             (18 * sin(z * .018 + phase) + 8 * cos(z * .041 + 2 * phase));
 }
-double World::bank(double x,double z)const{
- return abs(remainder(x-channel(z),144.))-riverWidth(z);
+double World::bank(double x, double z) const {
+  return abs(remainder(x - channel(z), 144.)) - riverWidth(z);
 }
 Biome World::biome(int x, int z) const {
-  return biomes ? region(x, z, seed,varied).kind : Biome::Forest;
+  return biomes ? region(x, z, seed, varied).kind : Biome::Forest;
 }
 int World::height(int x, int z) const { return int(round(relief(x, z))); }
 double World::relief(int x, int z) const {
@@ -69,7 +76,7 @@ double World::relief(int x, int z) const {
              clamp((hypot(x + 6, z + 14) - 8) / 15., 0., 1.);
   double ground = 18 + d * (23 * noise(48) + 6 * noise(11) - 12);
   if (biomes) {
-    auto [kind, f] = region(x, z, seed,varied);
+    auto [kind, f] = region(x, z, seed, varied);
     if (kind == Biome::Mountain) {
       double ridge = 1 - abs(sin(.052 * x + .021 * z + 1.9 * noise(43)));
       ground = lerp(ground,
@@ -109,7 +116,8 @@ Chunk World::generate(ChunkKey k) const {
   Chunk c{};
   int X = k[0] * ChunkSize, Z = k[1] * ChunkSize;
   auto set = [&](int x, int y, int z, int b) {
-    if (x >= 0 && x < ChunkSize && z >= 0 && z < ChunkSize && y >= 0 && y < WorldHeight)
+    if (x >= 0 && x < ChunkSize && z >= 0 && z < ChunkSize && y >= 0 &&
+        y < WorldHeight)
       c[(y * ChunkSize + z) * ChunkSize + x] = b;
   };
   for (int z = 0; z < ChunkSize; z++)
@@ -129,9 +137,9 @@ Chunk World::generate(ChunkKey k) const {
           continue;
         set(x, y, z,
             y == h                              ? top
-            : y > h - 3                         ? (desert         ? Sand
+            : y > h - 3                         ? (desert        ? Sand
                                                    : top == Rock ? Rock
-                                                                  : Soil)
+                                                                 : Soil)
             : mix2(X + x, Z + z, seed ^ y) % 29 ? Rock
                                                 : IronOre);
       }
@@ -207,7 +215,8 @@ Chunk World::generate(ChunkKey k) const {
   for (int z = 0; z < ChunkSize; z++)
     for (int x = 0; x < ChunkSize; x++) {
       int a = X + x, b = Z + z, h = height(a, b);
-      if (c[(h * ChunkSize + z) * ChunkSize + x] != Grass || c[((h + 1) * ChunkSize + z) * ChunkSize + x])
+      if (c[(h * ChunkSize + z) * ChunkSize + x] != Grass ||
+          c[((h + 1) * ChunkSize + z) * ChunkSize + x])
         continue;
       unsigned roll = mix2(a, b, seed ^ 8191);
       if (a == -2 && b == -4)
@@ -301,7 +310,8 @@ bool Player::blocked(World &w) const {
         if (block == Ramp || block == Slab) {
           if (y + 1e-6 < j + shapeHeight(w, p, x, z))
             return true;
-        } else if (block && !isNatural(block) && block != PineLeaves && !isCrop(block))
+        } else if (block && !isNatural(block) && block != PineLeaves &&
+                   !isCrop(block))
           return true;
       }
   for (double h : {.00001, .42, .88, 1.32, 1.79})
@@ -439,7 +449,7 @@ void Player::step(World &w, const map<string, Player> &people) {
     bool grounded = vy == 0;
     vy = afloat ? ((m & Move::Up)     ? .095
                    : (m & Move::Down) ? -.07
-                              : clamp((15.7 - y) * .13, -.04, .055))
+                                      : clamp((15.7 - y) * .13, -.04, .055))
                 : max(-.4, vy - .006);
     double base = y;
     y += !afloat && grounded && (m & Move::Walking) ? -.18 : vy;
@@ -561,7 +571,7 @@ void Player::step(World &w, const map<string, Player> &people) {
     return;
   }
   if (isMachine(b) && (a == Action::Use || a == Action::Take ||
-                     a == Action::Rotate || a == Action::Primary)) {
+                       a == Action::Rotate || a == Action::Primary)) {
     if (a == Action::Primary) {
       if (energy < 2)
         return;
@@ -644,7 +654,8 @@ void Player::step(World &w, const map<string, Player> &people) {
 // Sweep each signed normal, merging maximal same-material rectangles.
 vector<Quad> mesh(World &w, ChunkKey k) {
   vector<Quad> out;
-  Cell base{k[0] * ChunkSize, 0, k[1] * ChunkSize}, size{ChunkSize, WorldHeight, ChunkSize};
+  Cell base{k[0] * ChunkSize, 0, k[1] * ChunkSize},
+      size{ChunkSize, WorldHeight, ChunkSize};
   for (int d = 0; d < 3; d++)
     for (int sign : {1, -1}) {
       int u = (d + 1) % 3, v = (d + 2) % 3, U = size[u], V = size[v];
@@ -659,16 +670,17 @@ vector<Quad> mesh(World &w, ChunkKey k) {
             auto q = p;
             q[d] += sign;
             int b = w.get(p);
-            if (!b || isNatural(b) || b == PineLeaves || b == Log || b >= Sprout) {
+            if (!b || isNatural(b) || b == PineLeaves || b == Log ||
+                b >= Sprout) {
               mask[j * U + i] = 0;
               continue;
             }
             int neighbor = w.get(q);
-            mask[j * U + i] = !neighbor || isNatural(neighbor) ||
-                                      neighbor == Log || neighbor == PineLeaves ||
-                                      neighbor >= Sprout
-                                  ? b
-                                  : 0;
+            mask[j * U + i] =
+                !neighbor || isNatural(neighbor) || neighbor == Log ||
+                        neighbor == PineLeaves || neighbor >= Sprout
+                    ? b
+                    : 0;
           }
         greedyRectangles(mask, U, V, [&](int i, int j, int a, int h, int b) {
           Quad face{base, {}, {}, b, d * 2 + (sign > 0)};

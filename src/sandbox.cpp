@@ -52,13 +52,15 @@ void Player::weaponAction(World &w, Action weapon) {
     w.hunt(animal);
     toolDelay = 16;
     emit(cue, {int(floor(animal.feet[0])), int(floor(animal.feet[1])),
-                int(floor(animal.feet[2]))});
+               int(floor(animal.feet[2]))});
     return;
   }
   Cell hit, prior;
   if (!target(w, hit, prior, 32))
     return;
-  toolDelay = weapon == Action::FirePulse ? 10 : weapon == Action::FireNova ? 24 : 48;
+  toolDelay = weapon == Action::FirePulse  ? 10
+              : weapon == Action::FireNova ? 24
+                                           : 48;
   emit(cue, hit);
   int r = weapon == Action::FirePulse ? 0 : weapon == Action::FireNova ? 1 : 3;
   w.blast(hit, r);
@@ -70,7 +72,8 @@ void World::blast(Cell hit, int r) {
     for (int y = -r; y <= r; y++)
       for (int z = -r; z <= r; z++) {
         Cell q{hit[0] + x, hit[1] + y, hit[2] + z};
-        if (q[1] < 1 || q[1] >= WorldHeight || x * x + y * y + z * z > r * r || !w.get(q))
+        if (q[1] < 1 || q[1] >= WorldHeight || x * x + y * y + z * z > r * r ||
+            !w.get(q))
           continue;
         w.put(q, Air);
         removed.push_back(q);

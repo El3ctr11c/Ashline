@@ -1,6 +1,6 @@
-#include "worlds.hpp"
 #include "flight.hpp"
 #include "game.hpp"
+#include "worlds.hpp"
 #ifdef ASH_TEST_PAIRS
 #include <unistd.h>
 struct PipeLink : Link {
@@ -36,7 +36,8 @@ string edit(Cell p, int b) {
 int main(int argc, char **argv) try {
   Game g;
   g.w.allowCreative = argc > 4 && string(argv[4]) == "--creative";
-  Store db(argc > 1 ? argv[1] : "server.db", g, argc > 3 ? stoi(argv[3]) : rollSeed());
+  Store db(argc > 1 ? argv[1] : "server.db", g,
+           argc > 3 ? stoi(argv[3]) : rollSeed());
   int port = argc > 2 ? stoi(argv[2]) : 4177;
 
 #ifdef ASH_TEST_PAIRS
@@ -51,7 +52,7 @@ int main(int argc, char **argv) try {
 #endif
   signal(SIGINT, [](int) { stopped = 1; });
   signal(SIGTERM, [](int) { stopped = 1; });
-  cout << "Ashline LAN server on " << port <<" seed "<<g.w.seed<< endl;
+  cout << "Ashline LAN server on " << port << " seed " << g.w.seed << endl;
   map<string, int> silent;
   auto next = steady_clock::now();
   while (!stopped) {
@@ -91,7 +92,8 @@ int main(int argc, char **argv) try {
             p.y++;
           c.output = "W " + to_string(g.w.seed) + " " +
                      to_string(g.w.allowCreative) + " " +
-                     to_string(g.w.rivers) + " " + to_string(g.w.biomes)+" "+to_string(g.w.varied) + "\n";
+                     to_string(g.w.rivers) + " " + to_string(g.w.biomes) + " " +
+                     to_string(g.w.varied) + "\n";
           c.output += "A " + wildlifeState(g.w) + "\n";
           for (auto &[pos, b] : g.w.edits)
             c.output += edit(pos, b);
@@ -152,7 +154,8 @@ int main(int argc, char **argv) try {
           s << " " << x;
         msg += s.str() + "\n";
       }
-    if (g.w.faunaChanged || !g.w.pendingEdits.empty() || !g.w.machineChanges.empty()) {
+    if (g.w.faunaChanged || !g.w.pendingEdits.empty() ||
+        !g.w.machineChanges.empty()) {
       for (auto &[pos, b] : g.w.pendingEdits)
         msg += edit(pos, b);
       for (auto p : g.w.machineChanges)

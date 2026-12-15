@@ -17,9 +17,14 @@ class Effects {
   double time = 0, wind = 0, noise = 0, px = 0, pz = 0, stride = 0;
   bool started = false, muted = false;
 
-float volume = 1.f;
+  float volume = 1.f;
+
 public:
-  void gain(float level){volume=level;if(stream) SDL_SetAudioStreamGain(stream,muted?0:volume);}
+  void gain(float level) {
+    volume = level;
+    if (stream)
+      SDL_SetAudioStreamGain(stream, muted ? 0 : volume);
+  }
   Effects();
   void toggle();
   void close();
