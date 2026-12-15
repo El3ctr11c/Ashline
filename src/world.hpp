@@ -259,10 +259,23 @@ inline double riverWidth(double z) {
   return 4 + 8 * std::pow(.5 + .5 * std::cos((z + 36) * .046), 8);
 }
 
+// Each street patrol is keyed by its home paving cell.
+struct Walker {
+  static constexpr int MaxHP = 24;
+  double z = 0, heading = 0, stride = 0;
+  int direction = 1, hp = MaxHP, lock = 0, flash = 0, beam = 0;
+  Point endpoint{};
+  int down = 0;
+  bool salvaged = false;
+  Cue sound = Cue::None;
+  void hurt(int damage, int now);
+};
 // The shared game world: blocks, machines, crops, wildlife, airships and
 // projectiles. Its functions are spread over several files by system, noted
 // on each group.
 struct World {
+  std::map<Cell, Walker> walkers;
+
   // --- Settings, saved with the world ------------------------------------
   // Older saves keep the terrain they were made with: rivers, biomes and
   // seed-varied regions are each switched on only for newer saves.

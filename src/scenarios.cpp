@@ -362,8 +362,8 @@ static void placeCamera(Game &g, Player &p, const Launch &l,
   }
   // Terrain 10: a street crossing in the nearest ruined city (city), the
   // same from 30 m up (skyline), and a parked tank (tank, tank-drive).
-  if (scene == "city" || scene == "skyline" || scene == "tank" ||
-      (scene == "tank-drive" || scene == "tank-sight")) {
+  if (scene == "warden" || scene == "city" || scene == "skyline" ||
+      scene == "tank" || (scene == "tank-drive" || scene == "tank-sight")) {
     p.creative = true;
     bool found = false;
     for (int r = 0; r < 40 && !found; r++)
@@ -393,6 +393,17 @@ static void placeCamera(Game &g, Player &p, const Launch &l,
           p.y = CityLevel + (scene == "skyline" ? 30 : 1);
           p.in.yaw = 1.5708;
           p.in.pitch = scene == "skyline" ? -.45 : .22;
+          if (scene == "warden") {
+            p.x = x + .2;
+            p.creative = false;
+            p.in.yaw = -.62;
+            p.in.pitch = -.09;
+            auto &r = g.w.walkers[{x - 2, 18, z + 11}];
+            r.z = z + 10.5;
+            p.z = r.z + 4;
+            r.heading = .4;
+            r.lock = 45;
+          }
           if (scene == "tank") {
             // Stand off the tank's side, looking at it.
             p.x = tank[0] - 7 * cos(heading + .6);

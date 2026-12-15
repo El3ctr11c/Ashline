@@ -53,7 +53,8 @@ const Recipe recipes[] = {
     {Scrap, 1, Air, 0, "STEEL GRATING"},
     {},
     {},
-    {Scrap, 8, Plate, 3, "MANUAL TURRET / E TO CONTROL"}};
+    {Scrap, 8, Plate, 3, "MANUAL TURRET / E TO CONTROL"},
+    {}};
 static_assert(std::size(recipes) == Count - Generator,
               "every block from Generator on needs a recipe entry");
 const Recipe &recipeFor(int id) {

@@ -252,6 +252,7 @@ static void simulateTick(Game &g, Player &player, Store &db) {
   g.carryCrew();
   g.clock = (g.clock + 1) % dayTicks;
   g.w.advance(g.clock);
+  player.updateWalkers(g.w);
   g.watchPlayers();
   g.w.grow(g.clock);
   g.w.runFactory(g.clock);

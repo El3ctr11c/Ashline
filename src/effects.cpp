@@ -53,6 +53,13 @@ void Effects::update(Game &g, string id) {
            d = hypot(hypot(x, z), q[1] - p.y);
     return pair{(x * cs + z * sn) / (1 + d), 1 / (1 + .055 * d * d)};
   };
+  for (auto &[home, r] : g.w.walkers) {
+    if (r.sound == Cue::None)
+      continue;
+    auto [pan, gain] = spatial({home[0], home[1] + 1, int(floor(r.z))});
+    cue(r.sound, pan, sqrt(gain) * 1.6);
+    r.sound = Cue::None;
+  }
   // A ship whose hull gave out: one long tearing roar, not every blast.
   bool wreck = false;
   for (size_t i = 0; i < g.w.ships.size(); i++) {

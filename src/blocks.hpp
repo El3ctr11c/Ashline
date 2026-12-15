@@ -107,22 +107,32 @@ enum Block {
   CanvasSkin,
   RedCanvas,
   GunTurret,
-  Count // number of block types; not a real block
+  Electronics, // recovered circuit boards
+  Count        // number of block types; not a real block
 };
 inline const char *blockNames[] = {
-    "AIR",         "SOIL",        "ROCK",      "LOG",         "PLANK",
-    "BRICK",       "IRON",        "TURF",      "PINE",        "SAND",
-    "SPROUT",      "GROWING",     "BERRIES",   "PUMP",        "GENERATOR",
-    "CABLE",       "BATTERY",     "DRILL",     "POWER FORGE", "BELT",
-    "PRESS",       "CRATE",       "INGOT",     "PLATE",       "SOLAR",
-    "WIND",        "SWITCH",      "LOGIC",     "SEQUENCER",   "PIPE",
-    "TANK",        "RAMP",        "SLAB",      "LAMP",        "DOOR",
-    "WINDOW",      "BENCH",       "COAL",      "COPPER",      "COBBLE",
-    "STONE BRICK", "TIMBER",      "THATCH",    "PLASTER",     "STICKS",
-    "STONES",      "CAMPFIRE",    "SHIPYARD",  "FORGE",       "REDWOOD",
-    "BOUGHS",      "MOSS STONE",  "CONCRETE",  "ASPHALT",     "CHARRED LOG",
-    "SANDBAG",     "BARBED WIRE", "TANK TRAP", "TORCH",       "SCRAP METAL",
-    "HULL PANEL",  "GRATING",     "CANVAS",    "RED CANVAS",  "GUN TURRET"};
+    "AIR",         "SOIL",        "ROCK",
+    "LOG",         "PLANK",       "BRICK",
+    "IRON",        "TURF",        "PINE",
+    "SAND",        "SPROUT",      "GROWING",
+    "BERRIES",     "PUMP",        "GENERATOR",
+    "CABLE",       "BATTERY",     "DRILL",
+    "POWER FORGE", "BELT",        "PRESS",
+    "CRATE",       "INGOT",       "PLATE",
+    "SOLAR",       "WIND",        "SWITCH",
+    "LOGIC",       "SEQUENCER",   "PIPE",
+    "TANK",        "RAMP",        "SLAB",
+    "LAMP",        "DOOR",        "WINDOW",
+    "BENCH",       "COAL",        "COPPER",
+    "COBBLE",      "STONE BRICK", "TIMBER",
+    "THATCH",      "PLASTER",     "STICKS",
+    "STONES",      "CAMPFIRE",    "SHIPYARD",
+    "FORGE",       "REDWOOD",     "BOUGHS",
+    "MOSS STONE",  "CONCRETE",    "ASPHALT",
+    "CHARRED LOG", "SANDBAG",     "BARBED WIRE",
+    "TANK TRAP",   "TORCH",       "SCRAP METAL",
+    "HULL PANEL",  "GRATING",     "CANVAS",
+    "RED CANVAS",  "GUN TURRET",  "ELECTRONIC PARTS"};
 static_assert(std::size(blockNames) == Count, "a block is missing its name");
 // Which chunk a coordinate falls in. C++ integer division rounds toward
 // zero, so -1 / 16 == 0; we need floor division so that -1 is in chunk -1.
@@ -146,8 +156,8 @@ inline bool isMaterial(int b) {
   return (b >= Soil && b <= IronOre) || b == Sand || b == Ingot || b == Plate ||
          b == Coal || b == Copper || b == Sticks || b == Redwood ||
          b == MossStone || b == Concrete || b == Asphalt || b == CharredLog ||
-         b == Sandbag || b == Scrap || b == Hull || b == Grating ||
-         b == CanvasSkin || b == RedCanvas;
+         b == Electronics || b == Sandbag || b == Scrap || b == Hull ||
+         b == Grating || b == CanvasSkin || b == RedCanvas;
 }
 // Plain cubes, meshed by blockmesh.cpp. Cubes hide each other's faces.
 inline bool isLeaves(int b) { return b == PineLeaves || b == SequoiaLeaves; }

@@ -30,6 +30,16 @@ You start just south of the clock tower. The restored district includes eight mu
 ![Cinderbridge square](screenshots/cinderbridge.png)
 ![Burnt forest north of the city](screenshots/cinderbridge-forest.png)
 
+### City Wardens
+
+In solo play, Wardens pace the paved streets of city biomes, including Cinderbridge. Their cyan lights turn red when they spot you in Survival. You have about 1.5 seconds to get behind solid cover before the first energy pulse. Losing sight of you resets the alert. Wardens ignore Creative players.
+
+Look at a Warden to see its health. Once it falls, move close, look down at the glowing wreck and press **E** to recover **3 Scrap Metal** and **1 Electronic Parts**. Both resources appear under **Mining** in your inventory. Electronic Parts can go into crates or onto belts. They have no crafting recipe yet.
+
+Wrecks and salvage status survive save reloads. After three minutes of game time, the wreck expires and a replacement can appear on the street.
+
+![A Warden on patrol in a ruined city](screenshots/warden.png)
+
 ### Creative movement
 
 Open **Esc → Settings → Creative Speed**. Drag the slider or use the left and right arrows to adjust walking, sprinting and flight from **0.25× to 5.00×** in 0.05× steps. The default is **1.00×**. Your preference saves automatically across worlds. Survival and airships keep their normal speeds.

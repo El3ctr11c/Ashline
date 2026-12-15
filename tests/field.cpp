@@ -9,7 +9,81 @@
   } while (false)
 #include "flight.hpp"
 using namespace std;
+static void wardens() {
+  auto path =
+      filesystem::temp_directory_path() /
+      ("ashwarden" +
+       to_string(chrono::steady_clock::now().time_since_epoch().count()) +
+       ".db");
+  Cell home{-58, 18, 2385};
+  {
+    Game g;
+    Store db(path.string(), g, 105, true);
+    auto &p = g.people["Scout"];
+    auto &w = g.w;
+    p.x = -57.5;
+    p.y = 18;
+    p.z = 2392;
+    p.creative = true;
+    for (int i = 2384; i <= 2392; i++) {
+      w.put({-58, 17, i}, Asphalt);
+      for (int y : {18, 19})
+        w.put({-58, y, i}, Air);
+    }
+    p.updateWalkers(w);
+    CHECK(w.walkers.contains(home));
+    auto &r = w.walkers.at(home);
+    CHECK(r.z != 2385.5 && !r.lock);
+    r.direction = 1;
+    p.creative = false;
+    w.time = 1;
+    w.put({-58, 19, 2388}, Concrete);
+    for (int i = 0; i < 95; i++)
+      p.updateWalkers(w);
+    CHECK(!r.lock && p.health == 100 && !p.findWalker(w, 18));
+    w.put({-58, 19, 2388}, Air);
+    for (int i = 0; i < 89; i++)
+      p.updateWalkers(w);
+    CHECK(r.lock && p.health == 100);
+    p.updateWalkers(w);
+    CHECK(r.beam && p.health == 92);
+    p.fieldShot(w, 20, 12, 1);
+    CHECK(r.hp == 12);
+    p.fieldShot(w, 20, 12, 1);
+    CHECK(!r.hp && !p.findWalker(w, 18));
+    g.clock = w.time;
+    db.save(g);
+  }
+  {
+    Game g;
+    Store db(path.string(), g, 105, true);
+    auto &p = g.people["Scout"];
+    auto &r = g.w.walkers.at(home);
+    CHECK(!r.hp && !r.salvaged);
+    p.x = -57.5;
+    p.y = 18;
+    p.z = r.z + 2;
+    p.in.pitch = -.58;
+    p.in.action = Action::Use;
+    p.step(g.w, g.people);
+    p.in.action = Action::Use;
+    p.step(g.w, g.people);
+    CHECK(r.salvaged && p.bag[Scrap] == 3 && p.bag[Electronics] == 1);
+    db.save(g);
+  }
+  {
+    Game g;
+    Store db(path.string(), g, 105, true);
+    auto p = db.load("Scout");
+    CHECK(g.w.walkers.at(home).salvaged && p.bag[Electronics] == 1);
+    g.w.time = 180 * TicksPerSecond + 1;
+    p.updateWalkers(g.w);
+    CHECK(!g.w.walkers.contains(home));
+  }
+  filesystem::remove(path);
+}
 int main() {
+  wardens();
   Game g;
   auto &w = g.w;
   auto &p = g.people["Ada"];

@@ -1053,7 +1053,12 @@ static void heldItem(const Player &p, Tool tool, HandMotion pose, int clock) {
     if (b <= Air || b >= Count || (!p.creative && !hasRecipe(b) && !p.bag[b]))
       return;
     glRotated(22, 0, 1, 0);
-    if (b == Scrap) {
+    if (b == Electronics) {
+      part(0, .05, 0, .24, .03, .18, 0x21776a);
+      part(0, .08, 0, .1, .04, .1, 0x273344);
+      for (int i = -2; i <= 2; i++)
+        part(.04 * i, .07, .08, .02, .012, .04, 0xffc462);
+    } else if (b == Scrap) {
       part(0, .04, 0, .23, .035, .14, 0x934d34);
       glRotated(-30, 0, 1, 0);
       part(0, .075, 0, .09, .04, .25, 0x95a4a5);

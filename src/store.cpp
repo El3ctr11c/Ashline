@@ -228,6 +228,26 @@ Store::Store(string file, Game &g, int seed, bool solo) : solo(solo) {
           },
           &g.w, nullptr))
     throw runtime_error("Invalid animal state");
+  if (solo &&
+      sqlite3_exec(
+          db, "SELECT data FROM fauna WHERE id=2",
+          [](void *d, int, char **v, char **) {
+            if (!v[0])
+              return 1;
+            istringstream in(v[0]);
+            Cell home{0, 18, 0};
+            Walker r;
+            r.hp = 0;
+            while (in >> home[0] >> home[2] >> r.z >> r.down >> r.salvaged) {
+              if (!isfinite(r.z) || abs(r.z - home[2]) > 13 || r.down < 0 ||
+                  r.down >= dayTicks)
+                return 1;
+              static_cast<World *>(d)->walkers.emplace(home, r);
+            }
+            return in.eof() ? 0 : 1;
+          },
+          &g.w, nullptr))
+    throw runtime_error("Invalid patrol wrecks");
   for (auto &[pos, b] : g.w.edits)
     if (isMachine(b) && !g.w.machines.contains(pos))
       throw runtime_error("Missing machine state");
@@ -271,7 +291,8 @@ void Store::exportMap(const string &file, Point at) {
   // no solo-only settings.
   ostringstream s;
   s << setprecision(17) << "PRAGMA journal_mode=DELETE;"
-    << "DELETE FROM players;DROP TABLE IF EXISTS daylight;"
+    << "DELETE FROM players;DELETE FROM fauna WHERE id=2;DROP TABLE IF EXISTS "
+       "daylight;"
     << "DELETE FROM map_spawn;INSERT INTO map_spawn VALUES(" << at[0] << ","
     << at[1] << "," << at[2] << ")";
   int rc = sqlite3_exec(map, s.str().c_str(), nullptr, nullptr, nullptr);
@@ -307,6 +328,15 @@ void Store::save(Game &g) {
     string query(q);
     sqlite3_free(q);
     sql(query);
+  }
+  if (solo) {
+    ostringstream out;
+    out << setprecision(16);
+    for (auto &[home, r] : g.w.walkers)
+      if (!r.hp)
+        out << home[0] << " " << home[2] << " " << r.z << " " << r.down << " "
+            << r.salvaged << " ";
+    sql("REPLACE INTO fauna VALUES(2,'" + out.str() + "')");
   }
   if (g.w.faunaChanged)
     sql("REPLACE INTO fauna VALUES(1,'" + wildlifeState(g.w) + "')");

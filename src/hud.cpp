@@ -245,6 +245,16 @@ static void itemIcon(const Player &p, int id, int x, int y) {
     rect(x - 6, y - 11, 9, 4, 0x83d8c5);
     return;
   }
+  if (id == Electronics) {
+    rect(x - 18, y - 15, 36, 28, 0x23877b);
+    for (int i = -2; i <= 2; i++)
+      rect(x + 6 * i - 2, y + 10, 4, 7, 0xffcc66);
+    for (int i : {-1, 1})
+      rect(x + 12 * i - 2, y - 10, 4, 14, 0x82ead0);
+    rect(x - 8, y - 10, 16, 16, 0x203547);
+    rect(x - 5, y - 7, 4, 4, 0xd4ffff);
+    return;
+  }
   if (id == Scrap) {
     rect(x - 19, y - 3, 38, 16, 0x94472f);
     rect(x - 17, y - 2, 34, 3, 0xce8253);
@@ -885,6 +895,8 @@ void drawHud(const HudView &v) {
                    : p.food < 20  ? "LOW FOOD / FIND RED BERRIES"
                    : p.energy < 2 ? "EXHAUSTED / REST"
                                   : "";
+  if (warning.empty() && p.salvageNotice)
+    warning = "+3 SCRAP METAL   +1 ELECTRONIC PARTS";
   if (!warning.empty()) {
     int half = warning.size() * 6;
     rect(cx - half - 10, strip - 35, 2 * half + 20, 27, ink, .9);
@@ -897,14 +909,29 @@ void drawHud(const HudView &v) {
     rect(cx - 40, cy - 23, 80.f * p.mining.ticks / p.mining.duration, 4, gold);
   }
   Animal animal;
-  if (p.hasTool(tool) &&
-      (tool == Tool::Rifle || frontGun(tool) || tool == Tool::Spear ||
-       isSword(tool)) &&
-      p.findAnimal(w,
-                   tool == Tool::Spear ? SpearRange
-                   : isSword(tool)     ? 3.5
-                                       : gunRange(tool),
-                   animal)) {
+  for (auto &[home, r] : w.walkers)
+    if (r.lock) {
+      rect(cx - 91, cy - 88, 182, 24, ink, .85);
+      label(cx - 78, cy - 83, "WARDEN ALERT", 0xff9462);
+      break;
+    }
+  if (auto *r = p.findWalker(w, 36)) {
+    rect(cx - 115, cy + 22, 230, 35, ink, .92);
+    label(cx - 98, cy + 26, r->lock ? "WARDEN / ALERT" : "WARDEN / PATROL",
+          cream);
+    rect(cx - 98, cy + 47, 196. * r->hp / Walker::MaxHP, 4,
+         r->lock ? 0xff6243 : 0x67dfca);
+  } else if (p.findWalker(w, 3.5, true)) {
+    rect(cx - 132, cy + 22, 264, 28, ink, .92);
+    label(cx - 117, cy + 29, "E  SALVAGE WARDEN", gold);
+  } else if (p.hasTool(tool) &&
+             (tool == Tool::Rifle || frontGun(tool) || tool == Tool::Spear ||
+              isSword(tool)) &&
+             p.findAnimal(w,
+                          tool == Tool::Spear ? SpearRange
+                          : isSword(tool)     ? 3.5
+                                              : gunRange(tool),
+                          animal)) {
     rect(cx - 138, cy + 22, 276, 28, ink, .92);
     label(cx - 124, cy + 29, animal.dead ? "KNIFE TO HARVEST" : "LMB HUNT",
           cream);

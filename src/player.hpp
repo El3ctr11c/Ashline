@@ -53,6 +53,10 @@ struct Player {
   void respawn(World &w);
   void survivalAction(World &w, Action action, Cell hit,
                       const std::map<std::string, Player> &people);
+  Walker *findWalker(World &w, double range, bool wreck = false) const;
+  bool hitWalker(World &w, double range, int damage) const;
+  void updateWalkers(World &w);
+  int salvageNotice = 0;
   bool findAnimal(World &w, double range, Animal &out) const;
   bool punch(World &w); // bare hands: hit the animal in front (field.cpp)
   void butcher(World &w, const Animal &carcass);

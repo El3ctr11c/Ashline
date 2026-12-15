@@ -397,6 +397,16 @@ void Player::act(World &w, Action a, const map<string, Player> &people) {
     cooldown = 8;
     return;
   }
+  if (a == Action::Use) {
+    if (auto *r = findWalker(w, 3.5, true)) {
+      r->salvaged = true;
+      bag[Scrap] += 3;
+      ++bag[Electronics];
+      salvageNotice = 150;
+      emit(Cue::Click, feet());
+      return;
+    }
+  }
   if (a == Action::Use && enterTank(w)) // beside a tank: climb in
     return;
 

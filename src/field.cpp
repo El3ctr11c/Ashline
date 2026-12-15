@@ -348,6 +348,134 @@ static bool clearPath(World &w, Point a, Point b) {
   }
   return true;
 }
+// Wardens pace a single lane per city block. Keep only nearby patrols and
+// disabled units awaiting replacement, even on long journeys.
+static bool lane(World &w, int x, int z) {
+  int floor = w.get({x, 17, z});
+  return (floor == Asphalt || floor == Plaster) && !w.get({x, 18, z}) &&
+         !w.get({x, 19, z});
+}
+void Player::updateWalkers(World &w) {
+  if (salvageNotice)
+    --salvageNotice;
+  if (!w.cities)
+    return;
+  if (w.time % 60 == 0) {
+    int i = floor(x / CityBlock), j = floor(z / CityBlock);
+    for (int a = i - 2; a <= i + 2; a++)
+      for (int b = j - 2; b <= j + 2; b++) {
+        Cell home{a * CityBlock + 2, 18, b * CityBlock + 15};
+        if (w.walkers.contains(home) || hypot(x - home[0], z - home[2]) > 56 ||
+            !w.paved(home[0], home[2]) || !lane(w, home[0], home[2]))
+          continue;
+        auto &r = w.walkers[home];
+        r.z = home[2] + .5;
+        r.direction = positionHash(a, b, w.seed) % 2 ? 1 : -1;
+      }
+  }
+  erase_if(w.walkers, [&](auto &entry) {
+    auto &[home, r] = entry;
+    if (!r.hp)
+      return age(w.time, r.down) >= 180 * TicksPerSecond;
+    return hypot(x - home[0], z - home[2]) > 74;
+  });
+  for (auto &[home, r] : w.walkers) {
+    if (!r.hp)
+      continue;
+    double rx = home[0] + .5;
+    for (const auto &b : w.bursts)
+      if (b.start == w.time && b.damage) {
+        double d = hypot(rx - b.center[0] - .5, 19 - b.center[1] - .5,
+                         r.z - b.center[2] - .5);
+        if (d < 3.5)
+          r.hurt(ceil(b.damage * (1 - d / 3.5)), w.time);
+      }
+    if (!r.hp)
+      continue;
+    if (r.flash)
+      --r.flash;
+    if (r.beam)
+      --r.beam;
+    Point eye{rx, 19.45, r.z}, target{x, y + 1.25, z};
+    if (!creative && !inTank && aboard < 0 && !notice && health > 0 &&
+        hypot(rx - x, r.z - z, eye[1] - target[1]) < 16 &&
+        clearPath(w, eye, target)) {
+      r.heading = atan2(x - rx, z - r.z);
+      if (!r.lock)
+        r.sound = Cue::Clank;
+      if (++r.lock >= 90) {
+        r.lock = 1;
+        r.endpoint = target;
+        r.beam = 9;
+        health = max(0., health - 8);
+        r.sound = Cue::Pulse;
+      }
+      continue;
+    }
+    r.lock = 0;
+    double next = r.z + r.direction * 1.45 / TicksPerSecond;
+    if (abs(next - home[2] - .5) > 12 ||
+        !lane(w, home[0], floor(next + r.direction * .42))) {
+      r.direction *= -1;
+    } else {
+      r.z = next;
+      r.stride += .125;
+    }
+    r.heading = r.direction > 0 ? 0 : M_PI;
+  }
+}
+Walker *Player::findWalker(World &w, double range, bool wreck) const {
+  Point eye{x, y + 1.6, z}, dir{sin(in.yaw) * cos(in.pitch), sin(in.pitch),
+                                -cos(in.yaw) * cos(in.pitch)};
+  Walker *best = nullptr;
+  for (auto &[home, r] : w.walkers) {
+    if (r.salvaged || (r.hp == 0) != wreck)
+      continue;
+    Point center{home[0] + .5, 18 + (wreck ? .28 : .96), r.z},
+        half{.58, wreck ? .28 : .96, .52};
+    double lo = 0, hi = range;
+    for (int k = 0; k < 3; k++) {
+      double d = center[k] - eye[k];
+      if (abs(dir[k]) < 1e-8) {
+        if (abs(d) > half[k])
+          hi = -1;
+        continue;
+      }
+      double a = (d - half[k]) / dir[k], b = (d + half[k]) / dir[k];
+      lo = max(lo, min(a, b));
+      hi = min(hi, max(a, b));
+    }
+    if (lo > hi)
+      continue;
+    Point at = eye;
+    for (int k = 0; k < 3; k++)
+      at[k] += lo * dir[k];
+    if (!clearPath(w, eye, at))
+      continue;
+    best = &r;
+    range = lo;
+  }
+  return best;
+}
+bool Player::hitWalker(World &w, double range, int damage) const {
+  auto *r = findWalker(w, range);
+  if (!r)
+    return false;
+  r->hurt(damage, w.time);
+  return true;
+}
+void Walker::hurt(int damage, int now) {
+  if (!hp)
+    return;
+  flash = 12;
+  hp = max(0, hp - damage);
+  if (!hp) {
+    down = now;
+    beam = lock = 0;
+    sound = Cue::Nova;
+  }
+}
+
 bool Player::findAnimal(World &w, double range, Animal &out) const {
   Point dir{sin(in.yaw) * cos(in.pitch), sin(in.pitch),
             -cos(in.yaw) * cos(in.pitch)},
@@ -433,6 +561,10 @@ void Player::butcher(World &w, const Animal &a) {
 // carcass takes its meat. Returns false if there was no animal to hit.
 bool Player::punch(World &w) {
   Animal a;
+  if (hitWalker(w, 3.2, 1)) {
+    emit(Cue::Punch, feet());
+    return true;
+  }
   if (!findAnimal(w, 3.2, a))
     return false;
   Cell hit, before;
@@ -460,6 +592,10 @@ void Player::fieldShot(World &w, double reach, int damage, int delay,
   toolDelay = delay;
   Animal animal;
   Cell hit, before;
+  if (origin.hitWalker(w, reach, damage)) {
+    emit(Cue::Rifle, origin.feet());
+    return;
+  }
   if (origin.findAnimal(w, reach, animal)) {
     if (!animal.dead)
       w.hurt(animal, damage, origin.x, origin.z);
@@ -496,7 +632,8 @@ void Player::fieldAction(World &w, Action action) {
     if (!hasTool(stone ? Tool::StoneSword : Tool::Sword))
       return;
     Animal animal;
-    if (findAnimal(w, 3.5, animal) && !animal.dead)
+    if (!hitWalker(w, 3.5, stone ? 4 : 6) && findAnimal(w, 3.5, animal) &&
+        !animal.dead)
       w.hurt(animal, stone ? 4 : 6, x, z);
     toolDelay = 26;
     emit(Cue::Sword, feet());
@@ -507,7 +644,8 @@ void Player::fieldAction(World &w, Action action) {
     return;
   if (action == Action::Spear) {
     Animal animal;
-    if (findAnimal(w, SpearRange, animal) && !animal.dead)
+    if (!hitWalker(w, SpearRange, 8) && findAnimal(w, SpearRange, animal) &&
+        !animal.dead)
       w.hurt(animal, 8, x, z);
     toolDelay = 36;
     emit(Cue::Spear, feet());
@@ -538,6 +676,11 @@ void Player::fieldAction(World &w, Action action) {
   }
   if (action == Action::Knife) {
     Animal a;
+    if (hitWalker(w, 3., 4)) {
+      toolDelay = 24;
+      emit(Cue::Knife, feet());
+      return;
+    }
     if (!findAnimal(w, 3., a))
       return;
     if (a.dead)

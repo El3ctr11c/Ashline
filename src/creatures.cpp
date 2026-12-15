@@ -476,10 +476,80 @@ void squirrel(const Animal &a, double t) {
   }
   glPopMatrix();
 }
+// Street warden. Split ceramic shell, articulated legs and a central optic.
+void drawWalker(const Cell &home, const Walker &r) {
+  constexpr int steel = 0x415467, dark = 0x182530, shell = 0xe4dfbe,
+                orange = 0xe58332;
+  glPushMatrix();
+  glTranslated(home[0] + .5, home[1], r.z);
+  glRotated(r.heading * 180 / M_PI, 0, 1, 0);
+  if (!r.hp) {
+    box(0, .15, 0, .87, .28, .65, dark);
+    box(0, .31, 0, .56, .12, .49, steel);
+    box(0, .39, 0, .32, .06, .23, 0x55ffca);
+    for (int s : {-1, 1}) {
+      glPushMatrix();
+      joint(.43 * s, .22, .07, 12, 25 * s, 38 * s);
+      box(0, 0, 0, .24, .44, .55, orange);
+      box(0, -.1, .28, .2, .18, .2, steel);
+      glPopMatrix();
+    }
+    glPopMatrix();
+    return;
+  }
+  hurtFlash = r.flash / 12.;
+  double swing = r.lock ? 0 : sin(r.stride);
+  for (int s : {-1, 1}) {
+    glPushMatrix();
+    joint(s * .265, .91, 0, s * swing * 23);
+    box(0, -.18, 0, .17, .41, .19, steel);
+    box(0, -.33, .06, .24, .23, .24, orange);
+    joint(0, -.39, 0, max(0., -s * swing) * 28);
+    box(0, -.2, 0, .22, .38, .23, dark);
+    box(s * .075, -.18, 0, .12, .3, .25, shell);
+    box(0, -.44, .055, .31, .16, .44, steel);
+    glPopMatrix();
+  }
+  glTranslated(0, abs(swing) * .045, 0);
+  box(0, .94, 0, .72, .25, .4, dark);
+  box(0, 1.32, 0, .82, .64, .65, steel);
+  box(0, 1.69, -.035, .79, .15, .67, shell);
+  box(0, 1.43, .33, .77, .34, .13, dark);
+  int light = r.lock ? (r.lock > 68 ? 0xffdd93 : 0xff3924) : 0x59fff1;
+  box(0, 1.43, .407, .54, .07, .03, light);
+  box(0, 1.43, .43, .17, .18, .06, light);
+  box(0, 1.43, .47, .08, .08, .03, 0xfff9cd);
+  for (int s : {-1, 1}) {
+    box(s * .455, 1.43, -.04, .18, .55, .62, orange);
+    box(s * .5, 1.65, 0, .17, .2, .67, shell);
+    box(s * .56, 1.14, .035, .19, .3, .48, dark);
+    box(s * .56, 1.14, .29, .13, .15, .06, light);
+    for (int i = 0; i < 3; i++)
+      box(.16 * s, 1.08 + i * .055, .34, .23, .028, .045, dark);
+  }
+  box(-.29, 1.86, -.22, .045, .25, .045, dark);
+  box(-.29, 1.99, -.22, .08, .07, .08, light);
+  glPopMatrix();
+  hurtFlash = 0;
+  if (r.beam) {
+    glDisable(GL_TEXTURE_2D);
+    glColor3f(1, .26, .12);
+    glBegin(GL_LINES);
+    for (double offset : {-.012, 0., .012}) {
+      glVertex3d(home[0] + .5, home[1] + 1.43 + offset, r.z);
+      glVertex3dv(r.endpoint.data());
+    }
+    glEnd();
+    glEnable(GL_TEXTURE_2D);
+  }
+}
 } // namespace
 
 void wildlife(Game &g, const Player &p, double clock) {
   furTexture();
+  for (auto &[home, r] : g.w.walkers)
+    if (!r.salvaged && hypot(home[0] - p.x, r.z - p.z) < 74)
+      drawWalker(home, r);
   for (auto &a : g.w.wildlife(p.x, p.z, int(clock))) {
     glPushMatrix();
     glTranslated(a.feet[0], a.feet[1], a.feet[2]);
