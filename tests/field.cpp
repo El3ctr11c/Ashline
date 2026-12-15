@@ -174,4 +174,20 @@ int main() {
   w.advance(2865);
   CHECK(w.bursts.empty() && w.ships == parked);
   CHECK(age(15, 71990) == 25);
+
+  // Wildlife keeps to dry land on coasts and in marshes (terrain 7+).
+  {
+    World coast;
+    coast.richTerrain = coast.groves = coast.coasts = coast.climate = true;
+    int seen = 0;
+    for (int x = -240; x <= 240; x += 80)
+      for (int z : {330, 380})
+        for (int tick = 0; tick < dayTicks; tick += 4000)
+          for (auto &a : coast.wildlife(x, z, tick))
+            if (!a.bird() && !a.dead) {
+              seen++;
+              CHECK(!coast.water(a.feet[0], a.feet[2]));
+            }
+    CHECK(seen > 50); // there are still animals near the shore
+  }
 }

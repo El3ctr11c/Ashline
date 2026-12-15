@@ -26,7 +26,7 @@ static Point around(double cx, double cz, double radius, unsigned h) {
 // Where on the ground a creature at (x, z) stands, or false if it would be
 // in a river or under something.
 static bool groundAt(World &w, double x, double z, double &y) {
-  if (w.rivers && w.bank(x, z) < 1.4)
+  if ((w.rivers && w.bank(x, z) < 1.4) || w.water(x, z))
     return false;
   y = w.groundLevel(floor(x), floor(z)) + 1;
   for (int step = 0; step < 4; step++)
@@ -101,9 +101,19 @@ void World::scareAnimals() {
         mx *= limit / step;
         mz *= limit / step;
       }
+      // A fleeing animal runs along the shore rather than into the water:
+      // try the full step, then each half of it, then stand still.
+      if (threatened && water(x + mx, z + mz)) {
+        if (!water(x + mx, z))
+          mz = 0;
+        else if (!water(x, z + mz))
+          mx = 0;
+        else
+          mx = mz = 0;
+      }
       s.dx += mx;
       s.dz += mz;
-      s.running = threatened && step > .01;
+      s.running = threatened && hypot(mx, mz) > .01;
       if (s.running)
         s.heading = atan2(mx, mz);
     }
@@ -162,10 +172,25 @@ vector<Animal> World::wildlife(double px, double pz, int tick,
                                               : homeX,
                  cz = kind == Species::Rabbit ? homeZ + (n == 4 ? -6 : 8)
                                               : homeZ;
-          return around(cx, cz, range,
-                        animalHash(animal.id, which % slots + 3, seed));
+          // Animals keep to dry land: if the spot is in the sea or a pool,
+          // try a few others, and stay at home if they are all wet. (Only
+          // near the player, since checking for water takes a while.)
+          bool near = hypot(cx - px, cz - pz) < 100;
+          for (int attempt = 0; attempt < 4; attempt++) {
+            Point p =
+                around(cx, cz, range,
+                       animalHash(animal.id, which % slots + 3 + 1000 * attempt,
+                                  seed));
+            if (!near || !water(p[0], p[2]))
+              return p;
+          }
+          return Point{cx, 0, cz};
         };
         Point from = spot(s), to = spot(s + 1), pos;
+        // Never walk through water: if the way is wet, stay put.
+        if (kind != Species::Bird && hypot(from[0] - px, from[2] - pz) < 100 &&
+            water((from[0] + to[0]) / 2, (from[2] + to[2]) / 2))
+          to = from;
 
         if (kind == Species::Bird) {
           // A loose flock circling high over the home, each bird on its own
