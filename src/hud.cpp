@@ -542,9 +542,11 @@ void drawHud(const HudView &v) {
     for (int i = 0; i < int(w.ships.size()); ++i) {
       auto &s = w.ships[i];
       label(width - 296, top + 29 + i * 21,
-            "0" + to_string(i + 1) + "  " + to_string(int(floor(s.x))) + " / " +
-                to_string(int(floor(s.z))),
-            cream);
+            "0" + to_string(i + 1) + "  " +
+                (s.built ? to_string(int(floor(s.x))) + " / " +
+                               to_string(int(floor(s.z)))
+                         : "NOT BUILT"),
+            s.built ? cream : 0x7d908d);
     }
   }
   if (w.swimming(p.x, p.y, p.z)) {

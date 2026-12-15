@@ -159,6 +159,10 @@ static void placeCamera(Game &g, Player &p, const Launch &l,
   // Sky Front and Atlas start beside the airships.
   bool newFleet =
       (l.choice == "--front" || l.choice == "--atlas") && s.firstVisit;
+  bool airshipScene = scene == "airship" || scene == "helm" || scene == "chase";
+  if (newFleet || airshipScene)
+    for (auto &ship : g.w.ships)
+      ship.built = true; // these presets and scenes are about airships
   if (newFleet || scene == "airship" || scene == "helm" || scene == "chase") {
     p.creative = true;
     p.x = .5;

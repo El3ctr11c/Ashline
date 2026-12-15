@@ -73,7 +73,7 @@ void skyTraffic(Game &g, Player &p, int tick) {
   glFogf(GL_FOG_START, 26);
   glFogf(GL_FOG_END, 91);
   for (int i = 0; i < int(w.ships.size()); ++i) {
-    if (i == p.helm && !w.chase)
+    if ((i == p.helm && !w.chase) || !w.ships[i].built)
       continue;
     auto &s = w.ships[i];
     bool active = any_of(g.people.begin(), g.people.end(),
@@ -208,15 +208,15 @@ static void campfire(const Machine &m, int clock) {
   glEnd();
 }
 
-// A slipway with a hull growing on it: Machine::stock counts plates
-// delivered, out of PlatesPerAirship (flight.cpp).
+// A slipway with a hull growing on it: Machine::charge counts plates
+// worked in, out of PlatesPerAirship.
 static void shipyard(const Machine &m, int clock) {
   part(0, 0, 0, 1, .18, 1, 0x4f5a5c);
   part(0, .18, 0, .9, .04, .9, 0x6f8fa8);
   for (int s : {-1, 1})
     part(s * .42, .22, 0, .08, .6, .08, 0x7e8984);
   part(0, .78, 0, .92, .06, .08, 0xffb641);
-  double done = min(1., m.stock / 24.);
+  double done = min(1., m.charge / double(PlatesPerAirship));
   if (done > 0) // the keel and ribs of the ship, growing as plates arrive
     part(0, .24, 0, .2, .1 + .3 * done, .3 + .6 * done, 0x8c6a46);
   if (m.active) // welding spark

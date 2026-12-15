@@ -7,6 +7,9 @@ string fleetState(const World &w) {
   out << setprecision(17);
   for (auto &s : w.ships)
     out << s.x << " " << s.y << " " << s.z << " " << s.yaw << " ";
+  out << "B"; // which ships exist (older saves lack this: all built)
+  for (auto &s : w.ships)
+    out << " " << s.built;
   return out.str();
 }
 bool readFleet(istream &in, World &w) {
@@ -16,8 +19,33 @@ bool readFleet(istream &in, World &w) {
         !(abs(s.x) <= 29980 && abs(s.z) <= 29980 && s.y >= 32 && s.y <= 60 &&
           abs(s.yaw) <= 3.142))
       return false;
+  string tag;
+  if (in >> tag) {
+    if (tag != "B")
+      return false;
+    for (auto &s : ships)
+      if (!(in >> s.built))
+        return false;
+  }
   w.ships = ships;
   return true;
+}
+static bool clearance(World &w, const Airship &s, int index);
+
+bool World::launchAirship(Cell yard) {
+  for (int i = 0; i < int(ships.size()); i++) {
+    if (ships[i].built)
+      continue;
+    // Hover well above the yard, inside the band airships can fly in.
+    Airship s{yard[0] + .5, clamp(yard[1] + 14., 32., 60.), yard[2] + .5, 0};
+    for (int lift = 0; lift < 8 && !clearance(*this, s, i); lift++)
+      s.y = min(60., s.y + 3);
+    if (!clearance(*this, s, i))
+      return false; // blocked: try again next time
+    ships[i] = s;
+    return true;
+  }
+  return false;
 }
 int Player::nearbyShip(const World &w) const {
   double best = 14;
@@ -25,7 +53,7 @@ int Player::nearbyShip(const World &w) const {
   for (int i = 0; i < int(w.ships.size()); i++) {
     auto &s = w.ships[i];
     double d = hypot(x - s.x, z - s.z);
-    if (d <= best && y <= s.y + 5 && y >= 0) {
+    if (s.built && d <= best && y <= s.y + 5 && y >= 0) {
       best = d;
       pick = i;
     }
@@ -48,7 +76,7 @@ static bool clearance(World &w, const Airship &s, int index) {
     return false;
   for (int i = 0; i < int(w.ships.size()); ++i) {
     auto &other = w.ships[i];
-    if (i != index && abs(s.y - other.y) < 11 &&
+    if (i != index && other.built && abs(s.y - other.y) < 11 &&
         hypot(s.x - other.x, s.z - other.z) < 32)
       return false;
   }

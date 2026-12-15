@@ -18,6 +18,34 @@ int main() {
        to_string(chrono::steady_clock::now().time_since_epoch().count()) +
        ".db");
   {
+    // New worlds have no airships until a shipyard builds one.
+    auto fresh = filesystem::temp_directory_path() / "ashflight-new.db";
+    filesystem::remove(fresh);
+    Game made;
+    {
+      Store db(fresh.string(), made, 73);
+      CHECK(made.w.richTerrain && !made.w.ships[0].built &&
+            !made.w.ships[1].built);
+      CHECK(made.w.launchAirship({0, 44, 0}) && made.w.ships[0].built &&
+            !made.w.ships[1].built);
+      db.save(made);
+    }
+    Game reloaded;
+    {
+      Store db(fresh.string(), reloaded, 73);
+      CHECK(reloaded.w.ships[0].built && !reloaded.w.ships[1].built);
+    }
+    filesystem::remove(fresh);
+  }
+  {
+    // The rest uses a classic (version 4) save, where both ships exist.
+    sqlite3 *raw;
+    sqlite3_open(file.string().c_str(), &raw);
+    sqlite3_exec(raw,
+                 "CREATE TABLE terrain_version(v INTEGER);"
+                 "INSERT INTO terrain_version VALUES(4)",
+                 nullptr, nullptr, nullptr);
+    sqlite3_close(raw);
     Store db(file.string(), g, 73);
     auto &p = g.people["Ada"];
     p = db.load("Ada");

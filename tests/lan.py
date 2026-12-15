@@ -45,6 +45,10 @@ with tempfile.TemporaryDirectory() as root:
         with probe:
             probe.bind(("127.0.0.1", 0))
             port = probe.getsockname()[1]
+    # A classic (version 4) world: its two airships exist from the start.
+    with sqlite3.connect(str(pathlib.Path(root)/"test.db")) as db:
+        db.execute("CREATE TABLE terrain_version(v INTEGER)")
+        db.execute("INSERT INTO terrain_version VALUES(4)")
     for phase in range(2):
         args = [sys.argv[1], str(pathlib.Path(root)/"test.db"), str(port), "73"]
         if phase==1:

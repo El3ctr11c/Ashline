@@ -270,6 +270,15 @@ void World::runFactory(int clock) {
         m.stock++;
         m.active = 1;
       }
+      if (m.type == Shipyard && m.input && m.charge < PlatesPerAirship &&
+          use(5)) {
+        m.input--;
+        m.charge++; // progress: plates worked into the hull
+        m.active = 1;
+      }
+      if (m.type == Shipyard && m.charge >= PlatesPerAirship &&
+          launchAirship(p))
+        m.charge = 0;
       if (m.type == Press && m.input >= 2 && use(3)) {
         m.input -= 2;
         m.item = Plate;

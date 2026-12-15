@@ -103,8 +103,10 @@ enum class Cue : int {
   FluxCannon = 28,
 };
 // --- Airships (flight.cpp) ------------------------------------------------
+constexpr int PlatesPerAirship = 24; // plates a shipyard needs per ship
 struct Airship {
   double x, y, z, yaw; // centre of the hull, and heading in radians
+  bool built = true;   // false until a shipyard makes it (flight.cpp)
   bool operator==(const Airship &) const = default;
 };
 // --- Landscape (worldgen.cpp) ---------------------------------------------
@@ -127,6 +129,10 @@ struct World {
   // Older saves keep the terrain they were made with: rivers, biomes and
   // seed-varied regions are each switched on only for newer saves.
   bool rivers = true, biomes = true, varied = true;
+  // Terrain version 5: caves, ore veins, litter, ruins, landmarks placed by
+  // the seed, and airships that must be built. Off unless a new save
+  // switches it on (store.cpp), so tests and old saves keep their terrain.
+  bool richTerrain = false;
   bool allowCreative = true;
   bool raids = false; // Sky Front: airships bomb the ground (flight.cpp)
   bool chase = false; // local view preference, never replicated
@@ -207,6 +213,9 @@ struct World {
   std::array<Airship, 2> ships{
       {{.5, 39, -8, 1.57079632679}, {-42, 43, -19, 1.57079632679}}};
   int dropDelay = 0; // ticks until the next supply drop
+  // A finished shipyard at `yard` turns the next unbuilt airship into a
+  // real one above it. False if every ship exists or there is no room.
+  bool launchAirship(Cell yard);
 
 private:
   // A generated chunk kept in memory.

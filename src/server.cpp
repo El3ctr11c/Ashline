@@ -90,10 +90,10 @@ int main(int argc, char **argv) try {
           p.creative = p.creative && g.w.allowCreative;
           while (p.blocked(g.w))
             p.y++;
-          c.output = "W " + to_string(g.w.seed) + " " +
-                     to_string(g.w.allowCreative) + " " +
-                     to_string(g.w.rivers) + " " + to_string(g.w.biomes) + " " +
-                     to_string(g.w.varied) + "\n";
+          c.output =
+              "W " + to_string(g.w.seed) + " " + to_string(g.w.allowCreative) +
+              " " + to_string(g.w.rivers) + " " + to_string(g.w.biomes) + " " +
+              to_string(g.w.varied) + " " + to_string(g.w.richTerrain) + "\n";
           c.output += "A " + wildlifeState(g.w) + "\n";
           for (auto &[pos, b] : g.w.edits)
             c.output += edit(pos, b);

@@ -88,11 +88,12 @@ Store::Store(string file, Game &g, int seed) {
   // sites.
   sql("CREATE TABLE IF NOT EXISTS terrain_version(v INTEGER);"
       "INSERT INTO terrain_version SELECT CASE WHEN EXISTS(SELECT 1 FROM "
-      "sqlite_master WHERE type='table' AND name='meta') THEN 1 ELSE 4 END "
+      "sqlite_master WHERE type='table' AND name='meta') THEN 1 ELSE 5 END "
       "WHERE NOT EXISTS(SELECT 1 FROM terrain_version)");
   if (sqlite3_exec(
           db, "SELECT v FROM terrain_version",
           [](void *d, int, char **v, char **) {
+            static_cast<World *>(d)->richTerrain = atoi(v[0]) >= 5;
             static_cast<World *>(d)->varied = atoi(v[0]) >= 4;
             static_cast<World *>(d)->biomes = atoi(v[0]) >= 3;
             static_cast<World *>(d)->rivers = atoi(v[0]) >= 2;
@@ -134,6 +135,9 @@ Store::Store(string file, Game &g, int seed) {
     throw runtime_error("Invalid machine save");
   g.w.time = g.clock;
   sql("CREATE TABLE IF NOT EXISTS fleet(id INTEGER PRIMARY KEY,data TEXT)");
+  if (g.w.richTerrain) // airships are built, not found (the save may say more)
+    for (auto &ship : g.w.ships)
+      ship.built = false;
   if (sqlite3_exec(
           db, "SELECT data FROM fleet WHERE id=1",
           [](void *d, int, char **v, char **) {
