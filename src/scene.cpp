@@ -192,6 +192,22 @@ static void campfire(const Machine &m, int clock) {
   }
   if (!m.charge)
     return;
+  // Firelight on the ground: a warm disc, bright in the middle and fading
+  // out, added on top of what is already drawn (additive blending).
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+  glDepthMask(GL_FALSE);
+  float flicker = .85 + .15 * sin(clock * .37) * sin(clock * .23);
+  glBegin(GL_TRIANGLE_FAN);
+  color(0xff8a3a, 1, .45 * flicker);
+  glVertex3d(0, .03, 0);
+  color(0xff8a3a, 1, 0);
+  for (int i = 0; i <= 24; i++)
+    glVertex3d(3.2 * cos(i * .2618), .03, 3.2 * sin(i * .2618));
+  glEnd();
+  glDepthMask(GL_TRUE);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glDisable(GL_BLEND);
   // Flickering flame tongues: each a thin triangle with a hot base.
   glDisable(GL_CULL_FACE);
   glBegin(GL_TRIANGLES);
@@ -235,11 +251,15 @@ void machinery(World &w, Player &p, int clock) {
     int b = m.type, c = finishes[b - Generator],
         led = m.active ? 0x78ffbc : 0xef5b39;
     double t = clock % 60 / 60.;
-    if (b == Campfire)
-      campfire(m, clock);
-    else if (b == Shipyard)
-      shipyard(m, clock);
-    else if (b >= Solar) {
+    if (b == Campfire || b == Shipyard) {
+      if (b == Campfire)
+        campfire(m, clock);
+      else
+        shipyard(m, clock);
+      glPopMatrix();
+      continue;
+    }
+    if (b >= Solar) {
       if (b == Door || b == Window || b == Bench) {
         glRotated(90 * m.dir, 0, 1, 0);
         if (b == Bench) {

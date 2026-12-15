@@ -133,6 +133,24 @@ static void digTestPit(Game &g, Player &p) {
 
 // Applies every camera placement a launch asks for. Several can apply in
 // sequence (e.g. a preset followed by a capture scene).
+// Capture scene "campfire": a lit campfire at dusk, with a block just
+// broken beside it so debris shows.
+static void lightCampfire(Game &g, Player &p) {
+  int h = g.w.height(2, -4);
+  Cell fire{2, h + 1, -4};
+  g.w.put(fire, Campfire);
+  auto &m = g.w.machines[fire];
+  m.charge = 60;
+  m.input = 3;
+  p.x = 2.5;
+  p.z = -.5;
+  p.y = h + 1;
+  p.in.yaw = 0;
+  p.in.pitch = -.3;
+  p.emit(Cue::Break, {3, h, -3});
+  g.clock = 52000; // dusk
+}
+
 static void placeCamera(Game &g, Player &p, const Launch &l,
                         const Scenario &s) {
   const string &scene = l.scene;
@@ -223,6 +241,8 @@ void startLocalGame(Game &g, unique_ptr<Store> &db, const Launch &l,
     digTestPit(g, p);
   g.w.raids = l.choice == "--front" || l.scene == "airship"; // Sky Front
   placeCamera(g, p, l, s);
+  if (l.scene == "campfire")
+    lightCampfire(g, p);
   while (p.blocked(g.w)) // never start inside a wall
     p.y++;
 }

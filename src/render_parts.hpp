@@ -48,3 +48,9 @@ struct HudView {
   Cell hit;   // ...and if so, which one
 };
 void drawHud(const HudView &view);
+
+// --- particles.cpp
+// ------------------------------------------------------------ Debris, campfire
+// smoke and sparks, pollen and fireflies (visual only).
+void updateParticles(Game &g, const Player &eye);
+void drawParticles();

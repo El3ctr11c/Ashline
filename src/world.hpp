@@ -187,6 +187,7 @@ struct World {
   std::map<Cell, Machine> machines;
   std::set<Cell> machineChanges; // not yet saved / sent to clients
   void runFactory(int clock);
+  bool nearLitCampfire(Point p, double range) const;
   void utilities(int clock); // power, pumps, switches and sequencers
   void signals();            // evaluate logic gates
   // Demo builds for the preset worlds.

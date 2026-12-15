@@ -93,9 +93,11 @@ void World::hunt(const Animal &a) {
   faunaChanged = true;
 }
 void Player::fieldAction(World &w, Action action) {
-  if (action == Action::Cook && meat > 0 && (creative || bag[Log])) {
+  // Cooking is free beside a lit campfire; elsewhere it burns a log.
+  bool fire = w.nearLitCampfire({x, y, z}, 3);
+  if (action == Action::Cook && meat > 0 && (creative || fire || bag[Log])) {
     --meat;
-    if (!creative)
+    if (!creative && !fire)
       --bag[Log];
     ++meals;
     emit(Cue::Click, feet());

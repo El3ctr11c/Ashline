@@ -6,6 +6,7 @@
 //    render.cpp        draw(): camera, sky and the order everything is drawn
 //    chunks.cpp        terrain/building/plant meshes, cached per chunk
 //    scene.cpp         moving 3D objects: airships, machines, wires, players
+//    particles.cpp     debris, smoke, sparks, pollen, fireflies
 //    hud.cpp           2D overlay: meters, hotbar, inventory, wiring panel
 //    gfx.cpp           shared helpers: colours, boxes, rectangles, text
 //    creatures.cpp     deer and birds

@@ -337,6 +337,13 @@ void World::workshop() {
 
 // Control blocks bridge power only while their local signal is high.
 // A separate pass lets all gates read the same four-step sequencer phase.
+bool World::nearLitCampfire(Point at, double range) const {
+  for (auto &[p, m] : machines)
+    if (m.type == Campfire && m.charge &&
+        hypot(p[0] + .5 - at[0], p[1] - at[1], p[2] + .5 - at[2]) <= range)
+      return true;
+  return false;
+}
 void World::utilities(int clock) {
   auto signal = [&](const Machine &m) {
     return m.type == Switch ? m.charge != 0
@@ -366,6 +373,14 @@ void World::utilities(int clock) {
           : m.type == Solar
               ? int(round(max(0., 10 * cos(clock * 6.283185307 / 72000))))
               : int(round(5 + 3 * sin(clock * 6.283185307 / 3600)));
+      m.active = m.charge > 0;
+    } else if (m.type == Campfire) {
+      // charge = seconds of burning left; each fuel item lasts 90 s.
+      if (!m.charge && m.input) {
+        m.input--;
+        m.charge = 90;
+      } else if (m.charge)
+        m.charge--;
       m.active = m.charge > 0;
     } else if (m.type == Switch || m.type == Sequencer)
       m.active = signal(m);

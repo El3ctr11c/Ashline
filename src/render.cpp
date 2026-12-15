@@ -110,6 +110,11 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
   for (auto &[name, b] : g.people)
     if (name != id && b.helm < 0)
       survivor(name, b, g.clock);
+  {
+    PROFILE("particles");
+    updateParticles(g, eye);
+    drawParticles();
+  }
   if (!reduced && rain && !under && !w.sheltered(p.feet()))
     rainLines(eye, g.clock, rain, snow);
   glDisable(GL_FOG);
