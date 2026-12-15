@@ -411,7 +411,7 @@ static int deepBlock(const World &w, int x, int y, int z, int surface) {
 
 // --- generate(): one chunk's blocks ----------------------------------------
 // Built in passes, each allowed to overwrite the ones before: ground
-// columns, trees, the pumping station, rail depots, ruins, then pumps,
+// columns, trees, stone ruins, cities and burnt forests, then pumps,
 // berry bushes and litter on top.
 
 // Writes blocks into one chunk. Positions are chunk-local; anything outside
@@ -598,81 +598,6 @@ static void warmTrees(const World &w, ChunkBuilder &chunk) {
         }
       }
     }
-}
-
-// Where the pumping station stands, as an offset from its original spot
-// beside spawn. Newer worlds move it somewhere else for every seed.
-static Cell stationOffset(const World &w) {
-  if (!w.richTerrain)
-    return {0, 0, 0};
-  double angle = (positionHash(5, 9, w.seed) % 628) * .01,
-         distance = 70 + positionHash(9, 5, w.seed) % 90;
-  int dx = round(distance * cos(angle)), dz = round(distance * sin(angle));
-  // Raise or lower it to the ground there (it was designed for height 19).
-  int dy = clamp(w.height(dx - 6, dz - 15) - 19, -6, 20);
-  return {dx, dy, dz};
-}
-
-// A derelict pumping station with a broken roof and striped chimney.
-static void pumpingStation(const World &w, ChunkBuilder &chunk) {
-  auto [ox, oy, oz] = stationOffset(w);
-  int X = chunk.X - ox, Z = chunk.Z - oz; // work in the station's own frame
-  if (X > 8 || X + ChunkSize < -12 || Z > -4 || Z + ChunkSize < -20)
-    return; // not in this chunk
-  for (int x = -10; x <= -3; x++)
-    for (int z = -18; z <= -12; z++) {
-      for (int y = w.height(x + ox, z + oz); y <= 19 + oy; y++)
-        chunk.set(x - X, y, z - Z, Rock);
-      for (int y = 20; y <= 24; y++)
-        if (((x == -10 || x == -3 || z == -18 || z == -12) &&
-             !(z == -12 && x >= -7 && x <= -6 && y < 23) &&
-             !(y == 22 && x % 3)) ||
-            (y == 24 && x < -5))
-          chunk.set(x - X, y + oy, z - Z, Brick);
-      if (x <= -9 && z <= -17)
-        for (int y = 24; y < 34; y++)
-          chunk.set(x - X, y + oy, z - Z, y % 4 ? Brick : Rock);
-    }
-}
-
-// Abandoned rail depots repeat on the high side of alternating river
-// valleys.
-static void railDepots(const World &w, ChunkBuilder &chunk) {
-  int X = chunk.X, Z = chunk.Z;
-  if (w.rivers) {
-    // Newer worlds shift the depot grid by the seed.
-    int sx = w.richTerrain ? positionHash(2, 7, w.seed) % 144 : 0,
-        sz = w.richTerrain ? positionHash(7, 2, w.seed) % 112 : 0;
-    int hub = round((X + 8 + 32 - sx) / 144.) * 144 - 32 + sx;
-    int rail = round((Z + 8 + 24 - sz) / 112.) * 112 - 24 + sz;
-    if (w.groves && w.biome(hub, rail) == Biome::Sequoia)
-      return;
-    if ((w.coasts && w.sea(hub, rail) > 0) || w.biome(hub, rail) == Biome::City)
-      return; // no depots on beaches, at sea or in cities
-    for (int wing : {-1, 1}) {
-      int cx = hub + wing * 6, cz = rail + (wing < 0 ? 5 : -4);
-      int floorY = w.height(cx, cz) + 1;
-      for (int dx = -4; dx <= 4; dx++)
-        for (int dz = -5; dz <= 5; dz++) {
-          int x = cx + dx - X, z = cz + dz - Z;
-          if (x < 0 || z < 0 || x >= ChunkSize || z >= ChunkSize)
-            continue;
-          for (int y = w.height(X + x, Z + z); y <= floorY; y++)
-            chunk.set(x, y, z, Rock);
-          chunk.set(x, floorY, z, Plank);
-          for (int y = 1; y <= 9; y++) {
-            bool wall = abs(dx) == 4 || abs(dz) == 5;
-            bool opening = (dz == 5 && abs(dx) <= 1 && y < 4) ||
-                           (y == 2 && dx % 3 != 0 && dz % 3 != 0);
-            bool roof = y == 5 && dx + dz < 4;
-            int b = roof ? Plank : wall && !opening && y < 5 ? Brick : Air;
-            if (dx == -3 && dz == -4 && y > 3)
-              b = Brick;
-            chunk.set(x, floorY + y, z, b);
-          }
-        }
-    }
-  }
 }
 
 // --- Ruins (terrain version 5) ----------------------------------------------
@@ -1454,8 +1379,6 @@ Chunk World::generate(ChunkKey k) const {
   warmTrees(*this, chunk);
   if (groves)
     sequoiaGrove(*this, chunk);
-  pumpingStation(*this, chunk);
-  railDepots(*this, chunk);
   ruins(*this, chunk);
   ruinedCity(*this, chunk);
   burntForest(*this, chunk);

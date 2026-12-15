@@ -1,4 +1,5 @@
 #include "game.hpp"
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <iostream>
@@ -11,6 +12,11 @@ using namespace std;
   } while (false)
 int main() {
   World w;
+  // Former pumping station and rail depot sites on the original grid.
+  for (ChunkKey key : {ChunkKey{-1, -1}, ChunkKey{-3, -2}, ChunkKey{-2, -2}}) {
+    auto chunk = w.generate(key);
+    CHECK(find(chunk.begin(), chunk.end(), Brick) == chunk.end());
+  }
   CHECK(w.biome(0, 0) == Biome::Forest);
   CHECK(w.biome(0, -160) == Biome::Snow);
   CHECK(w.biome(0, 160) == Biome::Meadow);

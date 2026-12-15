@@ -86,7 +86,7 @@ Logic wires carry a control signal. The indicator lamp needs only the signal. Ge
 
 ### River Valley
 
-Choose **River Valley** or run `./build/ashline --river` for a separate exploration world. It starts in Creative above a winding river. Land before pressing F2 to enter Survival. In water, hold Space to surface or left Ctrl to dive. Walk west to look for the abandoned depot at approximately X -32, Z -24. Rivers and depots generate in new worlds. Old worlds keep their original terrain.
+Choose **River Valley** or run `./build/ashline --river` for a separate exploration world. It starts in Creative above a winding river. Land before pressing F2 to enter Survival. In water, hold Space to surface or left Ctrl to dive.
 
 ![Storm near the river](screenshots/rain.png)
 
@@ -244,7 +244,7 @@ Use distinct names of 1–16 ASCII letters, digits or underscores. Reuse a name 
 
 ## Scope and tests
 
-The world spans ±30,000 horizontal blocks and 64 vertical layers with an immutable bottom. Seeded hills, trees, caves, ore, a fixed ruin, collision, gathering, two recipes, ten customizable slots, day/night shading and edits work in the prototype. The server runs at a target 60 ticks/s with 20 snapshots/s and a 16-connection ceiling. This ceiling is not a measured capacity.
+The world spans ±30,000 horizontal blocks and 64 vertical layers with an immutable bottom. Seeded hills, trees, caves, ore, stone ruins, collision, gathering, two recipes, ten customizable slots, day/night shading and edits work in the prototype. The server runs at a target 60 ticks/s with 20 snapshots/s and a 16-connection ceiling. This ceiling is not a measured capacity.
 
 The renderer builds chunks on the main thread within a 4 ms budget per frame. Terrain uses 16×64×16 columns and a 9×9 render neighborhood. Edits remain resident. Every joining client receives the full edit history by cell and all clients receive every profile. Blocking SQLite commits, TCP backlog and synchronous mesh rebuilding need profiling. There is no prediction, interest filtering or general save migration yet. Temperature, PvP, large structure simulation, general purpose scripting, advanced farming, factions, voice, trade, broad biome variety and large-scale operation remain planned.
 
