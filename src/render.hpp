@@ -8,7 +8,6 @@
 //    scene.cpp         moving 3D objects: airships, machines, wires, players
 //    particles.cpp     debris, smoke, sparks, pollen, fireflies
 //    minimap.cpp       the map in the corner
-//    grain.cpp         film grain, dither and vignette over the 3D view
 //    hud.cpp           2D overlay: meters, hotbar, inventory, wiring panel
 //    gfx.cpp           shared helpers: colours, boxes, rectangles, text
 //    creatures.cpp     deer and birds
@@ -41,5 +40,3 @@ const std::vector<BuildPage> &buildCatalog();
 
 // F3: reduce rain and lightning effects.
 void setWeather(bool low);
-// Film grain strength in percent, 0 = off (grain.cpp).
-void setGrain(int percent);

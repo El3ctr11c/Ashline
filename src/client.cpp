@@ -67,7 +67,6 @@ static void applyOptions(const Options &o, Platform &platform, Music &music,
   music.gain(o.music / 100.f);
   effects.gain(o.effects / 100.f);
   setWeather(o.low);
-  setGrain(o.grain);
   bool fullscreen = SDL_GetWindowFlags(platform.window) & SDL_WINDOW_FULLSCREEN;
   if (fullscreen != o.fullscreen)
     SDL_SetWindowFullscreen(platform.window, o.fullscreen);

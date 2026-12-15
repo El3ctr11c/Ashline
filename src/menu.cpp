@@ -8,17 +8,12 @@ void Options::load() {
   Options o;
   if (f >> o.music >> o.effects >> o.sensitivity >> o.low >> o.fullscreen &&
       o.music >= 0 && o.music <= 100 && o.effects >= 0 && o.effects <= 100 &&
-      o.sensitivity >= 10 && o.sensitivity <= 250) {
-    // Added later, so older settings files do not have it.
-    if (!(f >> o.grain) || o.grain < 0 || o.grain > 100)
-      o.grain = Options{}.grain;
+      o.sensitivity >= 10 && o.sensitivity <= 250)
     *this = o;
-  }
 }
 void Options::save() const {
   ofstream("ashline.cfg") << music << " " << effects << " " << sensitivity
-                          << " " << low << " " << fullscreen << " " << grain
-                          << "\n";
+                          << " " << low << " " << fullscreen << "\n";
 }
 void Frontend::open(Page p) {
   page = p;
@@ -41,8 +36,6 @@ int Frontend::count() const {
     return 7;
   case Paused:
     return 4;
-  case Settings:
-    return 7;
   default:
     return 6;
   }
@@ -210,12 +203,10 @@ void Frontend::event(SDL_Event &e, SDL_Window *win) {
       options.sensitivity =
           clamp(options.sensitivity + direction * 10, 10, 250);
     if (row == 3)
-      options.grain = clamp(options.grain + direction * 10, 0, 100);
-    if (row == 4)
       options.low = !options.low;
-    if (row == 5)
+    if (row == 4)
       options.fullscreen = !options.fullscreen;
-    if (row == 6 && !adjust)
+    if (row == 5 && !adjust)
       open(playing ? Paused : Home);
   }
 }
@@ -294,7 +285,6 @@ void Frontend::draw(int w, int h) const {
     rows = {"MUSIC",
             "SOUND FX",
             "MOUSE SPEED",
-            "FILM GRAIN",
             options.low ? "WEATHER   REDUCED" : "WEATHER   FULL",
             options.fullscreen ? "DISPLAY   FULLSCREEN" : "DISPLAY   WINDOWED",
             "BACK"};
@@ -305,9 +295,8 @@ void Frontend::draw(int w, int h) const {
       rect(24, y, 4, 39, gold);
     }
     label(41, y + 12, rows[i], i == row ? gold : paper);
-    if (page == Settings && i < 4) {
-      int value = array{options.music, options.effects, options.sensitivity,
-                        options.grain}[i];
+    if (page == Settings && i < 3) {
+      int value = array{options.music, options.effects, options.sensitivity}[i];
       rect(196, y + 17, 85, 5, 0x4d6769);
       rect(196, y + 17, 85.f * value / (i == 2 ? 250 : 100), 5, mint);
       label(300, y + 12, "-", gold);

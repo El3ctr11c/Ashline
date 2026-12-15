@@ -166,7 +166,6 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
   glOrtho(0, width, height, 0, -1, 1);
   glMatrixMode(GL_MODELVIEW);
   glLoadIdentity();
-  drawGrain(width, height); // over the world, under the HUD
   glEnable(GL_BLEND);
   glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
   if (panel)
