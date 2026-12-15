@@ -106,7 +106,7 @@ struct Airship {
   double x, y, z, yaw; // centre of the hull, and heading in radians
   bool operator==(const Airship &) const = default;
 };
-// --- Landscape (world.cpp) ------------------------------------------------
+// --- Landscape (worldgen.cpp) ---------------------------------------------
 enum class Biome { Forest, Snow, Desert, Mountain, Meadow };
 inline constexpr const char *regionNames[] = {"FOREST", "SNOWFIELDS", "DESERT",
                                               "MOUNTAINS", "MEADOW"};
@@ -131,7 +131,7 @@ struct World {
   bool chase = false; // local view preference, never replicated
   int time = 0;       // clock of the latest advance()
 
-  // --- Landscape (world.cpp) ----------------------------------------------
+  // --- Landscape (worldgen.cpp) -------------------------------------------
   Biome biome(int x, int z) const;
   bool snowy(int x, int z, int h) const {
     auto b = biome(x, z);
@@ -150,11 +150,13 @@ struct World {
   std::map<Cell, int> edits;        // every player change since the world began
   std::map<Cell, int> pendingEdits; // edits not yet saved / sent to clients
   std::set<ChunkKey> staleChunks;   // chunks whose mesh must be rebuilt
+  // Generation from the seed (worldgen.cpp):
   double relief(int x, int z) const; // smooth ground height (non-integer)
   int height(int x, int z) const;    // relief rounded: the top solid cell
   Chunk generate(ChunkKey k) const;  // the seed's original blocks
-  int get(Cell p);                   // block at p (generates chunk if needed)
-  void put(Cell p, int b);           // change a block and record the edit
+  // Storage (world.cpp):
+  int get(Cell p);         // block at p (generates chunk if needed)
+  void put(Cell p, int b); // change a block and record the edit
 
   // Same value as relief(), but read from the loaded chunk. relief() runs
   // several noise functions; terrain code asks for it constantly.
