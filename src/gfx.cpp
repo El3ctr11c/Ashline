@@ -83,7 +83,9 @@ const int finishes[] = {
     0x9a9892, 0x3a3b3d,           // concrete and asphalt
     0x2a2522, 0x9c8a62, 0x6b6c6e, 0x4a4d50, 0xffac36, 0x9b6551, 0x67777b,
     0x434d51, 0xc4ad81, 0x9b3930, 0x71774c,
-    0x23877b}; // charred log, sandbag, wire, trap
+    0x23877b, // charred log, sandbag, wire, trap
+    0x3f7f80, 0x3f7f80, 0x3f7f80, 0x3f7f80, 0x3f7f80, 0x3f7f80, 0x3f7f80,
+    0x3f7f80, 0x3f7f80}; // water: source, falling, flowing
 static_assert(std::size(finishes) == Count - Generator);
 void part(double x, double y, double z, double w, double h, double depth, int c,
           GLuint texture) {

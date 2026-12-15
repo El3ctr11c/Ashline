@@ -370,7 +370,7 @@ static bool clearPath(World &w, Point a, Point b,
         return false;
     int v = w.get(c);
     if (isNatural(v) ? density(w, p) > 0
-                     : v && !isCrop(v) && !isLeaves(v) &&
+                     : v && !isCrop(v) && !isLeaves(v) && !isFluid(v) &&
                            !(v == Door && w.machines.at(c).charge))
       return false;
   }

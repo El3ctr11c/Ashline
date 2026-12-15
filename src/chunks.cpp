@@ -46,8 +46,8 @@ static void textures() {
   }
   for (int b : {int(Redwood), int(MossStone), int(SequoiaLeaves), int(Concrete),
                 int(Asphalt), int(CharredLog), int(Sandbag), int(Hull),
-                int(Grating), int(CanvasSkin), int(RedCanvas), redwoodEnd,
-                dryGrass, bogGrass, scorched}) {
+                int(Grating), int(CanvasSkin), int(RedCanvas), int(Water),
+                redwoodEnd, dryGrass, bogGrass, scorched}) {
     paintBlockTexture(b, pix);
     upload(b, pix);
   }
@@ -525,9 +525,118 @@ static GLuint compileChunk(World &w, ChunkKey k) {
   return id;
 }
 
+// --- Water blocks ------------------------------------------------------------
+// Water is see-through, so it has a display list of its own per chunk,
+// drawn after everything solid (drawWater). Its surface is a sheet whose
+// corners are each shared by four cells, at the average height of the
+// water in them, so a current slopes smoothly down from its source.
+
+// How high the water in cell (x, y, z) stands: -1 if it holds none, 1 if
+// it is full (falling, or with more water on top), otherwise its level.
+static double waterHeight(World &w, int x, int y, int z) {
+  int b = w.get({x, y, z});
+  if (!isFluid(b))
+    return -1;
+  if (b == Falling || isFluid(w.get({x, y + 1, z})))
+    return 1;
+  return fluidLevel(b) / 9.;
+}
+// The height of the surface at grid corner (x, z) of layer y: the corner
+// shared by cells x - 1..x and z - 1..z.
+static double cornerHeight(World &w, int x, int y, int z) {
+  double total = 0;
+  int n = 0;
+  for (int i : {x - 1, x})
+    for (int k : {z - 1, z}) {
+      double h = waterHeight(w, i, y, k);
+      if (h >= 1)
+        return 1; // meets a full cell: no gap under its top
+      if (h >= 0)
+        total += h, n++;
+    }
+  return n ? total / n : 0;
+}
+
+static GLuint compileWater(World &w, ChunkKey k) {
+  PROFILE("chunk compile (water)");
+  if (!w.chunkEdited(k))
+    return 0; // water is never generated, only poured: none here
+  int X = k[0] * ChunkSize, Z = k[1] * ChunkSize;
+  GLuint id = 0;
+  for (int y = 1; y < WorldHeight; y++)
+    for (int z = Z; z < Z + ChunkSize; z++)
+      for (int x = X; x < X + ChunkSize; x++) {
+        int b = w.get({x, y, z});
+        if (!isFluid(b))
+          continue;
+        if (!id) { // the chunk's first water: start its list
+          id = glGenLists(1);
+          glNewList(id, GL_COMPILE);
+          glBegin(GL_QUADS);
+        }
+        // Still water is deep green-blue; currents are paler and foamier.
+        int tint = b == Water ? 0x3a7a80 : b == Falling ? 0x8fbfc0 : 0x5f9a98;
+        double shimmer = .93 + .07 * sin(x * 1.7 + z * 2.3 + y);
+        // Corner heights, going round: (x, z), (x+1, z), (x+1, z+1), (x, z+1).
+        double h[4] = {cornerHeight(w, x, y, z), cornerHeight(w, x + 1, y, z),
+                       cornerHeight(w, x + 1, y, z + 1),
+                       cornerHeight(w, x, y, z + 1)};
+        int cx[4] = {x, x + 1, x + 1, x}, cz[4] = {z, z, z + 1, z + 1};
+        // Every face is lit as if it faced the sky: water glows evenly
+        // rather than going dark on its sides.
+        glNormal3f(0, 1, 0);
+        if (!isFluid(w.get({x, y + 1, z}))) { // the surface
+          color(tint, shimmer, .74);
+          for (int i : {0, 3, 2, 1})
+            glVertex3d(cx[i], y + h[i], cz[i]);
+        }
+        // Sides, where the water meets air (not solid cubes, more water or
+        // the sea).
+        // side s runs from corner s to corner (s + 1) % 4 of the ring above:
+        // 0: z edge (north), 1: x+1 edge (east), 2: z+1 edge, 3: x edge.
+        for (int s = 0; s < 4; s++) {
+          int nx = s == 1   ? x + 1
+                   : s == 3 ? x - 1
+                            : x,
+              nz = s == 0   ? z - 1
+                   : s == 2 ? z + 1
+                            : z;
+          int nb = w.get({nx, y, nz});
+          if (isFluid(nb) || isCube(nb) || w.seaAt({nx, y, nz}))
+            continue;
+          int a = s, e = (s + 1) % 4;
+          color(tint, shimmer * .9, .7);
+          glVertex3d(cx[a], y, cz[a]);
+          glVertex3d(cx[e], y, cz[e]);
+          glVertex3d(cx[e], y + h[e], cz[e]);
+          glVertex3d(cx[a], y + h[a], cz[a]);
+        }
+        // The underside, over open air.
+        if (Cell under{x, y - 1, z}; !w.get(under) && !w.seaAt(under)) {
+          color(tint, shimmer * .8, .7);
+          for (int i = 0; i < 4; i++)
+            glVertex3d(cx[i], y, cz[i]);
+        }
+      }
+  if (id) {
+    glEnd();
+    glEndList();
+  }
+  return id;
+}
+
 // --- The chunk cache ---------------------------------------------------------
 
-static map<ChunkKey, GLuint> lists; // compiled display list per chunk
+static map<ChunkKey, GLuint> lists;      // compiled display list per chunk
+static map<ChunkKey, GLuint> waterLists; // ...and of its water, if any
+static void rebuildWater(World &w, ChunkKey k) {
+  if (auto it = waterLists.find(k); it != waterLists.end()) {
+    glDeleteLists(it->second, 1);
+    waterLists.erase(it);
+  }
+  if (GLuint id = compileWater(w, k))
+    waterLists[k] = id;
+}
 
 // Building one chunk's model takes a few milliseconds, and a frame at 60 fps
 // has under 17 ms in total. So chunks are built a few per frame until this
@@ -547,18 +656,22 @@ void updateChunks(World &w, ChunkKey center, bool reset) {
     for (auto &[key, list] : lists)
       glDeleteLists(list, 1);
     lists.clear();
+    for (auto &[key, list] : waterLists)
+      glDeleteLists(list, 1);
+    waterLists.clear();
   }
   auto inView = [&](ChunkKey k) {
     return abs(k[0] - center[0]) <= ViewChunks &&
            abs(k[1] - center[1]) <= ViewChunks;
   };
   // Forget chunks that are now out of range.
-  erase_if(lists, [&](auto &e) {
-    if (inView(e.first))
-      return false;
-    glDeleteLists(e.second, 1);
-    return true;
-  });
+  for (auto *cache : {&lists, &waterLists})
+    erase_if(*cache, [&](auto &e) {
+      if (inView(e.first))
+        return false;
+      glDeleteLists(e.second, 1);
+      return true;
+    });
   Uint64 start = SDL_GetPerformanceCounter();
   // Rebuild chunks the player just changed right away, replacing the old
   // model in place, so a placed or mined block never leaves a gap.
@@ -568,6 +681,11 @@ void updateChunks(World &w, ChunkKey center, bool reset) {
       it->second = compileChunk(w, k);
     }
   w.staleChunks.clear();
+  // Moving water only needs its own mesh rebuilt.
+  for (ChunkKey k : w.staleWater)
+    if (lists.contains(k))
+      rebuildWater(w, k);
+  w.staleWater.clear();
   w.unloadFarChunks(center, ViewChunks + 1);
   // Then build missing chunks, nearest rings first, until the budget is
   // spent. At least one is built per frame so the world always fills in.
@@ -583,6 +701,7 @@ void updateChunks(World &w, ChunkKey center, bool reset) {
         if (builtOne && millisecondsSince(start) > ChunkBuildBudgetMs)
           return;
         lists[k] = compileChunk(w, k);
+        rebuildWater(w, k);
         builtOne = true;
       }
 }
@@ -590,4 +709,17 @@ void updateChunks(World &w, ChunkKey center, bool reset) {
 void drawChunks() {
   for (auto &[k, list] : lists)
     glCallList(list);
+}
+
+void drawWater() {
+  if (waterLists.empty())
+    return;
+  glDisable(GL_TEXTURE_2D);
+  glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  glDepthMask(GL_FALSE); // water behind water still shows through
+  for (auto &[k, list] : waterLists)
+    glCallList(list);
+  glDepthMask(GL_TRUE);
+  glDisable(GL_BLEND);
 }

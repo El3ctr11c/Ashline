@@ -87,7 +87,8 @@ enum class Action : int {
   SparkPistol,
   StormCarbine,
   AK47,
-  Last = AK47 // keep equal to the highest action above
+  Pour,       // RMB with the flask: scoop up water, or pour it out
+  Last = Pour // keep equal to the highest action above
 };
 
 inline bool validAction(int n) { return n >= 0 && n <= int(Action::Last); }

@@ -102,7 +102,7 @@ Flight traceShot(World &w, const map<string, Player> &people,
         pos[i] += v[i] / 4;
       Cell c = cellAt(pos);
       int b = w.get(c);
-      hit = c[1] < 1 || (b && !isLitter(b) && !isCrop(b));
+      hit = c[1] < 1 || (b && !isLitter(b) && !isCrop(b) && !isFluid(b));
       for (int j = 0; j < int(w.ships.size()) && !hit; j++)
         if (j != ownShip && w.ships[j].built &&
             Deck::insideShip(Deck::toLocal(w.ships[j], pos))) {
@@ -260,7 +260,7 @@ static bool groundUnder(World &w, const BattleTank &t, double &ground) {
           continue;
         }
         if (b && !isLitter(b) && !isCrop(b) && !isLeaves(b) &&
-            b != BarbedWire) {
+            b != BarbedWire && !isFluid(b)) {
           ground = max(ground, y + 1.);
           break;
         }
@@ -274,7 +274,8 @@ static bool groundUnder(World &w, const BattleTank &t, double &ground) {
       for (double up : {Climb + .3, HullTop + .4, TurretTop - .1}) {
         Point p = toWorld(t, {lx, 0, lz});
         int b = w.get(cellAt({p[0], max(ground, t.y) + up, p[2]}));
-        if (b && !isLitter(b) && !isCrop(b) && !isLeaves(b) && b != BarbedWire)
+        if (b && !isLitter(b) && !isCrop(b) && !isLeaves(b) &&
+            b != BarbedWire && !isFluid(b))
           return false;
       }
   return !trapped && !(w.water(t.x, t.z) && ground < WaterLevel - .8);

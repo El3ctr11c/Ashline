@@ -112,6 +112,7 @@ struct Player {
 
   // --- Creative weapons (sandbox.cpp) -------------------------------------
   void weaponAction(World &w, Action weapon);
+  void pour(World &w); // the flask: scoop up or pour out water (water.cpp)
 
   // --- Effects ------------------------------------------------------------
   Cue fx = Cue::None; // last effect this player caused...

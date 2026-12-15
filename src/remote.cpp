@@ -56,6 +56,7 @@ void receiveFromServer(RemoteSession &r, Game &g, ClientState &c) {
         throw runtime_error("Invalid edit");
       g.w.put(p, b);
       g.w.pendingEdits.clear(); // the server saves edits, not us
+      g.w.fluidQueue.clear();   // ...and moves the water
     }
     if (type == 'M' && !readMachine(s, g.w))
       throw runtime_error("Invalid factory state");

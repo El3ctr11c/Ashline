@@ -466,6 +466,8 @@ void prepareTickAction(ClientState &c, SDL_MouseButtonFlags buttons,
   }
   if (c.tool != Tool::None && action == Action::Primary)
     action = primaryAction(c.tool);
+  if (c.tool == Tool::Flask && action == Action::Place)
+    action = Action::Pour; // scoop up or pour out water (water.cpp)
   if ((c.tool != Tool::None || c.in.slot == Air) && action == Action::Place)
     action = Action::None; // tools can't build
 }

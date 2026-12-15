@@ -32,7 +32,8 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
   }
   wasTitle = titleView;
 
-  bool under = w.swimming(p.x, p.y, p.z) && p.y + 1.6 < 17;
+  bool under = (w.swimming(p.x, p.y, p.z) && p.y + 1.6 < 17) ||
+               w.fluidSurface(p.x, p.y + 1.6, p.z) > p.y + 1.6;
   Atmosphere sky(g.clock, w.sunTime(g.clock), reduced, under);
   float light = sky.light;
   double rain = sky.rain;
@@ -94,7 +95,7 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
                    pivot[1] + 1.6 + d * (.22 - forward[1]),
                    pivot[2] - d * forward[2]};
         int b = w.get(cellAt(next));
-        if (b && !isLeaves(b) && !isLitter(b))
+        if (b && !isLeaves(b) && !isLitter(b) && !isFluid(b))
           break;
         camera = next;
       }
@@ -125,7 +126,7 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
       Cell c{int(floor(head[0] - dir[0] * next)),
              int(floor(head[1] - dir[1] * next)),
              int(floor(head[2] - dir[2] * next))};
-      if (w.get(c) && !isLitter(w.get(c)) && !isCrop(w.get(c)))
+      if (int b = w.get(c); b && !isLitter(b) && !isCrop(b) && !isFluid(b))
         break;
       back = next;
     }
@@ -208,6 +209,10 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
   {
     PROFILE("sea");
     seaSurface(w, p, g.clock);
+  }
+  {
+    PROFILE("water blocks");
+    drawWater();
   }
   glDisable(GL_LIGHTING);
   glDisable(GL_LIGHT0);

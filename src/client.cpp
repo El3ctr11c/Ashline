@@ -255,6 +255,7 @@ static void simulateTick(Game &g, Player &player, Store &db) {
   player.updateWalkers(g.w);
   g.watchPlayers();
   g.w.grow(g.clock);
+  g.w.flowWater(g.clock);
   g.w.runFactory(g.clock);
   if (g.clock % (5 * TicksPerSecond) == 0)
     db.save(g); // autosave every 5 seconds

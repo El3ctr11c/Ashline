@@ -272,6 +272,38 @@ static void placeCamera(Game &g, Player &p, const Launch &l,
   }
   if (scene == "title")
     p.in.yaw = .16;
+  // Flowing water (water.cpp): a tower pouring water off its top onto a
+  // concrete yard, beside a pool. The water runs until it settles.
+  if (scene == "water" || scene == "pool") {
+    p.creative = true;
+    int X = 40, Z = 30, h = g.w.height(X, Z);
+    for (int x = X - 12; x <= X + 12; x++)
+      for (int z = Z - 12; z <= Z + 12; z++) {
+        g.w.put({x, h, z}, Concrete);
+        for (int y = h + 1; y <= h + 12; y++)
+          g.w.put({x, y, z}, Air);
+      }
+    for (int y = h + 1; y <= h + 6; y++)
+      g.w.put({X + 4, y, Z}, Concrete);
+    g.w.put({X + 4, h + 7, Z}, Water);
+    for (int x = X - 9; x <= X - 5; x++) // the pool: 5 x 5, two deep
+      for (int z = Z - 2; z <= Z + 2; z++) {
+        g.w.put({x, h - 3, z}, Concrete);
+        for (int y = h - 2; y <= h; y++)
+          g.w.put({x, y, z}, y == h && (x == X - 9 || x == X - 5 ||
+                                        z == Z - 2 || z == Z + 2)
+                                 ? Concrete
+                                 : Water);
+      }
+    for (int i = 1; i <= 60; i++)
+      g.w.flowWater(i * TicksPerSecond / 4);
+    p.x = X - 1.5, p.z = Z + 11.5, p.y = h + 4;
+    p.in.yaw = .1;
+    p.in.pitch = -.3;
+    if (scene == "pool") // standing in the pool, under water
+      p.x = X - 6.5, p.z = Z + .5, p.y = h - 2, p.in.pitch = .1;
+    g.clock = 2400;
+  }
   if (scene == "moon" || scene == "sky" || scene == "sunset") {
     p.creative = true;
     p.y = 25;

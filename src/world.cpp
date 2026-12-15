@@ -73,6 +73,7 @@ void World::clearEdit(Cell p) {
     c.editCount--;
 }
 void World::put(Cell p, int b) {
+  int old = get(p);
   erase_if(impacts, [&](const Impact &m) { return m.cell == p; });
   if (machines.contains(p)) {
     for (auto &[other, m] : machines)
@@ -95,9 +96,25 @@ void World::put(Cell p, int b) {
     growing.insert(p);
   else
     growing.erase(p);
-  for (int i = -2; i <= 2; i++)
-    for (int j = -2; j <= 2; j++)
-      staleChunks.insert(chunkOf({p[0] + i, p[1], p[2] + j}));
+  // Water nearby may now flow differently (water.cpp).
+  fluidQueue.insert(p);
+  for (int d = 0; d < 6; d++) {
+    Cell n = p;
+    n[d / 2] += d % 2 ? 1 : -1;
+    fluidQueue.insert(n);
+  }
+  // Water has its own mesh, and a neighbouring chunk's water may show a
+  // side against this cell.
+  for (int i = -1; i <= 1; i++)
+    for (int j = -1; j <= 1; j++)
+      staleWater.insert(chunkOf({p[0] + i, p[1], p[2] + j}));
+  // Water moving in or out of an empty cell changes nothing else; any other
+  // change can reshape the smooth terrain up to two cells away.
+  bool fluidOnly = (old == Air || isFluid(old)) && (b == Air || isFluid(b));
+  if (!fluidOnly)
+    for (int i = -2; i <= 2; i++)
+      for (int j = -2; j <= 2; j++)
+        staleChunks.insert(chunkOf({p[0] + i, p[1], p[2] + j}));
 }
 void World::unloadFarChunks(const vector<ChunkKey> &centers, int r) {
   erase_if(chunks, [&](auto &e) {

@@ -85,7 +85,10 @@ int main() {
         CHECK(itemName(id)[0]);
         CHECK(id < 0 || isMaterial(id) || isMachine(id) ||
               placeableFromBag(id));
-        CHECK((pageFor(id, false) < 0) == isWeapon(toolFor(id)));
+        // Creative adds only its weapons, and water to place (survival
+        // players carry water in the flask).
+        CHECK((pageFor(id, false) < 0) ==
+              (isWeapon(toolFor(id)) || id == Water));
       }
     }
   }

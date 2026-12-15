@@ -14,6 +14,7 @@ constexpr int ViewChunks = 4; // chunks drawn in each direction from the player
 // `reset` throws away every mesh (used when a new world is loaded).
 void updateChunks(World &w, ChunkKey center, bool reset);
 void drawChunks();
+void drawWater(); // water blocks, see-through: after everything solid
 
 // --- scene.cpp --------------------------------------------------------------
 void skyTraffic(Game &g, Player &p, int tick);   // airships and projectiles

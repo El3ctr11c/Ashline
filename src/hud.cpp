@@ -1060,6 +1060,13 @@ void drawHud(const HudView &v) {
                   : p.health >= 100            ? "FULL HEALTH"
                                                : "RMB  REPAIR 20 HP";
     label(cx - int(hint.size()) * 6, strip - 28, hint, gold);
+  } else if (tool == Tool::Flask && warning.empty()) {
+    string hint = p.creative ? "RMB  POUR OR SCOOP WATER   R DRINK"
+                             : "FLASK " + to_string(p.flask) +
+                                   "/3   RMB  POUR OR SCOOP   R DRINK";
+    int half = 6 * hint.size();
+    rect(cx - half - 10, strip - 35, 2 * half + 20, 28, ink, .95);
+    label(cx - half, strip - 28, hint, gold);
   } else if (tool == Tool::None && hasRecipe(p.in.slot) && warning.empty()) {
     string n = blockNames[p.in.slot];
     if (p.creative)
@@ -1110,7 +1117,7 @@ void drawHud(const HudView &v) {
             s.built ? cream : 0x7d908d);
     }
   }
-  if (w.swimming(p.x, p.y, p.z)) {
+  if (w.inWater(p.x, p.y, p.z)) {
     rect(cx - 142, 18, 284, 30, ink, .86);
     label(cx - 125, 26, "SPACE SURFACE / CTRL", 0x89ddf2);
   }

@@ -41,6 +41,8 @@ int patchColor(World &w, int x, int z, int &top) {
     if (b == Air || isLitter(b) || isCrop(b))
       continue;
     top = y;
+    if (isFluid(b))
+      return 0x3d7fae; // water blocks
     if (w.rivers && w.bank(x + .5, z + .5) < 0 && y <= h)
       return 0x3d7fae; // river water
     if (w.coasts && y <= h && h + 1 < WaterLevel && w.water(x + .5, z + .5)) {

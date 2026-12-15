@@ -184,6 +184,7 @@ enum class Cue : int {
   Cannon = 44, // a deck cannon fires
   Clank = 45,  // taking a station, loading fuel, fitting a battery
   Wreck = 46,  // an airship's hull gives out
+  Splash = 49, // water poured out or scooped up
 };
 // --- Airships (flight.cpp, airship.hpp) ----------------------------------
 constexpr int PlatesPerAirship = 24; // plates a shipyard needs per ship
@@ -355,6 +356,26 @@ struct World {
   bool swimming(double x, double y, double z) const;
   bool sheltered(Cell p); // is there a roof above p?
 
+  // --- Flowing water (water.cpp) ------------------------------------------
+  // Water blocks spread a cell at a time, a few times a second, like the
+  // water of Minecraft. The sea and rivers are not blocks (they are drawn
+  // as flat sheets by scene.cpp), but count as endless water sources, so a
+  // channel dug from the shore fills from them.
+  std::set<Cell> fluidQueue;     // cells whose water may need to move
+  std::set<ChunkKey> staleWater; // chunks whose water mesh must be rebuilt
+  bool fluidsPrimed = false;     // loaded water has been queued to flow
+  std::map<ChunkKey, bool> seaColumns; // seaAt's answer per column {x, z}
+  void flowWater(int clock);           // every tick; moves water every 0.25 s
+  // Open sea or river water at cell c (an empty cell below the surface).
+  bool seaAt(Cell c);
+  // The height of the water surface over the point, or -1 when the point
+  // is not in a water block.
+  double fluidSurface(double x, double y, double z);
+  // In any water deep enough to swim: sea, river or water blocks.
+  bool inWater(double x, double y, double z);
+  // Which way flowing water at the point pushes, in metres per tick.
+  Point current(double x, double y, double z);
+
   // --- Block storage ------------------------------------------------------
   // A cell's block is its entry in `edits` if a player changed it, otherwise
   // whatever generate() produced from the seed. Only edits are saved, so a
@@ -378,6 +399,8 @@ struct World {
   double groundLevel(int x, int z);
   // Has a player edited cell p? Fast for the common unedited case.
   bool isEdited(Cell p);
+  // Has anything in chunk k been edited? (Water only exists as edits.)
+  bool chunkEdited(ChunkKey k) { return load(k).editCount > 0; }
 
   // Every write to `edits` must use these, so that loaded chunks know
   // whether they contain any edits (see LoadedChunk::editCount).

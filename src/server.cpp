@@ -161,6 +161,7 @@ int main(int argc, char **argv) try {
     g.w.advance(g.clock);
     g.watchPlayers();
     g.w.grow(g.clock);
+    g.w.flowWater(g.clock);
     g.w.runFactory(g.clock);
     string msg;
     // Cosmetic only. Only send fresh marks to clients present for the shot.
@@ -200,6 +201,7 @@ int main(int argc, char **argv) try {
           msg += "M " + machineState(p, g.w.machines.at(p)) + "\n";
       db.save(g);
       g.w.staleChunks.clear();
+      g.w.staleWater.clear();
     } else if (g.clock % 300 == 0 && !g.people.empty())
       db.save(g);
     if (g.clock % 3 == 0) {

@@ -470,6 +470,16 @@ void paint(int b, Canvas &c, mt19937 &rng) {
       }
     break;
   }
+  case Water: { // ripples: pale streaks over deep blue-green
+    Ramp r(0x3a7a80);
+    clumpy(c, r, rng, 2, 3);
+    for (int k = 0; k < 7; k++) {
+      int x = rng() % N, y = rng() % N, n = 3 + rng() % 5;
+      for (int i = 0; i < n; i++)
+        c.at((x + i) % N, y) = 0x8fc4c4;
+    }
+    break;
+  }
   case Plaster: { // smooth, with faint hairline cracks
     Ramp r(0xe6ded0);
     clumpy(c, r, rng, 2, 3);

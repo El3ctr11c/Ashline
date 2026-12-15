@@ -108,7 +108,19 @@ enum Block {
   RedCanvas,
   GunTurret,
   Electronics, // recovered circuit boards
-  Count        // number of block types; not a real block
+  // Water (water.cpp). A source stays put; water spreading from it loses a
+  // level for each cell it travels sideways (Flow7 beside the source,
+  // Flow1 at the very edge), and Falling pours straight down.
+  Water,
+  Falling,
+  Flow1,
+  Flow2,
+  Flow3,
+  Flow4,
+  Flow5,
+  Flow6,
+  Flow7,
+  Count // number of block types; not a real block
 };
 inline const char *blockNames[] = {
     "AIR",         "SOIL",        "ROCK",
@@ -132,7 +144,10 @@ inline const char *blockNames[] = {
     "CHARRED LOG", "SANDBAG",     "BARBED WIRE",
     "TANK TRAP",   "TORCH",       "SCRAP METAL",
     "HULL PANEL",  "GRATING",     "CANVAS",
-    "RED CANVAS",  "GUN TURRET",  "ELECTRONIC PARTS"};
+    "RED CANVAS",  "GUN TURRET",  "ELECTRONIC PARTS",
+    "WATER",       "WATER",       "WATER",
+    "WATER",       "WATER",       "WATER",
+    "WATER",       "WATER",       "WATER"};
 static_assert(std::size(blockNames) == Count, "a block is missing its name");
 // Which chunk a coordinate falls in. C++ integer division rounds toward
 // zero, so -1 / 16 == 0; we need floor division so that -1 is in chunk -1.
@@ -167,6 +182,15 @@ inline bool isCube(int b) {
          b == Concrete || b == Asphalt || b == Sandbag || b == Brick ||
          (b >= Cobble && b <= Plaster);
 }
+// Water of any kind. Not solid: you swim in it, and look and build
+// through it.
+inline bool isFluid(int b) { return b >= Water && b <= Flow7; }
+// How full a cell of water is, 1..8 (a source or falling water is 8).
+inline int fluidLevel(int b) {
+  return b == Water || b == Falling ? 8 : isFluid(b) ? b - Flow1 + 1 : 0;
+}
+// The flowing water block of `level` 1..7.
+inline int flowBlock(int level) { return Flow1 + level - 1; }
 // Small things lying on the ground. Like crops they are not solid.
 inline bool isLitter(int b) { return b == Sticks || b == Stones || b == Scrap; }
 // Drawn as small models by chunks.cpp (prop) rather than as cubes.
@@ -178,7 +202,7 @@ inline bool isProp(int b) {
 inline bool placeableFromBag(int b) {
   return (b >= Soil && b <= IronOre && b != Grass) || b == Sand || b == Coal ||
          b == Copper || (isCube(b) && !isLeaves(b)) || b == CharredLog ||
-         b == BarbedWire || b == TankTrap;
+         b == BarbedWire || b == TankTrap || b == Water;
 }
 // Signal wiring: which blocks can send, and which can receive, a signal.
 inline bool hasOutputPin(int b) {

@@ -92,6 +92,7 @@ inline const std::vector<ItemPage> &catalog(bool creative) {
     for (auto t : {Tool::Pulse, Tool::Nova, Tool::BlastOrb, Tool::CometRocket,
                    Tool::EmberRocket})
       tools.push_back(item(t));
+    pages[4].items.push_back(Water); // CAMP: a water source, placed free
     return pages;
   }();
   return creative ? expanded : normal;

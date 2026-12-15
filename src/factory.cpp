@@ -54,6 +54,15 @@ const Recipe recipes[] = {
     {},
     {},
     {Scrap, 8, Plate, 3, "MANUAL TURRET / E TO CONTROL"},
+    {}, // Electronics
+    {}, // Water: poured from a flask
+    {}, // Falling
+    {}, // Flow1..Flow7
+    {},
+    {},
+    {},
+    {},
+    {},
     {}};
 static_assert(std::size(recipes) == Count - Generator,
               "every block from Generator on needs a recipe entry");

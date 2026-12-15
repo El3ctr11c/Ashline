@@ -260,6 +260,13 @@ void Effects::update(Game &g, string id) {
         case Cue::Break:
           a = (.32 * noise + .15 * sin(tau * 142 * t)) * exp(-24 * t);
           break;
+        case Cue::Splash: // a slosh of water, then two bubbles
+          a = (.34 * noise + .12 * white) * exp(-9 * t) * min(1., t * 60) +
+              .1 * sin(tau * (520 + 900 * t) * t) *
+                  exp(-30 * max(0., t - .08)) * (t > .08) +
+              .07 * sin(tau * (760 + 1200 * t) * t) *
+                  exp(-34 * max(0., t - .17)) * (t > .17);
+          break;
         case Cue::Place:
           a = (.29 * sin(tau * 85 * t) + .18 * noise) * exp(-22 * t);
           break;

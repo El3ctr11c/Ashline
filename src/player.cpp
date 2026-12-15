@@ -61,7 +61,7 @@ bool Player::blocked(World &w) const {
             return true;
         } else if (block && !isNatural(block) && !isLeaves(block) &&
                    !isCrop(block) && !isLitter(block) && block != BarbedWire &&
-                   block != Torch)
+                   block != Torch && !isFluid(block))
           return true;
       }
   for (double h : {.00001, .42, .88, 1.32, 1.79})
@@ -91,7 +91,8 @@ bool Player::target(World &w, Cell &hit, Cell &before, double reach) const {
       before = c == prev ? Cell{c[0], c[1] + 1, c[2]} : prev;
       return true;
     }
-    if (b && b != Ramp && b != Slab && !isNatural(b) && c != prev) {
+    if (b && b != Ramp && b != Slab && !isNatural(b) && !isFluid(b) &&
+        c != prev) {
       hit = c;
       before = prev;
       return true;
@@ -120,7 +121,7 @@ bool Player::target(World &w, Cell &hit, Cell &before, double reach) const {
         for (int sign : {-1, 1}) {
           Cell q = hit;
           q[d] += sign;
-          if (w.get(q))
+          if (int b = w.get(q); b && !isFluid(b))
             continue;
           double dist = 0;
           for (int j = 0; j < 3; j++)
@@ -217,7 +218,7 @@ void Player::walk(World &w) {
   double speed = (sprint ? .124 : .078) / max(1., hypot(forward, strafe));
   if (creative)
     speed *= in.creativeSpeed / 100.;
-  else if (w.swimming(x, y, z))
+  else if (w.inWater(x, y, z))
     speed *= .65;
   // Barbed wire snags: wading through it is slow, and it scratches.
   if (!creative && (forward || strafe))
@@ -236,6 +237,12 @@ void Player::walk(World &w) {
   for (int i = 0; i < steps; i++) {
     slide(w, x, dx / steps);
     slide(w, z, dz / steps);
+  }
+  // Flowing water carries you along (water.cpp).
+  if (!creative) {
+    Point push = w.current(x, y, z);
+    slide(w, x, push[0]);
+    slide(w, z, push[2]);
   }
 }
 
@@ -289,12 +296,17 @@ void Player::flyFreely(World &w) {
 // Returns false if the player died.
 bool Player::fallOrSwim(World &w) {
   int keys = in.keys;
-  bool afloat = w.swimming(x, y, z);
+  // In water blocks, float at their surface; in the sea, at sea level.
+  double surface = w.fluidSurface(x, y + .55, z);
+  bool inBlocks = surface > y + .55;
+  bool afloat = inBlocks || w.swimming(x, y, z);
   bool grounded = vy == 0;
   if (afloat) // swim up/down, or bob toward the water surface
-    vy = (keys & Move::Up)     ? .095
-         : (keys & Move::Down) ? -.07
-                               : clamp((15.7 - y) * .13, -.04, .055);
+    vy = (keys & Move::Up) ? .095
+         : (keys & Move::Down)
+             ? -.07
+             : clamp(((inBlocks ? surface : WaterLevel) - 1.3 - y) * .13, -.04,
+                     .055);
   else
     vy = max(-.4, vy - .006); // gravity, capped at a terminal speed
   double base = y;
@@ -378,6 +390,13 @@ void Player::act(World &w, Action a, const map<string, Player> &people) {
   // on the numbering in input.hpp: each group occupies a contiguous range.
   if (a == Action::Craft) {
     craft(w, in.slot);
+    return;
+  }
+  if (a == Action::Pour) { // the flask (water.cpp)
+    if (cooldown > 0)
+      return;
+    cooldown = 8;
+    pour(w);
     return;
   }
   if (a >= Action::Knife) { // knife, rockets, cooking (field.cpp)
@@ -623,9 +642,10 @@ void Player::place(World &w, Cell q, int slot,
   bool haveBlock = (placeableFromBag(slot) || isMachine(slot)) && bag[slot] > 0;
   haveBlock |= creative && placeableFromBag(slot);
   if ((slot == Forge || slot == GunTurret) && !creative && !haveBlock)
-    return; // these kits are assembled at the crafting bench
+    return;             // these kits are assembled at the crafting bench
+  int there = w.get(q); // empty, or water (which the block replaces)
   if (!(haveBlock || affordable(slot)) || q[1] <= 0 || q[1] >= WorldHeight ||
-      w.get(q) || overlaps(q))
+      (there && !isFluid(there)) || overlaps(q))
     return;
   for (auto &[id, other] : people)
     if (other.overlaps(q))
@@ -641,7 +661,7 @@ void Player::place(World &w, Cell q, int slot,
       unsafe = true;
   if (unsafe) {
     if (wasEdited)
-      w.setEdit(q, Air);
+      w.setEdit(q, there);
     else
       w.clearEdit(q);
     return;
