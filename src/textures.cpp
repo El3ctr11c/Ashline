@@ -1,0 +1,349 @@
+// ===========================================================================
+//  textures.cpp  —  pixel-art block textures, painted by code
+// ===========================================================================
+//  Every block texture is 16x16 pixels, made when the game starts. Pixel
+//  artists work with a *ramp*: a handful of shades of one material, from
+//  shadow to highlight, rather than every possible colour. Shadows lean
+//  cool (toward blue-purple) and highlights warm (toward cream), which
+//  makes even simple shapes look lit. Each texture below picks a ramp and
+//  then paints shapes with it: clumps, cracks, bricks with mortar,
+//  pebbles with a lit top edge, boards with seams.
+//
+//  Textures repeat across the ground, so they must tile: anything that
+//  runs off one edge comes back on the opposite edge (see Canvas::at).
+#include "blocks.hpp"
+#include "gfx.hpp"
+#include <algorithm>
+#include <cmath>
+#include <random>
+using namespace std;
+
+namespace {
+constexpr int N = 16; // texture size in pixels
+
+// Mixes colours a and b: t = 0 gives a, t = 1 gives b.
+int blend(int a, int b, double t) {
+  int out = 0;
+  for (int shift : {16, 8, 0}) {
+    double ca = a >> shift & 255, cb = b >> shift & 255;
+    out |= clamp(int(round(ca + (cb - ca) * t)), 0, 255) << shift;
+  }
+  return out;
+}
+int scale(int c, double f) {
+  int out = 0;
+  for (int shift : {16, 8, 0})
+    out |= clamp(int(round((c >> shift & 255) * f)), 0, 255) << shift;
+  return out;
+}
+
+// Five shades of a base colour: 0 deepest shadow ... 2 the base ... 4
+// highlight. Shadows are darker and pulled toward cool purple; highlights
+// brighter and pulled toward warm cream.
+struct Ramp {
+  int shade[5];
+  explicit Ramp(int base) {
+    shade[0] = blend(scale(base, .52), 0x2b2342, .25);
+    shade[1] = blend(scale(base, .74), 0x2b2342, .12);
+    shade[2] = base;
+    shade[3] = blend(scale(base, 1.14), 0xfff1c8, .10);
+    shade[4] = blend(scale(base, 1.3), 0xfff1c8, .25);
+  }
+  int operator[](int i) const { return shade[clamp(i, 0, 4)]; }
+};
+
+// The 16x16 picture being painted.
+struct Canvas {
+  int px[N][N] = {};
+  int &at(int x, int y) { // wraps around, so shapes tile
+    return px[(y % N + N) % N][(x % N + N) % N];
+  }
+  void fill(int c) {
+    for (auto &row : px)
+      for (auto &p : row)
+        p = c;
+  }
+};
+
+// Smooth random values over the tile, repeating every 16 pixels: a 4x4
+// grid of random numbers (cells 4 px wide), blended in between. Used to
+// make soft clumps of light and dark, like patches of moss on a stone.
+struct Clumps {
+  double grid[4][4];
+  explicit Clumps(mt19937 &rng) {
+    for (auto &row : grid)
+      for (auto &v : row)
+        v = rng() % 1000 / 1000.;
+  }
+  double operator()(int x, int y) const {
+    double fx = (x + .5) / 4 - .5, fy = (y + .5) / 4 - .5;
+    int i = floor(fx), j = floor(fy);
+    double a = fx - i, b = fy - j;
+    auto g = [&](int u, int v) {
+      return grid[(v % 4 + 4) % 4][(u % 4 + 4) % 4];
+    };
+    return (g(i, j) * (1 - a) + g(i + 1, j) * a) * (1 - b) +
+           (g(i, j + 1) * (1 - a) + g(i + 1, j + 1) * a) * b;
+  }
+};
+
+// Base texture for earthy materials: clumps of three middle shades.
+void clumpy(Canvas &c, const Ramp &r, mt19937 &rng, int low = 1, int high = 3) {
+  Clumps clumps(rng);
+  for (int y = 0; y < N; y++)
+    for (int x = 0; x < N; x++) {
+      double v = clumps(x, y) + (rng() % 100) / 400.; // a little roughness
+      c.at(x, y) = r[low + min(high - low, int(v * (high - low + 1)))];
+    }
+}
+
+// A pebble or lump: a small blob with a lit top-left and shadowed
+// bottom-right, which is what makes it read as raised.
+void lump(Canvas &c, const Ramp &r, int x, int y, int w, int h) {
+  if (w <= 2 && h <= 2) { // too small to outline: one lit corner
+    c.at(x, y) = r[4];
+    c.at(x + 1, y) = c.at(x, y + 1) = r[3];
+    c.at(x + 1, y + 1) = r[2];
+    c.at(x, y + 2) = c.at(x + 1, y + 2) = r[0];
+    return;
+  }
+  for (int j = 0; j < h; j++)
+    for (int i = 0; i < w; i++) {
+      bool corner = (i == 0 || i == w - 1) && (j == 0 || j == h - 1);
+      if (corner && w > 2 && h > 2)
+        continue; // round the corners off
+      int s = j == 0 || i == 0 ? 4 : j == h - 1 || i == w - 1 ? 1 : 3;
+      c.at(x + i, y + j) = r[s];
+    }
+  for (int i = 1; i <= max(1, w - 2); i++) // a shadow under it
+    c.at(x + i, y + h) = r[0];
+}
+
+// A thin dark crack wandering across, with a highlight along one side.
+void crack(Canvas &c, const Ramp &r, mt19937 &rng, int x, int y, int length) {
+  for (int k = 0; k < length; k++) {
+    c.at(x, y) = r[0];
+    c.at(x, y - 1) = r[3];
+    x += 1;
+    y += int(rng() % 3) - 1;
+  }
+}
+
+// A row-and-column wall of blocks (bricks, stone blocks): w x h each, every
+// other row shifted by `offset`, with mortar lines of colour `mortar`.
+// Each block gets a lit top edge and a shadowed bottom edge.
+void masonry(Canvas &c, const Ramp &r, mt19937 &rng, int w, int h, int offset,
+             int mortar) {
+  for (int row = 0; row * h < N; row++)
+    for (int col = -1; col * w < N; col++) {
+      int left = col * w + (row % 2) * offset, top = row * h;
+      int tone =
+          2 + int(rng() % 3) - 1; // each block a slightly different shade
+      for (int j = 0; j < h; j++)
+        for (int i = 0; i < w; i++) {
+          int s = j == 0 ? tone + 1 : j == h - 2 ? tone - 1 : tone;
+          if ((i * 7 + j * 3 + col) % 11 == 0)
+            s -= 1; // pits
+          c.at(left + i, top + j) = j == h - 1 || i == w - 1 ? mortar : r[s];
+        }
+    }
+}
+
+// Ore: rock with clusters of bright ore chunks, alternating between two
+// ore colours (pass the same one twice for a single colour).
+void ore(Canvas &c, mt19937 &rng, int oreA, int oreB, int clusters) {
+  Ramp stone(0x8c8a84), a(oreA), b(oreB);
+  clumpy(c, stone, rng);
+  for (int k = 0; k < clusters; k++)
+    lump(c, k % 2 ? b : a, rng() % N, rng() % N, 2, 2);
+}
+
+// Grass: clumpy green with short blades (a light tip over a dark root).
+void grass(Canvas &c, const Ramp &r, mt19937 &rng) {
+  clumpy(c, r, rng, 2, 3); // gentle, so the tile does not show a grid
+  for (int k = 0; k < 28; k++) {
+    int x = rng() % N, y = rng() % N;
+    c.at(x, y) = r[4];
+    c.at(x, y + 1) = r[3];
+    c.at(x, y + 2) = r[1];
+  }
+}
+
+// Leaves: dense needle clusters with dark gaps between them.
+void needles(Canvas &c, const Ramp &r, mt19937 &rng) {
+  c.fill(r[1]);
+  for (int k = 0; k < 26; k++) {
+    int x = rng() % N, y = rng() % N, dir = rng() % 2 ? 1 : -1;
+    for (int i = 0; i < 4; i++)
+      c.at(x + i * dir, y + i / 2) = r[i == 0 ? 4 : i < 3 ? 3 : 2];
+  }
+  for (int k = 0; k < 10; k++)
+    c.at(rng() % N, rng() % N) = r[0];
+}
+
+void paint(int b, Canvas &c, mt19937 &rng) {
+  switch (b) {
+  case Soil: {
+    Ramp r(0x8a5f40);
+    clumpy(c, r, rng);
+    for (int k = 0; k < 5; k++) // pebbles
+      lump(c, Ramp(0x8f877a), rng() % N, rng() % N, 2, 2);
+    for (int k = 0; k < 12; k++)
+      c.at(rng() % N, rng() % N) = r[0];
+    break;
+  }
+  case Rock: {
+    Ramp r(0x8e8c86);
+    clumpy(c, r, rng, 1, 3);
+    for (int k = 0; k < 3; k++)
+      crack(c, r, rng, rng() % N, rng() % N, 4 + rng() % 4);
+    break;
+  }
+  case Log: { // bark: deep vertical grooves between rough ridges
+    Ramp r(0x6e4630);
+    for (int x = 0; x < N; x++) {
+      int groove = (x + (x / 4) % 2) % 4 == 0;
+      for (int y = 0; y < N; y++)
+        c.at(x, y) = groove ? r[0] : r[1 + (x * 5 + y / 3) % 3];
+    }
+    for (int k = 0; k < 4; k++) { // breaks across the bark
+      int x = rng() % N, y = rng() % N;
+      c.at(x, y) = c.at(x + 1, y) = r[0];
+      c.at(x, y - 1) = r[4];
+    }
+    break;
+  }
+  case Plank: { // four boards, seams between, joints and nails
+    Ramp r(0xc28f58);
+    for (int y = 0; y < N; y++)
+      for (int x = 0; x < N; x++) {
+        int row = y % 4;
+        int s = row == 0 ? 0 : row == 1 ? 4 : 2;
+        if (row >= 2 && (x * 3 + y * 5) % 7 == 0)
+          s = 1; // wood grain
+        c.at(x, y) = r[s];
+      }
+    for (int board = 0; board < 4; board++) {
+      int joint = (board * 7 + 3) % N, y = board * 4;
+      for (int j = 1; j < 4; j++)
+        c.at(joint, y + j) = r[0];
+      c.at(joint + 2, y + 2) = c.at(joint - 2, y + 2) = 0x3b3433; // nails
+    }
+    break;
+  }
+  case Brick: {
+    Ramp r(0xa8513c);
+    masonry(c, r, rng, 8, 4, 4, 0xbcb0a0);
+    break;
+  }
+  case IronOre:
+    ore(c, rng, 0xd49a6c, 0xd49a6c, 7);
+    break;
+  case Coal:
+    ore(c, rng, 0x34313a, 0x34313a, 8);
+    break;
+  case Copper:
+    ore(c, rng, 0xd77a3f, 0x5fb595, 8);
+    break;
+  case Grass:
+    grass(c, Ramp(0x74914a), rng);
+    break;
+  case PineLeaves:
+    needles(c, Ramp(0x31613f), rng);
+    break;
+  case Sand: { // pale, with wind ripples and a few glints
+    Ramp r(0xd7c08a);
+    for (int y = 0; y < N; y++)
+      for (int x = 0; x < N; x++) {
+        int wave = int(round(1.5 * sin(x * 2 * M_PI / N)));
+        int band = ((y + wave) % 5 + 5) % 5;
+        c.at(x, y) = r[band == 0 ? 1 : band == 1 ? 3 : 2];
+      }
+    for (int k = 0; k < 6; k++)
+      c.at(rng() % N, rng() % N) = r[4];
+    break;
+  }
+  case frost: { // snow: white with soft blue shadows and sparkles
+    Ramp r(0xe3ecf4);
+    clumpy(c, r, rng, 2, 3);
+    for (int k = 0; k < 10; k++)
+      c.at(rng() % N, rng() % N) = blend(r[1], 0xb8cde6, .5); // blue shadow
+    for (int k = 0; k < 8; k++)
+      c.at(rng() % N, rng() % N) = 0xffffff;
+    break;
+  }
+  case pasture:
+    grass(c, Ramp(0x93a95a), rng);
+    for (int k = 0; k < 4; k++) // meadow flowers
+      c.at(rng() % N, rng() % N) = k % 2 ? 0xf4e27a : 0xf2f0f6;
+    break;
+  case winterPine: { // pine needles with snow settled on top
+    Ramp snow(0xe3ecf4);
+    needles(c, Ramp(0x35594f), rng);
+    for (int x = 0; x < N; x++) {
+      int depth = 4 + int(rng() % 3);
+      for (int y = 0; y < depth; y++)
+        c.at(x, y) = snow[y == depth - 1 ? 1 : y == 0 ? 4 : 3];
+    }
+    break;
+  }
+  case Cobble: { // rounded stones, outlined, lit from the top left
+    Ramp r(0x8c8a84);
+    c.fill(r[0]);
+    for (int row = 0; row < 4; row++)
+      for (int col = 0; col < 3; col++) {
+        int w = 4 + rng() % 2, h = 3 + rng() % 2;
+        lump(c, r, col * 6 + (row % 2) * 3, row * 4, w, h);
+      }
+    break;
+  }
+  case StoneBrick: {
+    Ramp r(0xa5a39b);
+    masonry(c, r, rng, 16, 8, 8, 0x5c5a55);
+    break;
+  }
+  case Timber: { // dark vertical boards
+    Ramp r(0x4e3425);
+    for (int x = 0; x < N; x++)
+      for (int y = 0; y < N; y++) {
+        int col = x % 8;
+        c.at(x, y) = col == 0   ? r[0]
+                     : col == 1 ? r[3]
+                                : r[(y * 3 + x) % 5 ? 2 : 1];
+      }
+    break;
+  }
+  case Thatch: { // straw: overlapping rows of diagonal strokes
+    Ramp r(0xc9a85a);
+    c.fill(r[1]);
+    for (int row = 0; row < 4; row++)
+      for (int x = 0; x < N; x++) {
+        int y = row * 4 + (x % 2);
+        c.at(x, y) = r[4];
+        c.at(x, y + 1) = r[3];
+        c.at(x, y + 2) = r[2];
+        c.at(x, y + 3) = r[row % 2 ? 1 : 0];
+      }
+    break;
+  }
+  case Plaster: { // smooth, with faint hairline cracks
+    Ramp r(0xe6ded0);
+    clumpy(c, r, rng, 2, 3);
+    crack(c, Ramp(0xd2c8b8), rng, rng() % N, rng() % N, 5);
+    break;
+  }
+  default: // anything else: soft clumps of its palette colour
+    clumpy(c, Ramp(b < 13 ? palette[b] : 0x888888), rng);
+  }
+}
+} // namespace
+
+void paintBlockTexture(int b, unsigned char out[16 * 16 * 3]) {
+  mt19937 rng(1000 + b); // each block its own, same every run
+  Canvas c;
+  paint(b, c, rng);
+  for (int y = 0; y < N; y++)
+    for (int x = 0; x < N; x++)
+      for (int i = 0; i < 3; i++)
+        out[3 * (N * y + x) + i] = c.px[y][x] >> (16 - 8 * i) & 255;
+}

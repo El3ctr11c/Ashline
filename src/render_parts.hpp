@@ -50,6 +50,11 @@ struct HudView {
 };
 void drawHud(const HudView &view);
 
+// --- textures.cpp
+// ------------------------------------------------------------- Paints block
+// b's 16x16 pixel-art texture as RGB bytes.
+void paintBlockTexture(int b, unsigned char out[16 * 16 * 3]);
+
 // --- retro.cpp
 // ------------------------------------------------------------------ The
 // low-resolution, dithered look: beginRetro() before the 3D view sets a small

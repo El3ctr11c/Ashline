@@ -95,7 +95,7 @@ void main() {
   vec3 c = texture2D(scene, gl_TexCoord[0].xy).rgb;
   // A touch more saturation and contrast, for a bolder pixel-art palette.
   float grey = dot(c, vec3(0.299, 0.587, 0.114));
-  c = mix(vec3(grey), c, 1.15);
+  c = mix(vec3(grey), c, 1.06);
   c = (c - 0.5) * 1.06 + 0.5;
   // Dither in scene pixels, so the pattern is as chunky as the pixels.
   float threshold = bayer4(gl_FragCoord.xy / pixel) - 0.5;

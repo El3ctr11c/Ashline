@@ -28,78 +28,16 @@ static void upload(int b, const unsigned char *pix) {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 }
 
-// One texel (x, y) of the 16x16 texture for one of the newer blocks.
-static void pattern(int b, int x, int y, mt19937 &rng, unsigned char *out) {
-  float f = .86 + (rng() % 28) * .01; // speckle every texel a little
-  int c = 0;
-  switch (b) {
-  case Coal: // rock with black lumps
-    c = rng() % 3 ? 0x92918a : 0x2b2a2c;
-    break;
-  case Copper: // rock with orange-green flecks
-    c = rng() % 3 ? 0x92918a : rng() % 2 ? 0xc9773d : 0x5fa58a;
-    break;
-  case Cobble: { // rounded stones with dark mortar
-    int cx = (x + (y / 5) * 3) % 6, cy = y % 5;
-    c = cx == 0 || cy == 0 ? 0x4d4b48 : 0x8c8a84;
-    f *= .9 + .1 * ((x * 7 + y * 3) % 5) / 4;
-    break;
-  }
-  case StoneBrick: // large cut blocks
-    c = y % 8 == 0 || (x + (y / 8) * 8) % 16 == 0 ? 0x5c5a55 : 0xa5a39b;
-    break;
-  case Timber: // dark vertical boards
-    c = x % 8 == 0 ? 0x2a1b14 : 0x4e3425;
-    f *= .9 + .1 * sin(y * 1.7 + x);
-    break;
-  case Thatch: // straw in horizontal bands
-    c = y % 4 == 0 ? 0x8e6f34 : 0xd2b062;
-    f *= .85 + .15 * sin(x * 2.3 + y);
-    break;
-  case Plaster: // off-white, nearly flat
-    c = 0xe6ded0;
-    f = .94 + (rng() % 7) * .01;
-    break;
-  }
-  for (int i = 0; i < 3; i++)
-    out[i] = min(255.f, ((c >> (16 - i * 8)) & 255) * f);
-}
-
+// Paints every block's pixel-art texture (textures.cpp) and uploads it.
 static void textures() {
-  mt19937 rng(13);
   glGenTextures(Count, tex);
+  unsigned char pix[16 * 16 * 3];
   for (int b = 1; b <= winterPine; b++) {
-    unsigned char pix[16 * 16 * 3];
-    for (int y = 0; y < 16; y++)
-      for (int x = 0; x < 16; x++) {
-        int c = palette[b];
-        float f = .84 + (rng() % 35) * .01;
-        if (b == winterPine && y < 5 + int(rng() % 6))
-          c = 0x365953;
-        if (b == frost)
-          f = .93 + (rng() % 13) * .01;
-        if (b == Brick && (y % 4 == 0 || (x + (y / 4 % 2) * 4) % 8 == 0))
-          c = 0x513d35;
-        if (b == Plank && y % 4 == 0)
-          f *= .53;
-        if (b == Log)
-          f *= .84 + .16 * sin(x * 2.);
-        if (b == IronOre && rng() % 3)
-          c = 0x555352;
-        if (b == PineLeaves && rng() % 4 == 0)
-          f *= .58;
-        for (int i = 0; i < 3; i++)
-          pix[3 * (16 * y + x) + i] =
-              min(255.f, ((c >> (16 - i * 8)) & 255) * f);
-      }
+    paintBlockTexture(b, pix);
     upload(b, pix);
   }
-  // Blocks added later have ids after the machines; each gets a pattern.
   for (int b = Coal; b <= Plaster; b++) {
-    unsigned char pix[16 * 16 * 3];
-    for (int y = 0; y < 16; y++)
-      for (int x = 0; x < 16; x++)
-        pattern(b, x, y, rng, pix + 3 * (16 * y + x));
+    paintBlockTexture(b, pix);
     upload(b, pix);
   }
 }

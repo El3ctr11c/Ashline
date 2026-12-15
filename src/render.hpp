@@ -9,6 +9,7 @@
 //    particles.cpp     debris, smoke, sparks, pollen, fireflies
 //    minimap.cpp       the map in the corner
 //    retro.cpp         low-resolution, dithered 3D view
+//    textures.cpp      pixel-art block textures, painted by code
 //    hud.cpp           2D overlay: meters, hotbar, inventory, wiring panel
 //    gfx.cpp           shared helpers: colours, boxes, rectangles, text
 //    creatures.cpp     deer and birds
