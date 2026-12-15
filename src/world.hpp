@@ -225,7 +225,19 @@ struct World {
   // Players animals are keeping away from; Game::watchPlayers() keeps it
   // up to date every tick.
   std::vector<Threat> threats;
-  std::vector<Animal> wildlife(double x, double z, int tick);
+  // How far each scared animal has run from where its routine puts it.
+  // Kept from tick to tick so animals run smoothly instead of jumping.
+  struct Scare {
+    double dx = 0, dz = 0; // offset from its usual spot, metres
+    bool running = false;  // moved away this tick
+    double heading = 0;    // direction it is running
+  };
+  std::map<Cell, Scare> scared;
+  void scareAnimals(); // one tick: move `scared` toward safety (field.cpp)
+  // Animals near (x, z) at `tick`. With withScares false, where their
+  // routine alone would put them.
+  std::vector<Animal> wildlife(double x, double z, int tick,
+                               bool withScares = true);
   std::map<Cell, Fallen> fallen; // hunted animals, by Animal::id
   bool faunaChanged = false;     // `fallen` not yet saved / sent
   void hunt(const Animal &a);

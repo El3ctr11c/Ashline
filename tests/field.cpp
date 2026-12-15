@@ -62,6 +62,37 @@ int main() {
     p.fieldAction(w, Action::Cook);
     CHECK(p.meat == 2 && p.meals == 1 && p.bag[Log] == 0);
     db.save(g);
+    {
+      // Stand near a deer, then walk at it: it backs off, but never faster
+      // than a deer can run (12 m/s = 0.2 m a tick).
+      Game walk;
+      walk.w.seed = w.seed;
+      walk.w.rivers = w.rivers;
+      auto &hunter = walk.people["Hunter"];
+      auto herd = walk.w.wildlife(0, 0, 100);
+      auto deer = find_if(herd.begin(), herd.end(), [](auto &a) {
+        return a.species() == Species::Deer && !a.dead;
+      });
+      CHECK(deer != herd.end());
+      Cell id = deer->id;
+      hunter.x = deer->feet[0] - 4; // standing close, then walking on
+      walk.watchPlayers();
+      hunter.z = deer->feet[2];
+      Point last = deer->feet;
+      double furthest = 0;
+      for (int tick = 100; tick < 220; tick++) { // walks right through
+        hunter.x += 4.7 / TicksPerSecond;        // walking pace
+        walk.watchPlayers();
+        for (auto &a : walk.w.wildlife(hunter.x, hunter.z, tick))
+          if (a.id == id) {
+            furthest =
+                max(furthest, hypot(a.feet[0] - last[0], a.feet[2] - last[2]));
+            last = a.feet;
+          }
+      }
+      CHECK(furthest < .2);
+      CHECK(!walk.w.threats.empty());
+    }
   }
   {
     Game again;

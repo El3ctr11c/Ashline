@@ -43,22 +43,87 @@ void Game::watchPlayers() {
     double speed = hypot(now[0] - last->second[0], now[2] - last->second[2]) *
                    TicksPerSecond;
     last->second = now;
-    // Sprinting scares animals 12 m away, walking 7 m; when you stop, the
-    // radius shrinks by 1.5 m a second, so they slowly come back.
+    // Sprinting scares animals 12 m away, walking 7 m. The radius grows by
+    // at most 3 m a second, so animals pushed out by it run off at a
+    // believable pace instead of jumping; when you stop it shrinks by
+    // 1.5 m a second, so they slowly come back.
     double target = first || speed > 20 ? 0 // teleported, not running
                     : speed > 5.5       ? 12
                     : speed > 1         ? 7
                                         : 0;
     auto &a = alarm[name];
-    a = Threat{p.x, p.z, max(target, a.radius - 1.5 / TicksPerSecond)};
+    double grow = 3. / TicksPerSecond, shrink = 1.5 / TicksPerSecond;
+    a = Threat{p.x, p.z, clamp(target, a.radius - shrink, a.radius + grow)};
     if (a.radius > 0)
       w.threats.push_back(a);
   }
   erase_if(alarm, [&](auto &e) { return !people.contains(e.first); });
+  w.scareAnimals();
   erase_if(lastSeen, [&](auto &e) { return !people.contains(e.first); });
 }
 
-vector<Animal> World::wildlife(double px, double pz, int tick) {
+// Each tick, every animal near a threat works out where it would be safe:
+// pushed out from each threat until nearly outside its radius. Its offset
+// then moves toward that at no more than a running pace (6 m/s), so even
+// when a player walks right through a herd the deer run round rather than
+// jump. With no threat, the offset walks back to 0 at 1.5 m/s.
+void World::scareAnimals() {
+  constexpr double Run = 6. / TicksPerSecond, Return = 1.5 / TicksPerSecond;
+  set<Cell> seen;
+  for (auto &threat : threats)
+    for (auto &a : wildlife(threat.x, threat.z, time, false)) {
+      if (a.bird() || a.dead || !seen.insert(a.id).second)
+        continue;
+      auto &s = scared[a.id];
+      // Where it is now, and how hard each threat inside its radius pushes
+      // it (harder the closer the threat). Just outside a radius it holds
+      // still rather than walking back in.
+      double x = a.feet[0] + s.dx, z = a.feet[2] + s.dz, pushX = 0, pushZ = 0;
+      bool wary = false;
+      for (auto &t : threats) {
+        double ax = x - t.x, az = z - t.z, d = max(.1, hypot(ax, az)),
+               shy = t.radius * (a.species() == Species::Rabbit ? .8 : 1);
+        wary |= d < shy + 2;
+        if (d < shy) {
+          pushX += ax / d * (shy - d);
+          pushZ += az / d * (shy - d);
+        }
+      }
+      bool threatened = pushX || pushZ;
+      double mx = threatened ? pushX
+                  : wary     ? 0
+                             : -s.dx,
+             mz = threatened ? pushZ
+                  : wary     ? 0
+                             : -s.dz,
+             step = hypot(mx, mz), limit = threatened ? Run : Return;
+      if (step > limit) {
+        mx *= limit / step;
+        mz *= limit / step;
+      }
+      s.dx += mx;
+      s.dz += mz;
+      s.running = threatened && step > .01;
+      if (s.running)
+        s.heading = atan2(mx, mz);
+    }
+  // Animals no player is near any more walk back to their routine.
+  erase_if(scared, [&](auto &entry) {
+    auto &[id, s] = entry;
+    if (seen.contains(id))
+      return false;
+    double d = hypot(s.dx, s.dz);
+    if (d <= Return)
+      return true;
+    s.dx -= s.dx / d * Return;
+    s.dz -= s.dz / d * Return;
+    s.running = false;
+    return false;
+  });
+}
+
+vector<Animal> World::wildlife(double px, double pz, int tick,
+                               bool withScares) {
   vector<Animal> out;
   int gx = round(px / RegionSize), gz = round(pz / RegionSize);
   for (int i = gx - 1; i <= gx + 1; i++)
@@ -150,19 +215,15 @@ vector<Animal> World::wildlife(double px, double pz, int tick) {
           pos[0] += 1.2;
           pos[2] += .8;
         }
-        // Keep away from players that come too close.
-        for (auto &threat : threats) {
-          double ax = pos[0] - threat.x, az = pos[2] - threat.z,
-                 d = max(.1, hypot(ax, az)),
-                 shy = threat.radius * (kind == Species::Rabbit ? .8 : 1);
-          if (d >= shy)
-            continue;
-          double push = (shy - d) * .8;
-          pos[0] += ax / d * push;
-          pos[2] += az / d * push;
-          animal.activity = Activity::Fleeing;
-          animal.heading = atan2(ax, az); // facing away
-          animal.speed = kind == Species::Rabbit ? 6 : 5;
+        // Scared animals are off their usual spot (see scareAnimals).
+        if (auto f = scared.find(animal.id); withScares && f != scared.end()) {
+          pos[0] += f->second.dx;
+          pos[2] += f->second.dz;
+          if (f->second.running) {
+            animal.activity = Activity::Fleeing;
+            animal.heading = f->second.heading;
+            animal.speed = kind == Species::Rabbit ? 6 : 5;
+          }
         }
         if (hypot(pos[0] - px, pos[2] - pz) > 47 ||
             !groundAt(*this, pos[0], pos[2], pos[1]))
