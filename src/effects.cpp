@@ -86,6 +86,36 @@ void Effects::update(Game &g, string id) {
   px = p.x;
   pz = p.z;
   started = true;
+
+  // Ambience: which background sounds fit this place and time.
+  {
+    double sky = cos(g.clock * 6.283185307 / dayTicks),
+           day = clamp((sky + .18) * 2.2, 0., 1.), wet = rainfall(g.clock);
+    int ground = g.w.height(floor(p.x), floor(p.z));
+    bool snowy = g.w.snowy(floor(p.x), floor(p.z), ground),
+         desert =
+             g.w.biomes && g.w.biome(floor(p.x), floor(p.z)) == Biome::Desert;
+    // Deep underground the outside world goes quiet.
+    double outside = clamp(1 - (ground - 3 - p.y) / 6, 0., 1.);
+    Ambience::Levels l;
+    double life = (1 - wet) * outside * (desert ? .3 : 1);
+    l.birds = day * life * (snowy ? .2 : 1);
+    l.crickets = (1 - day) * life * (snowy ? 0 : 1);
+    l.owls = (1 - day) * life * (desert ? 0 : 1);
+    double nearest = 25;
+    for (auto &[pos, m] : g.w.machines)
+      if (m.type == Campfire && m.charge) {
+        double d = hypot(pos[0] + .5 - p.x, pos[1] - p.y, pos[2] + .5 - p.z);
+        if (d < nearest) {
+          nearest = d;
+          auto [pan, gain] = spatial(pos);
+          l.fire = 1 / (1 + .08 * d * d);
+          l.firePan = pan;
+        }
+      }
+    l.height = clamp((p.y - 34) / 20, 0., 1.) * outside;
+    ambience.set(l);
+  }
   double hum[2] = {}, water[2] = {};
   for (auto &[pos, m] : g.w.machines) {
     if (!m.active || abs(pos[0] - p.x) > 24 || abs(pos[2] - p.z) > 24)
@@ -118,6 +148,7 @@ void Effects::update(Game &g, string id) {
                   min(1., water[ch] + river) * .085 * noise +
                   drone * sin(tau * 68 * time) * (.7 + .3 * sin(27 * time)) +
                   rain * (white * .019 + noise * .023);
+      ambience.sample(time, white, noise, wind, mix);
       for (auto &v : voices) {
         double t = v.frame++ / 48000., a = 0;
         switch (v.type) {

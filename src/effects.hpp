@@ -1,4 +1,5 @@
 #pragma once
+#include "ambience.hpp"
 #include "game.hpp"
 #include <SDL3/SDL.h>
 #include <random>
@@ -18,6 +19,7 @@ class Effects {
   bool started = false, muted = false;
 
   float volume = 1.f;
+  Ambience ambience; // birds, crickets, owls, fire crackle, high wind
 
 public:
   void gain(float level) {
