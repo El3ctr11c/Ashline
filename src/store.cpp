@@ -239,9 +239,16 @@ Store::Store(string file, Game &g, int seed, bool solo) : solo(solo) {
             Cell home{0, 18, 0};
             Walker r;
             r.hp = 0;
+            // Earlier wrecks only moved along Z on their home lane.
+            bool roaming = in.peek() == 'W';
+            if (roaming)
+              in.get();
             while (in >> home[0] >> home[2] >> r.z >> r.down >> r.salvaged) {
-              if (!isfinite(r.z) || abs(r.z - home[2]) > 13 || r.down < 0 ||
-                  r.down >= dayTicks)
+              r.x = home[0] + .5;
+              if (roaming && !(in >> r.x))
+                return 1;
+              if (!isfinite(r.z) || !isfinite(r.x) || abs(r.x) > 1e8 ||
+                  abs(r.z) > 1e8 || r.down < 0 || r.down >= dayTicks)
                 return 1;
               static_cast<World *>(d)->walkers.emplace(home, r);
             }
@@ -332,11 +339,11 @@ void Store::save(Game &g) {
   }
   if (solo) {
     ostringstream out;
-    out << setprecision(16);
+    out << "W " << setprecision(16);
     for (auto &[home, r] : g.w.walkers)
       if (!r.hp)
         out << home[0] << " " << home[2] << " " << r.z << " " << r.down << " "
-            << r.salvaged << " ";
+            << r.salvaged << " " << r.x << " ";
     sql("REPLACE INTO fauna VALUES(2,'" + out.str() + "')");
   }
   if (g.w.faunaChanged)

@@ -13,7 +13,183 @@
 #include "tank.hpp"
 using namespace std;
 
+static void encounters() {
+  Game g;
+  auto &w = g.w;
+  w.cities = true;
+  w.time = 1;
+  auto &p = g.people["test"];
+  for (int x = -7; x <= 7; x++)
+    for (int z = -12; z <= 12; z++) {
+      w.put({x, 17, z}, Asphalt);
+      for (int y = 18; y <= 21; y++)
+        w.put({x, y, z}, Air);
+    }
+  Cell id{90, 90, 0}, home{0, 18, -9};
+  auto &t = w.tanks[id];
+  t = {id, .5, 18, .5, 0};
+  p.x = .5;
+  p.z = 4;
+  p.y = 18;
+  p.in.keys = Move::Forward;
+  for (int i = 0; i < 55; i++)
+    p.step(w, g.people);
+  CHECK(p.z >= 3.49 && p.z < 3.65);
+  p.in.keys = 0;
+  p.y = 18 + Armor::TurretTop;
+  p.z = .5;
+  CHECK(!p.blocked(w));
+  p.y -= .1;
+  CHECK(p.blocked(w));
+  auto &r = w.walkers[home];
+  r.x = .5;
+  r.z = -8.5;
+  p.z = 6;
+  p.y = 18;
+  for (int i = 0; i < 320; i++) {
+    p.updateWalkers(w);
+    CHECK(!Armor::overlaps(t, {r.x, 18, r.z}, .7, Walker::Height));
+  }
+  CHECK(!r.alert && p.health == 100);
+  // A patrol follows around cover but cannot fire through it.
+  r.x = .5;
+  r.z = -8.5;
+  p.z = -4;
+  p.x = 3;
+  p.updateWalkers(w);
+  CHECK(r.alert && r.x > .5);
+  p.x = .5;
+  p.z = 6;
+  for (int i = 0; i < 70; i++)
+    p.updateWalkers(w);
+  CHECK(r.alert && !r.lock && p.health == 100);
+  for (int i = 0; i < 340; i++) {
+    p.updateWalkers(w);
+    CHECK(!Armor::overlaps(t, {r.x, 18, r.z}, .7, Walker::Height));
+  }
+  CHECK(r.z > 2);
+  p.z = 30;
+  p.updateWalkers(w);
+  CHECK(!r.alert && !r.lock);
+  // A moving vehicle respects actors and other vehicles.
+  p.inTank = true;
+  p.driving = id;
+  p.x = t.x;
+  p.y = t.y + .3;
+  p.z = t.z;
+  p.in.keys = Move::Forward;
+  r.x = .5;
+  r.z = -3;
+  p.step(w, g.people);
+  CHECK(t.z == .5);
+  r.z = -9;
+  auto &other = g.people["other"];
+  other.x = .5;
+  other.y = 18;
+  other.z = -2.55;
+  p.step(w, g.people);
+  CHECK(t.z == .5);
+  p.in.keys = Move::Right;
+  other.x = .5 + Armor::HalfWidth + .31;
+  other.z = .5 - 2.4;
+  p.step(w, g.people);
+  CHECK(t.yaw == 0);
+  p.in.keys = Move::Forward;
+  g.people.erase("other");
+  Cell second{91, 90, 0};
+  w.tanks[second] = {second, .5, 18, -4.95, 0};
+  p.step(w, g.people);
+  CHECK(t.z == .5);
+  w.tanks.erase(second);
+  p.step(w, g.people);
+  CHECK(t.z < .5);
+  p.in.keys = 0;
+  for (auto kind : {Walker::Patrol, Walker::Arc, Walker::Brute}) {
+    r = Walker{};
+    r.x = .5;
+    r.z = -9;
+    r.kind = kind;
+    t.armor = Armor::MaxArmor;
+    for (int i = 0; i < 800 && t.armor > 0; i++) {
+      p.updateWalkers(w);
+      CHECK(!Armor::overlaps(t, {r.x, 18, r.z}, .7, Walker::Height));
+    }
+    CHECK(t.armor == (kind == Walker::Patrol ? Armor::MaxArmor : 0));
+    w.bursts.clear();
+  }
+  p.step(w, g.people);
+  CHECK(!p.inTank && !p.blocked(w));
+  // A sampled animal avoids a parked hull even if its normal path crosses it.
+  auto animals = w.wildlife(0, 0, 12);
+  auto it = find_if(animals.begin(), animals.end(),
+                    [](auto &a) { return !a.bird(); });
+  CHECK(it != animals.end());
+  t.x = it->feet[0];
+  t.y = it->feet[1];
+  t.z = it->feet[2];
+  bool seen = false;
+  for (auto &a : w.wildlife(0, 0, 12))
+    if (a.id == it->id) {
+      seen = true;
+      CHECK(!Armor::overlaps(t, a.feet, .3, 1.6));
+    }
+  CHECK(seen);
+}
+// Something already inside a hull must not freeze the tank, and someone
+// riding on the deck rises with it when it climbs a step.
+static void riders() {
+  Game g;
+  auto &w = g.w;
+  w.time = 1;
+  for (int x = -7; x <= 7; x++)
+    for (int z = -14; z <= 8; z++) {
+      w.put({x, 17, z}, Asphalt);
+      for (int y = 18; y <= 23; y++)
+        w.put({x, y, z}, Air);
+    }
+  Cell id{90, 90, 0};
+  auto &t = w.tanks[id];
+  t = {id, .5, 18, .5, 0};
+  auto &driver = g.people["driver"];
+  driver.inTank = true;
+  driver.driving = id;
+  driver.x = t.x, driver.y = t.y + .3, driver.z = t.z;
+  // A player stuck in the hull's rear: the tank still drives away.
+  auto &stuck = g.people["stuck"];
+  stuck.x = .5, stuck.y = 18, stuck.z = 2.2;
+  CHECK(Armor::overlaps(t, {stuck.x, stuck.y, stuck.z}, .3, 1.8));
+  driver.in.keys = Move::Forward;
+  driver.step(w, g.people);
+  CHECK(t.z < .5);
+  // ...but it still can't drive into someone new in front of it.
+  g.people.erase("stuck");
+  t = {id, .5, 18, .5, 0};
+  auto &front = g.people["front"];
+  front.x = .5, front.y = 18, front.z = -2.55;
+  driver.step(w, g.people);
+  CHECK(t.z == .5);
+  g.people.erase("front");
+  // A 1 m step ahead; a rider on the rear deck goes up it with the tank.
+  for (int x = -7; x <= 7; x++)
+    for (int z = -14; z <= -3; z++)
+      w.put({x, 18, z}, Concrete);
+  auto &rider = g.people["rider"];
+  rider.x = 2, rider.y = 18 + Armor::HullTop, rider.z = .5; // beside the turret
+  CHECK(!rider.blocked(w));
+  bool climbed = false;
+  for (int i = 0; i < 60 && !climbed; i++) {
+    driver.step(w, g.people);
+    rider.step(w, g.people);
+    CHECK(!rider.blocked(w));
+    climbed = t.y >= 19 - 1e-9;
+  }
+  CHECK(climbed);
+  rider.step(w, g.people);
+  CHECK(abs(rider.y - (t.y + Armor::HullTop)) < .01);
+}
 int main() {
+  riders();
+  encounters();
   Game g;
   auto &w = g.w;
   w.seed = 73;

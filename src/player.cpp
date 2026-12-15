@@ -15,6 +15,7 @@
 //    field.cpp     knife, rockets, cooking         sandbox.cpp creative guns
 //    factory.cpp   machines                        flight.cpp  airships
 #include "player.hpp"
+#include "tank.hpp"
 #include "terrain.hpp"
 #include <utility>
 using namespace std;
@@ -43,6 +44,8 @@ static double shapeHeight(World &w, Cell p, double x, double z) {
 //  * natural terrain is smooth, so the terrain density field is sampled at
 //    five heights along the player's centre line.
 bool Player::blocked(World &w) const {
+  if (!inTank && Armor::overlaps(w.tanksNear(x, z, 5), {x, y, z}, .3, 1.8))
+    return true;
   auto [a, b, c] = feet();
   for (int i = a - 1; i <= a + 1; i++)
     for (int j = b; j <= b + 2; j++)
@@ -137,6 +140,22 @@ bool Player::target(World &w, Cell &hit, Cell &before, double reach) const {
 
 // --- The tick ---------------------------------------------------------------
 
+// A tank that climbed a step this tick rose under anyone standing on its
+// deck. Lift them back on top of it, or they would be stuck in the hull.
+static void liftOntoDeck(World &w, Player &p) {
+  for (auto &t : w.tanksNear(p.x, p.z, 5)) {
+    double deck = t.y + Armor::HullTop;
+    if (p.y >= deck - 1e-6 || !Armor::riding(t, {p.x, p.y, p.z}, .3))
+      continue;
+    double old = p.y;
+    p.y = deck;
+    if (p.blocked(w))
+      p.y = old;
+    else
+      p.vy = 0;
+  }
+}
+
 void Player::step(World &w, const map<string, Player> &people) {
   if (toolDelay)
     toolDelay--;
@@ -160,6 +179,7 @@ void Player::step(World &w, const map<string, Player> &people) {
     in.action = Action::None;
     toggleCreative(w);
   }
+  liftOntoDeck(w, *this);
   if (!creative)
     metabolism(); // hunger, thirst, stamina (survival.cpp)
   else

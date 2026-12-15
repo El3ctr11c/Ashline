@@ -478,10 +478,10 @@ void squirrel(const Animal &a, double t) {
 }
 // Street warden. Split ceramic shell, articulated legs and a central optic.
 void drawWalker(const Cell &home, const Walker &r) {
-  constexpr int steel = 0x415467, dark = 0x182530, shell = 0xe4dfbe,
-                orange = 0xe58332;
+  constexpr int steel = 0x404e5b, dark = 0x111923, shell = 0x536374,
+                copper = 0x985539;
   glPushMatrix();
-  glTranslated(home[0] + .5, home[1], r.z);
+  glTranslated(r.x, home[1], r.z);
   glRotated(r.heading * 180 / M_PI, 0, 1, 0);
   if (!r.hp) {
     box(0, .15, 0, .87, .28, .65, dark);
@@ -490,7 +490,7 @@ void drawWalker(const Cell &home, const Walker &r) {
     for (int s : {-1, 1}) {
       glPushMatrix();
       joint(.43 * s, .22, .07, 12, 25 * s, 38 * s);
-      box(0, 0, 0, .24, .44, .55, orange);
+      box(0, 0, 0, .24, .44, .55, copper);
       box(0, -.1, .28, .2, .18, .2, steel);
       glPopMatrix();
     }
@@ -498,29 +498,54 @@ void drawWalker(const Cell &home, const Walker &r) {
     return;
   }
   hurtFlash = r.flash / 12.;
-  double swing = r.lock ? 0 : sin(r.stride);
+  // Solve the thigh and shin angles from the foot position. The planted
+  // foot stays level while the opposite foot clears the street.
+  double bob = r.moving ? .035 * cos(2 * r.stride) : 0;
+  double hip = .91 + Walker::Lift + bob;
   for (int s : {-1, 1}) {
+    double reach = r.moving ? s * .47 * sin(r.stride) : 0;
+    double lift = r.moving ? .22 * max(0., s * cos(r.stride)) : 0;
+    double drop = hip - .10 - lift;
+    double bend = acos(clamp(hypot(drop, reach) / 1.90, 0., 1.));
+    double thigh = -atan2(reach, drop) - bend;
     glPushMatrix();
-    joint(s * .265, .91, 0, s * swing * 23);
-    box(0, -.18, 0, .17, .41, .19, steel);
-    box(0, -.33, .06, .24, .23, .24, orange);
-    joint(0, -.39, 0, max(0., -s * swing) * 28);
-    box(0, -.2, 0, .22, .38, .23, dark);
-    box(s * .075, -.18, 0, .12, .3, .25, shell);
-    box(0, -.44, .055, .31, .16, .44, steel);
+    joint(s * .265, hip, 0, thigh * 180 / M_PI);
+    box(0, -.45, 0, .16, .91, .18, dark);
+    box(0, -.28, 0, .22, .51, .26, steel);
+    box(s * .11, -.33, 0, .065, .57, .19, shell);
+    box(0, -.67, .09, .085, .36, .05, 0x8a9698);
+    joint(0, -.95, 0, 2 * bend * 180 / M_PI);
+    box(0, 0, 0, .29, .25, .28, steel);
+    box(0, 0, .15, .21, .09, .05, copper);
+    box(0, -.48, 0, .14, .92, .16, dark);
+    box(0, -.37, .02, .185, .54, .21, shell);
+    box(0, -.65, 0, .18, .075, .19, copper);
+    box(0, -.84, 0, .23, .19, .22, steel);
+    joint(0, -.95, 0, -(thigh + 2 * bend) * 180 / M_PI);
+    box(0, 0, .055, .34, .19, .52, dark);
+    box(0, .055, .17, .35, .1, .28, steel);
     glPopMatrix();
   }
-  glTranslated(0, abs(swing) * .045, 0);
+  glTranslated(0, Walker::Lift + bob, 0);
   box(0, .94, 0, .72, .25, .4, dark);
   box(0, 1.32, 0, .82, .64, .65, steel);
   box(0, 1.69, -.035, .79, .15, .67, shell);
   box(0, 1.43, .33, .77, .34, .13, dark);
-  int light = r.lock ? (r.lock > 68 ? 0xffdd93 : 0xff3924) : 0x59fff1;
+  int light = r.alert ? (r.lock > 68 ? 0xffdd93 : 0xff3924) : 0x59fff1;
   box(0, 1.43, .407, .54, .07, .03, light);
   box(0, 1.43, .43, .17, .18, .06, light);
   box(0, 1.43, .47, .08, .08, .03, 0xfff9cd);
   for (int s : {-1, 1}) {
-    box(s * .455, 1.43, -.04, .18, .55, .62, orange);
+    if (r.kind == Walker::Brute) {
+      box(s * .52, 1.47, 0, .33, .62, .75, dark);
+      box(s * .52, 1.61, .39, .28, .12, .06, 0xdb8c35);
+      box(s * .52, 1.44, .39, .28, .055, .06, 0xdb8c35);
+    } else if (r.kind == Walker::Arc) {
+      box(s * .52, 1.7, -.22, .12, .58, .13, steel);
+      box(s * .52, 1.94, -.22, .14, .12, .14, 0xbb8cff);
+      box(s * .51, 1.52, .37, .15, .29, .07, 0xbb8cff);
+    }
+    box(s * .455, 1.43, -.04, .18, .55, .62, steel);
     box(s * .5, 1.65, 0, .17, .2, .67, shell);
     box(s * .56, 1.14, .035, .19, .3, .48, dark);
     box(s * .56, 1.14, .29, .13, .15, .06, light);
@@ -536,7 +561,7 @@ void drawWalker(const Cell &home, const Walker &r) {
     glColor3f(1, .26, .12);
     glBegin(GL_LINES);
     for (double offset : {-.012, 0., .012}) {
-      glVertex3d(home[0] + .5, home[1] + 1.43 + offset, r.z);
+      glVertex3d(r.x, home[1] + Walker::Eye + bob + offset, r.z);
       glVertex3dv(r.endpoint.data());
     }
     glEnd();
@@ -548,7 +573,7 @@ void drawWalker(const Cell &home, const Walker &r) {
 void wildlife(Game &g, const Player &p, double clock) {
   furTexture();
   for (auto &[home, r] : g.w.walkers)
-    if (!r.salvaged && hypot(home[0] - p.x, r.z - p.z) < 74)
+    if (!r.salvaged && hypot(r.x - p.x, r.z - p.z) < 74)
       drawWalker(home, r);
   for (auto &a : g.w.wildlife(p.x, p.z, int(clock))) {
     glPushMatrix();

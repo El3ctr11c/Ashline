@@ -1,4 +1,5 @@
 #include "flight.hpp"
+#include "tank.hpp"
 #include "terrain.hpp"
 using namespace std;
 // --- Wildlife
@@ -328,11 +329,35 @@ vector<Animal> World::wildlife(double px, double pz, int tick,
         out.push_back(animal);
       }
     }
+  // Wildlife is sampled from a procedural path. Project animals that
+  // would intersect a vehicle onto the nearest accessible side.
+  auto nearby = tanksNear(px, pz, 66);
+  for (auto &a : out) {
+    if (a.dead)
+      continue;
+    double radius = a.bird() ? .18 : a.herd() ? .76 : .36;
+    for (auto &t : nearby) {
+      if (!Armor::overlaps(t, a.feet, radius, 1.6))
+        continue;
+      auto local = Armor::toLocal(t, a.feet);
+      double width = Armor::HalfWidth + radius + .05,
+             length = Armor::HalfLength + radius + .05;
+      if (width - abs(local[0]) < length - abs(local[2]))
+        local[0] = copysign(width, local[0]);
+      else
+        local[2] = copysign(length, local[2]);
+      a.feet = Armor::toWorld(t, local);
+      if (!a.bird())
+        groundAt(*this, a.feet[0], a.feet[2], a.feet[1]);
+    }
+  }
   return out;
 }
 
-static bool clearPath(World &w, Point a, Point b) {
+static bool clearPath(World &w, Point a, Point b,
+                      const Cell *ignore = nullptr) {
   double d = hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  auto nearby = w.tanksNear(a[0], a[2], d + 4);
   for (double i = .14; i < d - .1; i += .14) {
     Point p;
     Cell c;
@@ -340,6 +365,9 @@ static bool clearPath(World &w, Point a, Point b) {
       p[k] = lerp(a[k], b[k], i / d);
       c[k] = floor(p[k]);
     }
+    for (auto &t : nearby)
+      if ((!ignore || t.id != *ignore) && Armor::inside(t, p))
+        return false;
     int v = w.get(c);
     if (isNatural(v) ? density(w, p) > 0
                      : v && !isCrop(v) && !isLeaves(v) &&
@@ -348,27 +376,123 @@ static bool clearPath(World &w, Point a, Point b) {
   }
   return true;
 }
-// Wardens pace a single lane per city block. Keep only nearby patrols and
-// disabled units awaiting replacement, even on long journeys.
+// A Warden needs a full three blocks of headroom on level ground.
+static bool walkable(World &w, int x, int z) {
+  int ground = w.get({x, 17, z});
+  return (isCube(ground) || isNatural(ground)) && !w.get({x, 18, z}) &&
+         !w.get({x, 19, z}) && !w.get({x, 20, z});
+}
 static bool lane(World &w, int x, int z) {
-  int floor = w.get({x, 17, z});
-  return (floor == Asphalt || floor == Plaster) && !w.get({x, 18, z}) &&
-         !w.get({x, 19, z});
+  int ground = w.get({x, 17, z});
+  return (ground == Asphalt || ground == Plaster) && walkable(w, x, z);
+}
+static bool fits(World &w, const vector<BattleTank> &vehicles, double x,
+                 double z) {
+  if (Armor::overlaps(vehicles, {x, 18, z}, .72, Walker::Height))
+    return false;
+  for (double dx : {-.39, .39})
+    for (double dz : {-.39, .39})
+      if (!walkable(w, floor(x + dx), floor(z + dz)))
+        return false;
+  return true;
+}
+// When the direct route is blocked, search a small local grid. Choose the
+// shortest path to the closest reachable square.
+static void detour(World &w, const vector<BattleTank> &vehicles, Walker &r,
+                   double x, double z) {
+  Cell start{int(floor(r.x)), 18, int(floor(r.z))}, best = start;
+  auto distance = [&](Cell c) { return hypot(x - c[0] - .5, z - c[2] - .5); };
+  vector<Cell> queue{start};
+  map<Cell, Cell> parent{{start, start}};
+  for (size_t i = 0; i < queue.size(); ++i) {
+    Cell c = queue[i];
+    if (distance(c) < distance(best))
+      best = c;
+    if (distance(best) < .71)
+      break;
+    for (int k : {0, 2})
+      for (int d : {-1, 1}) {
+        Cell n = c;
+        n[k] += d;
+        if (abs(n[k] - start[k]) > 8 || parent.contains(n) ||
+            !fits(w, vehicles, n[0] + .5, n[2] + .5))
+          continue;
+        parent[n] = c;
+        queue.push_back(n);
+      }
+  }
+  r.goalX = x;
+  r.goalZ = z;
+  for (Cell c = best; c != start; c = parent.at(c))
+    r.route.push_front(c);
+  if (r.route.empty())
+    r.retry = 15;
+}
+static void seek(World &w, const vector<BattleTank> &vehicles, Walker &r,
+                 double x, double z, double speed) {
+  auto step = [&](double tx, double tz) {
+    double dx = tx - r.x, dz = tz - r.z, d = hypot(dx, dz);
+    if (d < .001)
+      return true;
+    double length = min(d, speed / TicksPerSecond);
+    double nx = r.x + dx * length / d, nz = r.z + dz * length / d;
+    for (auto &[id, other] : w.walkers)
+      if (&other != &r && other.hp &&
+          hypot(nx - other.x, nz - other.z) < 1.35 &&
+          hypot(nx - other.x, nz - other.z) <
+              hypot(r.x - other.x, r.z - other.z))
+        return false;
+    if (!fits(w, vehicles, nx, nz))
+      return false;
+    r.x = nx;
+    r.z = nz;
+    r.stride += length * 3.4;
+    r.moving = true;
+    if (!r.alert)
+      r.heading = atan2(dx, dz);
+    return true;
+  };
+  if (r.retry) {
+    --r.retry;
+    return;
+  }
+  if (hypot(x - r.goalX, z - r.goalZ) > 3)
+    r.route.clear();
+  if (r.route.empty()) {
+    if (step(x, z))
+      return;
+    detour(w, vehicles, r, x, z);
+    if (r.route.empty())
+      return;
+  }
+  double wx = r.route.front()[0] + .5, wz = r.route.front()[2] + .5;
+  if (!step(wx, wz)) {
+    r.route.clear();
+    r.retry = 6;
+  } else if (hypot(wx - r.x, wz - r.z) < .01)
+    r.route.pop_front();
 }
 void Player::updateWalkers(World &w) {
   if (salvageNotice)
     --salvageNotice;
-  if (!w.cities)
+  if (!w.cities || (w.walkers.empty() && w.time % 60))
     return;
+  auto vehicles = w.tanksNear(x, z, 80);
   if (w.time % 60 == 0) {
     int i = floor(x / CityBlock), j = floor(z / CityBlock);
     for (int a = i - 2; a <= i + 2; a++)
       for (int b = j - 2; b <= j + 2; b++) {
         Cell home{a * CityBlock + 2, 18, b * CityBlock + 15};
         if (w.walkers.contains(home) || hypot(x - home[0], z - home[2]) > 56 ||
-            !w.paved(home[0], home[2]) || !lane(w, home[0], home[2]))
+            !w.paved(home[0], home[2]) || !lane(w, home[0], home[2]) ||
+            !fits(w, vehicles, home[0] + .5, home[2] + .5))
           continue;
         auto &r = w.walkers[home];
+        unsigned roll = positionHash(a, b, w.seed ^ 0x4581) % 6;
+        r.kind = roll == 0   ? Walker::Brute
+                 : roll <= 2 ? Walker::Arc
+                             : Walker::Patrol;
+        r.x = home[0] + .5;
         r.z = home[2] + .5;
         r.direction = positionHash(a, b, w.seed) % 2 ? 1 : -1;
       }
@@ -377,15 +501,15 @@ void Player::updateWalkers(World &w) {
     auto &[home, r] = entry;
     if (!r.hp)
       return age(w.time, r.down) >= 180 * TicksPerSecond;
-    return hypot(x - home[0], z - home[2]) > 74;
+    return hypot(x - r.x, z - r.z) > 74;
   });
   for (auto &[home, r] : w.walkers) {
     if (!r.hp)
       continue;
-    double rx = home[0] + .5;
+
     for (const auto &b : w.bursts)
       if (b.start == w.time && b.damage) {
-        double d = hypot(rx - b.center[0] - .5, 19 - b.center[1] - .5,
+        double d = hypot(r.x - b.center[0] - .5, 19.5 - b.center[1] - .5,
                          r.z - b.center[2] - .5);
         if (d < 3.5)
           r.hurt(ceil(b.damage * (1 - d / 3.5)), w.time);
@@ -396,30 +520,66 @@ void Player::updateWalkers(World &w) {
       --r.flash;
     if (r.beam)
       --r.beam;
-    Point eye{rx, 19.45, r.z}, target{x, y + 1.25, z};
-    if (!creative && !inTank && aboard < 0 && !notice && health > 0 &&
-        hypot(rx - x, r.z - z, eye[1] - target[1]) < 16 &&
-        clearPath(w, eye, target)) {
-      r.heading = atan2(x - rx, z - r.z);
-      if (!r.lock)
+    r.moving = false;
+    Point eye{r.x, 18 + Walker::Eye, r.z}, target{x, y + 1.25, z};
+    BattleTank *vehicle =
+        inTank && w.tanks.contains(driving) ? &w.tanks.at(driving) : nullptr;
+    bool vulnerable =
+        !inTank || (vehicle && vehicle->armor > 0 && r.kind != Walker::Patrol);
+    bool near = !creative && vulnerable && aboard < 0 && !notice &&
+                health > 0 && hypot(r.x - x, r.z - z, eye[1] - target[1]) < 16;
+    bool visible =
+        near && clearPath(w, eye, target, vehicle ? &driving : nullptr);
+    if (visible || (near && r.alert)) {
+      if (!r.alert) {
         r.sound = Cue::Clank;
-      if (++r.lock >= 90) {
+        r.alert = true;
+        r.route.clear();
+        r.retry = 0;
+      }
+      r.heading = atan2(x - r.x, z - r.z);
+      if (!visible)
+        r.lock = 0;
+      else if (++r.lock >= 90) {
         r.lock = 1;
         r.endpoint = target;
         r.beam = 9;
-        health = max(0., health - 8);
+        if (vehicle) {
+          vehicle->armor =
+              max(0., vehicle->armor - (r.kind == Walker::Brute ? 50 : 25));
+          if (vehicle->armor == 0)
+            w.wreckTank(*vehicle);
+        } else
+          health = max(0., health - 8);
         r.sound = Cue::Pulse;
       }
+      if (hypot(x - r.x, z - r.z) > (visible ? (vehicle ? 5. : 2.6) : 1.1))
+        seek(w, vehicles, r, x, z, r.kind == Walker::Brute ? 2.1 : 2.8);
       continue;
     }
-    r.lock = 0;
+    if (r.alert) {
+      r.alert = false;
+      r.lock = 0;
+      r.route.clear();
+      r.retry = 0;
+    }
+    double laneX = home[0] + .5,
+           laneZ = clamp(r.z, home[2] - 11.5, home[2] + 12.5);
+    if (hypot(laneX - r.x, laneZ - r.z) > .001) {
+      seek(w, vehicles, r, laneX, laneZ, 1.65);
+      continue;
+    }
+    r.route.clear();
+    r.retry = 0;
     double next = r.z + r.direction * 1.45 / TicksPerSecond;
     if (abs(next - home[2] - .5) > 12 ||
-        !lane(w, home[0], floor(next + r.direction * .42))) {
+        !lane(w, home[0], floor(next + r.direction * .42)) ||
+        !fits(w, vehicles, r.x, next))
       r.direction *= -1;
-    } else {
+    else {
       r.z = next;
-      r.stride += .125;
+      r.stride += 1.45 * 3.4 / TicksPerSecond;
+      r.moving = true;
     }
     r.heading = r.direction > 0 ? 0 : M_PI;
   }
@@ -431,8 +591,8 @@ Walker *Player::findWalker(World &w, double range, bool wreck) const {
   for (auto &[home, r] : w.walkers) {
     if (r.salvaged || (r.hp == 0) != wreck)
       continue;
-    Point center{home[0] + .5, 18 + (wreck ? .28 : .96), r.z},
-        half{.58, wreck ? .28 : .96, .52};
+    Point center{r.x, 18 + (wreck ? .28 : Walker::Height / 2), r.z},
+        half{.58, wreck ? .28 : Walker::Height / 2, .52};
     double lo = 0, hi = range;
     for (int k = 0; k < 3; k++) {
       double d = center[k] - eye[k];
@@ -471,6 +631,7 @@ void Walker::hurt(int damage, int now) {
   hp = max(0, hp - damage);
   if (!hp) {
     down = now;
+    alert = moving = false;
     beam = lock = 0;
     sound = Cue::Nova;
   }

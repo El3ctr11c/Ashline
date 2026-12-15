@@ -53,6 +53,37 @@ inline bool inside(const BattleTank &t, Point world) {
          l[1] <= TurretTop;
 }
 
+// Upright actors against the two solid volumes of the vehicle, including
+// parked vehicles and wrecks. A foot exactly on the roof is supported.
+inline bool overlaps(const BattleTank &t, Point feet, double radius,
+                     double height) {
+  auto p = toLocal(t, feet);
+  if (p[1] + height <= 0 || p[1] >= TurretTop - 1e-6)
+    return false;
+  if (p[1] < HullTop - 1e-6 && std::abs(p[0]) < HalfWidth + radius &&
+      std::abs(p[2]) < HalfLength + radius)
+    return true;
+  double dx = p[0], dz = p[2] - PivotZ, c = std::cos(t.turret),
+         s = std::sin(t.turret);
+  return std::abs(dx * c + dz * s) < 1.1 + radius &&
+         std::abs(dz * c - dx * s - .15) < 1.4 + radius;
+}
+// Feet on the hull's deck, or sunk into it by no more than a step the tank
+// just climbed: someone riding on top, to be lifted with it.
+inline bool riding(const BattleTank &t, Point feet, double radius) {
+  auto p = toLocal(t, feet);
+  return p[1] <= HullTop + .02 && p[1] >= HullTop - Climb - .02 &&
+         std::abs(p[0]) < HalfWidth + radius &&
+         std::abs(p[2]) < HalfLength + radius;
+}
+inline bool overlaps(const std::vector<BattleTank> &tanks, Point feet,
+                     double radius, double height) {
+  for (auto &t : tanks)
+    if (std::abs(t.x - feet[0]) < 5 && std::abs(t.z - feet[2]) < 5 &&
+        overlaps(t, feet, radius, height))
+      return true;
+  return false;
+}
 } // namespace Armor
 
 // Follow a shot fired from `at` with velocity `v` (metres per tick) under

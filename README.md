@@ -32,13 +32,19 @@ You start just south of the clock tower. The restored district includes eight mu
 
 ### City Wardens
 
-In solo play, Wardens pace the paved streets of city biomes, including Cinderbridge. Their cyan lights turn red when they spot you in Survival. You have about 1.5 seconds to get behind solid cover before the first energy pulse. Losing sight of you resets the alert. Wardens ignore Creative players.
+In solo play, three kinds of Wardens patrol city streets, including Cinderbridge. Each has **240 HP**. Their lights turn red when they spot you in Survival. They follow you on level ground while you stay within 16 blocks. Cover interrupts their energy pulses, but they can walk around obstacles. Leaving their radius sends them back to patrol. They ignore Creative players.
+
+- **Patrol** Wardens focus on players on foot.
+- **Arc** Wardens have violet fins and can damage an occupied tank.
+- **Brute** Wardens have broad, amber-striped shoulders. They move more slowly and deal twice as much armor damage as Arc Wardens.
+
+Both Arc and Brute Wardens can destroy your tank. Parked tanks and wrecks still block movement. Losing player health triggers a [metallic damage sound](robot-damage.mp3).
 
 Look at a Warden to see its health. Once it falls, move close, look down at the glowing wreck and press **E** to recover **3 Scrap Metal** and **1 Electronic Parts**. Both resources appear under **Mining** in your inventory. Electronic Parts can go into crates or onto belts. They have no crafting recipe yet.
 
 Wrecks and salvage status survive save reloads. After three minutes of game time, the wreck expires and a replacement can appear on the street.
 
-![A Warden on patrol in a ruined city](screenshots/warden.png)
+![Arc, Patrol and Brute Wardens in a ruined city](screenshots/warden.png)
 
 ### Creative movement
 

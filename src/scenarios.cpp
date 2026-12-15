@@ -394,15 +394,26 @@ static void placeCamera(Game &g, Player &p, const Launch &l,
           p.in.yaw = 1.5708;
           p.in.pitch = scene == "skyline" ? -.45 : .22;
           if (scene == "warden") {
-            p.x = x + .2;
+            p.x = x + .5;
+            p.z = z + 18.5;
+            for (int dx = -4; dx < 4; dx++)
+              for (int dz = 6; dz <= 19; dz++)
+                for (int y = 18; y <= 21; y++)
+                  g.w.put({x + dx, y, z + dz}, Air);
+            p.in.yaw = .135;
+            p.in.pitch = -.02;
             p.creative = false;
-            p.in.yaw = -.62;
-            p.in.pitch = -.09;
-            auto &r = g.w.walkers[{x - 2, 18, z + 11}];
-            r.z = z + 10.5;
-            p.z = r.z + 4;
-            r.heading = .4;
-            r.lock = 45;
+            for (int i = -1; i <= 1; i++) {
+              auto &r = g.w.walkers[{x + 3 * i, 18, z + 10}];
+              r.x = x + .5 + i * 2.6;
+              r.z = z + 9.5 - abs(i);
+              r.kind = i < 0   ? Walker::Arc
+                       : i > 0 ? Walker::Brute
+                               : Walker::Patrol;
+              r.heading = -i * .35;
+              r.lock = 45;
+              r.alert = true;
+            }
           }
           if (scene == "tank") {
             // Stand off the tank's side, looking at it.

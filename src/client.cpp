@@ -308,6 +308,8 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
       c.tankYaw = g.w.tanks.at(me.driving).yaw;
     c.syncBar(me.creative);
   }
+  double lastHealth = -1, nextDamageSound = 0;
+  int lastDeaths = 0;
   g.w.time = g.clock;
   g.w.chase = launch.scene == "chase" || launch.scene == "tank-sight";
 
@@ -460,6 +462,16 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
     }
     {
       PROFILE("audio update");
+      // Throttle continuous damage from hunger and wire, and ignore the
+      // initial health value when joining a world.
+      if (lastHealth >= 0 &&
+          (player.health < lastHealth || player.deaths > lastDeaths) &&
+          (now >= nextDamageSound || lastHealth - player.health >= 1)) {
+        effects.cue(Cue::RobotDamage);
+        nextDamageSound = now + .65;
+      }
+      lastHealth = player.health;
+      lastDeaths = player.deaths;
       effects.update(g, c.id);
     }
     {

@@ -178,7 +178,8 @@ enum class Cue : int {
   Oink = 41,
   Baa = 42,
   Chitter = 43,
-  Punch = 47, // a fist (or blade) striking an animal
+  RobotDamage = 48, // local feedback for the player
+  Punch = 47,       // a fist (or blade) striking an animal
   // Airships.
   Cannon = 44, // a deck cannon fires
   Clank = 45,  // taking a station, loading fuel, fitting a battery
@@ -261,7 +262,15 @@ inline double riverWidth(double z) {
 
 // Each street patrol is keyed by its home paving cell.
 struct Walker {
-  static constexpr int MaxHP = 24;
+  enum Kind { Patrol, Arc, Brute };
+  Kind kind = Patrol;
+  static constexpr int MaxHP = 240;
+  static constexpr double Lift = .94, Eye = 1.43 + Lift, Height = 2.03 + Lift;
+  double x = 0;
+  bool alert = false, moving = false;
+  std::deque<Cell> route;
+  double goalX = 0, goalZ = 0;
+  int retry = 0;
   double z = 0, heading = 0, stride = 0;
   int direction = 1, hp = MaxHP, lock = 0, flash = 0, beam = 0;
   Point endpoint{};

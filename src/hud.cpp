@@ -763,6 +763,12 @@ static void tankHud(const HudView &v, const BattleTank &t) {
   shipBar(cx - 156, 40, "ARMOR", t.armor / Armor::MaxArmor,
           t.armor > Armor::MaxArmor * .35 ? 0x8ee05a : 0xff5a3c,
           to_string(int(t.armor)));
+  for (auto &[id, r] : v.g.w.walkers)
+    if (r.alert && r.kind != Walker::Patrol) {
+      rect(cx - 128, 69, 256, 24, ink, .9);
+      label(cx - 115, 74, "WARDEN / TANK ALERT", 0xff9462);
+      break;
+    }
   bool ready = !p.toolDelay;
   int c = ready ? 0xffd27a : 0x7d908d;
   int sy = cy;
@@ -910,17 +916,21 @@ void drawHud(const HudView &v) {
   }
   Animal animal;
   for (auto &[home, r] : w.walkers)
-    if (r.lock) {
-      rect(cx - 91, cy - 88, 182, 24, ink, .85);
-      label(cx - 78, cy - 83, "WARDEN ALERT", 0xff9462);
+    if (r.alert) {
+      rect(cx - 91, 82, 182, 24, ink, .85);
+      label(cx - 78, 87, "WARDEN ALERT", 0xff9462);
       break;
     }
   if (auto *r = p.findWalker(w, 36)) {
     rect(cx - 115, cy + 22, 230, 35, ink, .92);
-    label(cx - 98, cy + 26, r->lock ? "WARDEN / ALERT" : "WARDEN / PATROL",
+    label(cx - 98, cy + 26,
+          r->kind == Walker::Brute ? "BRUTE WARDEN"
+          : r->kind == Walker::Arc ? "ARC WARDEN"
+          : r->alert               ? "WARDEN / ALERT"
+                                   : "WARDEN / PATROL",
           cream);
     rect(cx - 98, cy + 47, 196. * r->hp / Walker::MaxHP, 4,
-         r->lock ? 0xff6243 : 0x67dfca);
+         r->alert ? 0xff6243 : 0x67dfca);
   } else if (p.findWalker(w, 3.5, true)) {
     rect(cx - 132, cy + 22, 264, 28, ink, .92);
     label(cx - 117, cy + 29, "E  SALVAGE WARDEN", gold);

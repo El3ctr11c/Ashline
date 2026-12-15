@@ -33,6 +33,11 @@ vector<BattleTank> World::tanksNear(double x, double z, double range) const {
       Point at;
       double yaw;
       Cell id{i, j, 0};
+      // The parking spots are all inset at least four cells from lot edges.
+      if (x + range < i * CityBlock + 4 ||
+          x - range > (i + 1) * CityBlock - 4 ||
+          z + range < j * CityBlock + 4 || z - range > (j + 1) * CityBlock - 4)
+        continue;
       if (tanks.contains(id) || !parkedTankAt(i, j, at, yaw) ||
           hypot(at[0] - x, at[2] - z) >= range)
         continue;
@@ -275,6 +280,47 @@ static bool groundUnder(World &w, const BattleTank &t, double &ground) {
   return !trapped && !(w.water(t.x, t.z) && ground < WaterLevel - .8);
 }
 
+// Separating axes of the two oriented hull rectangles.
+static bool touches(const BattleTank &a, const BattleTank &b) {
+  if (abs(a.y - b.y) >= TurretTop)
+    return false;
+  double c = abs(cos(a.yaw - b.yaw)), s = abs(sin(a.yaw - b.yaw));
+  auto separated = [&](const BattleTank &t, const BattleTank &other) {
+    auto local = toLocal(t, {other.x, other.y, other.z});
+    return abs(local[0]) >= HalfWidth * (1 + c) + HalfLength * s ||
+           abs(local[2]) >= HalfLength * (1 + c) + HalfWidth * s;
+  };
+  return !separated(a, b) && !separated(b, a);
+}
+// Would moving the tank from `now` to `next` push into anyone or anything?
+// Only new contact counts: if something is already inside the hull (say a
+// player who walked in during a laggy moment), the tank can still back away
+// from it instead of freezing.
+static bool occupied(World &w, const BattleTank &next, const BattleTank &now,
+                     const map<string, Player> &people) {
+  auto pushes = [&](Point feet, double radius, double height) {
+    return overlaps(next, feet, radius, height) &&
+           !overlaps(now, feet, radius, height);
+  };
+  for (auto &[id, p] : people) {
+    if (p.inTank)
+      continue;
+    // Someone standing on the deck as it climbs a step is lifted with it
+    // (liftOntoDeck in player.cpp), not in the way.
+    if (next.y > now.y && next.x == now.x && next.z == now.z &&
+        next.yaw == now.yaw && riding(now, {p.x, p.y, p.z}, .3))
+      continue;
+    if (pushes({p.x, p.y, p.z}, .3, 1.8))
+      return true;
+  }
+  for (auto &[home, r] : w.walkers)
+    if (!r.salvaged && pushes({r.x, 18, r.z}, .72, r.hp ? Walker::Height : .55))
+      return true;
+  for (auto &other : w.tanksNear(next.x, next.z, 7))
+    if (other.id != next.id && touches(next, other) && !touches(now, other))
+      return true;
+  return false;
+}
 bool Player::driveTank(World &w, const map<string, Player> &people) {
   auto it = w.tanks.find(driving);
   if (it == w.tanks.end() || it->second.armor <= 0) {
@@ -296,7 +342,10 @@ bool Player::driveTank(World &w, const map<string, Player> &people) {
   }
   useInventory(a); // eat and drink inside
   // The turret follows the look direction (relative to the hull).
-  t.turret = remainder(in.yaw, 6.283185307);
+  BattleTank rotated = t;
+  rotated.turret = remainder(in.yaw, 6.283185307);
+  if (rotated.turret != t.turret && !occupied(w, rotated, t, people))
+    t.turret = rotated.turret;
   t.gun = clamp(in.pitch, GunLow, GunHigh);
   int k = in.keys;
   double ahead = !!(k & Move::Forward) - !!(k & Move::Back),
@@ -310,7 +359,7 @@ bool Player::driveTank(World &w, const map<string, Player> &people) {
   next.treads += Speed * ahead + .04 * abs(turn);
   double ground;
   if ((ahead || turn) && groundUnder(w, next, ground) &&
-      ground <= t.y + Climb) {
+      ground <= t.y + Climb && !occupied(w, next, t, people)) {
     t = next;
     // Barbed wire under the tracks is crushed flat.
     for (double lx : {-HalfWidth + .3, 0., HalfWidth - .3})
@@ -325,7 +374,10 @@ bool Player::driveTank(World &w, const map<string, Player> &people) {
   }
   // Settle onto the ground: up a step at once, down at falling speed.
   groundUnder(w, t, ground);
-  t.y = ground >= t.y ? min(ground, t.y + Climb) : max(ground, t.y - .35);
+  BattleTank settled = t;
+  settled.y = ground >= t.y ? min(ground, t.y + Climb) : max(ground, t.y - .35);
+  if (settled.y != t.y && !occupied(w, settled, t, people))
+    t.y = settled.y;
   if (a == Action::Primary && !toolDelay) {
     double yaw = t.yaw + t.turret;
     Point dir{sin(yaw) * cos(t.gun), sin(t.gun), -cos(yaw) * cos(t.gun)};

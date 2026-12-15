@@ -56,7 +56,7 @@ void Effects::update(Game &g, string id) {
   for (auto &[home, r] : g.w.walkers) {
     if (r.sound == Cue::None)
       continue;
-    auto [pan, gain] = spatial({home[0], home[1] + 1, int(floor(r.z))});
+    auto [pan, gain] = spatial({int(floor(r.x)), home[1] + 2, int(floor(r.z))});
     cue(r.sound, pan, sqrt(gain) * 1.6);
     r.sound = Cue::None;
   }
@@ -245,6 +245,18 @@ void Effects::update(Game &g, string id) {
       for (auto &v : voices) {
         double t = v.frame++ / 48000., a = 0;
         switch (v.type) {
+        case Cue::RobotDamage: {
+          // Chassis impact, short electrical crackle and a falling servo tone.
+          double u = max(0., t - .032);
+          a = (.52 * noise + .29 * white) * exp(-68 * t) +
+              (.32 * sin(tau * 184 * t) + .19 * sin(tau * 749 * t) +
+               .12 * sin(tau * 1291 * t)) *
+                  exp(-21 * t) +
+              .22 * sin(tau * (190 * u + 18 * (1 - exp(-26 * u)))) *
+                  exp(-12 * u) +
+              .13 * white * max(0., sin(tau * 39 * t)) * exp(-17 * t);
+          break;
+        }
         case Cue::Break:
           a = (.32 * noise + .15 * sin(tau * 142 * t)) * exp(-24 * t);
           break;

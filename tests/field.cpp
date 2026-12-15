@@ -27,7 +27,7 @@ static void wardens() {
     p.creative = true;
     for (int i = 2384; i <= 2392; i++) {
       w.put({-58, 17, i}, Asphalt);
-      for (int y : {18, 19})
+      for (int y : {18, 19, 20})
         w.put({-58, y, i}, Air);
     }
     p.updateWalkers(w);
@@ -37,17 +37,23 @@ static void wardens() {
     r.direction = 1;
     p.creative = false;
     w.time = 1;
+    w.put({-58, 20, 2388}, Concrete);
     w.put({-58, 19, 2388}, Concrete);
     for (int i = 0; i < 95; i++)
       p.updateWalkers(w);
     CHECK(!r.lock && p.health == 100 && !p.findWalker(w, 18));
+    w.put({-58, 20, 2388}, Air);
     w.put({-58, 19, 2388}, Air);
+    double initial = r.z;
     for (int i = 0; i < 89; i++)
       p.updateWalkers(w);
-    CHECK(r.lock && p.health == 100);
+    CHECK(r.alert && r.lock && r.z > initial + 2 && p.health == 100);
     p.updateWalkers(w);
     CHECK(r.beam && p.health == 92);
     p.fieldShot(w, 20, 12, 1);
+    CHECK(r.hp == 228);
+    for (int i = 0; i < 18; i++)
+      p.fieldShot(w, 20, 12, 1);
     CHECK(r.hp == 12);
     p.fieldShot(w, 20, 12, 1);
     CHECK(!r.hp && !p.findWalker(w, 18));
