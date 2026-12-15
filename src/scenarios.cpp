@@ -162,6 +162,16 @@ static void watchHerd(Game &g, Player &p) {
     auto pick = getenv("ASHLINE_ANIMAL");
     if (a.dead || (pick ? a.id[2] != atoi(pick) : a.bird()))
       continue;
+    // ASHLINE_SIDE: look at it side-on, whatever is in the way.
+    if (getenv("ASHLINE_SIDE")) {
+      double dx = 2.6 * cos(a.heading), dz = -2.6 * sin(a.heading);
+      p.x = a.feet[0] + dx;
+      p.z = a.feet[2] + dz;
+      p.y = a.feet[1] - .6;
+      p.in.yaw = atan2(-dx, dz);
+      p.in.pitch = 0;
+      return;
+    }
     // Try directions until nothing blocks the view.
     for (int k = 0; k < 16; k++) {
       double far = getenv("ASHLINE_ANIMAL") ? 3 : 7, angle = k * .3927,
