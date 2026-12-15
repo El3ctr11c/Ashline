@@ -165,7 +165,8 @@ void Player::step(World &w, const map<string, Player> &people) {
   if (creative)
     flyFreely(w);
   else if (!fallOrSwim(w))
-    return; // died on landing
+    return;        // died on landing
+  stepOntoDeck(w); // landed on (or walked into) an airship: aboard
   // Take this tick's action and clear it so it runs only once.
   act(w, exchange(in.action, Action::None), people);
 }

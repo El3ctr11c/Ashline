@@ -245,6 +245,30 @@ int main() {
   for (int t = 1; t <= ball.travel; t++)
     lab.w.advance(t);
   CHECK(lab.w.flights.empty() && lab.w.get(ball.end) == Air);
+  // No F4 needed: dropping onto a deck (or into the console) is boarding.
+  {
+    Game sky;
+    auto &jumper = sky.people["Jo"];
+    auto above = Deck::toWorld(sky.w.ships[0], {1, Deck::Floor + 1.5, 3});
+    jumper.x = above[0], jumper.y = above[1], jumper.z = above[2];
+    for (int t = 0; t < 30 && jumper.aboard < 0; t++)
+      jumper.step(sky.w, sky.people);
+    CHECK(jumper.aboard == 0 && abs(jumper.deck[0] - 1) < 1e-9 &&
+          abs(jumper.deck[2] - 3) < 1e-9 && jumper.health == 100);
+    for (int t = 0; t < 60; t++)
+      jumper.step(sky.w, sky.people);
+    CHECK(jumper.aboard == 0 && jumper.deck[1] == Deck::Floor);
+    auto &other = sky.people["Al"];
+    auto console =
+        Deck::toWorld(sky.w.ships[0], {0, Deck::Floor + 1, Deck::console.cz()});
+    other.x = console[0], other.y = console[1], other.z = console[2];
+    other.step(sky.w, sky.people);
+    CHECK(other.aboard == 0 && Deck::walkable(other.deck[0], other.deck[2]));
+    // Far below the deck nothing happens.
+    Player ground;
+    ground.y = 19;
+    CHECK(!ground.stepOntoDeck(sky.w));
+  }
   // A shipyard on a powered grid charges a ship moored over it.
   {
     World yard;

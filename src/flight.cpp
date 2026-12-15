@@ -189,6 +189,38 @@ static bool board(Player &p, World &w) {
   p.placeAboard(w);
   return true;
 }
+bool Player::stepOntoDeck(World &w) {
+  for (int i = 0; i < int(w.ships.size()); i++) {
+    auto &s = w.ships[i];
+    if (!s.built)
+      continue;
+    Point at = toLocal(s, {x, y, z});
+    // Feet from a little under the planks to head height above them, and
+    // within the rails (the body may overhang them a little).
+    if (at[1] < Floor - .6 || at[1] > Floor + 1.9 ||
+        abs(at[0]) > HalfBeam + Body || abs(at[2]) > HalfLength + Body)
+      continue;
+    // Stand on the nearest free spot of deck: where we are if we can.
+    Point spot{clamp(at[0], -HalfBeam + .5, HalfBeam - .5), Floor,
+               clamp(at[2], -HalfLength + .5, HalfLength - .5)};
+    for (double r = 0; !walkable(spot[0], spot[2]) && r < 4; r += .1)
+      for (double a = 0; a < 6.28 && !walkable(spot[0], spot[2]); a += .5) {
+        spot[0] = clamp(at[0], -2., 2.) + r * cos(a);
+        spot[2] = clamp(at[2], -6.4, 6.4) + r * sin(a);
+      }
+    if (!walkable(spot[0], spot[2]))
+      spot = boarding;
+    spot[1] = max(Floor, min(at[1], Floor + 1.)); // land from a jump
+    aboard = i;
+    station = -1;
+    deck = spot;
+    lead = noPin;
+    vy = min(vy, 0.);
+    placeAboard(w);
+    return true;
+  }
+  return false;
+}
 void Player::placeAboard(const World &w) {
   auto at = toWorld(w.ships[aboard], deck);
   x = at[0], y = at[1], z = at[2];
@@ -266,16 +298,7 @@ void Player::walkDeck() {
   double forward = !!(keys & Move::Forward) - !!(keys & Move::Back),
          strafe = !!(keys & Move::Right) - !!(keys & Move::Left);
   double speed = (sprint ? .124 : .078) / max(1., hypot(forward, strafe));
-  constexpr double Body = .3; // half the player's width
-  auto clear = [](double px, double pz) {
-    if (abs(px) > HalfBeam - .15 - Body || abs(pz) > HalfLength - .15 - Body)
-      return false;
-    for (auto &b : obstacles)
-      if (px > b.x0 - Body && px < b.x1 + Body && pz > b.z0 - Body &&
-          pz < b.z1 + Body)
-        return false;
-    return true;
-  };
+  auto clear = walkable;
   // in.yaw is ship-relative here, so this is the ground formula as-is.
   double dx = speed * (forward * sin(in.yaw) + strafe * cos(in.yaw)),
          dz = speed * (-forward * cos(in.yaw) + strafe * sin(in.yaw));

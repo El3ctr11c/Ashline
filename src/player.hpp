@@ -68,6 +68,9 @@ struct Player {
   int nearbyShip(const World &w) const; // one to board from below, or -1
   void placeAboard(const World &w);     // x, y, z from the ship and deck
   void disembark(World &w);
+  // Not aboard, but standing on or inside a ship's deck (jumped or flew
+  // onto it, or the ship flew into us): go aboard right there.
+  bool stepOntoDeck(World &w);
   // What E would do aboard, for the HUD: a station number (0 to 4), or
   // -2 - a Deck::Fitting (generator, batteries, repairs), or -1 for nothing.
   int deckUse() const;

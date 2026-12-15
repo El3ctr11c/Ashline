@@ -125,6 +125,20 @@ constexpr std::array<Box, 8> obstacles{{
 }};
 constexpr Point boarding{0, Floor, .6}; // where the boarding rope arrives
 
+// Can a player stand at (x, z) on the deck: inside the rails, clear of
+// the fittings? (Body is half a player's width.)
+constexpr double Body = .3;
+inline bool walkable(double x, double z) {
+  if (std::abs(x) > HalfBeam - .15 - Body ||
+      std::abs(z) > HalfLength - .15 - Body)
+    return false;
+  for (auto &b : obstacles)
+    if (x > b.x0 - Body && x < b.x1 + Body && z > b.z0 - Body &&
+        z < b.z1 + Body)
+      return false;
+  return true;
+}
+
 // --- Coordinates ----------------------------------------------------------
 inline Point toWorld(const Airship &s, Point local) {
   double c = std::cos(s.yaw), n = std::sin(s.yaw);
