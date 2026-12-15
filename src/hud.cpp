@@ -174,6 +174,14 @@ static int swatch(int b) {
     return 0x9a9892;
   case Asphalt:
     return 0x3a3b3d;
+  case CharredLog:
+    return 0x2a2522;
+  case Sandbag:
+    return 0x9c8a62;
+  case BarbedWire:
+    return 0x6b6c6e;
+  case TankTrap:
+    return 0x4a4d50;
   case Sticks:
     return 0x83603a;
   default:

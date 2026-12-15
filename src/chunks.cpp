@@ -31,7 +31,7 @@ static void upload(int b, const unsigned char *pix) {
 GLuint blockTexture(int b) {
   // Generated texture names also include unpainted items and terrain finishes.
   return (b >= Soil && b <= Sand) || (b >= Coal && b <= Plaster) ||
-                 (b >= Redwood && b <= Asphalt)
+                 (b >= Redwood && b <= Sandbag)
              ? tex[b]
              : 0;
 }
@@ -45,7 +45,8 @@ static void textures() {
     upload(b, pix);
   }
   for (int b : {int(Redwood), int(MossStone), int(SequoiaLeaves), int(Concrete),
-                int(Asphalt), redwoodEnd, dryGrass, bogGrass}) {
+                int(Asphalt), int(CharredLog), int(Sandbag), redwoodEnd,
+                dryGrass, bogGrass, scorched}) {
     paintBlockTexture(b, pix);
     upload(b, pix);
   }
@@ -76,6 +77,8 @@ static void landscape(World &w, ChunkKey k) {
         t.material = dryGrass;
       else if (zone == Biome::Marsh && t.material == Grass)
         t.material = bogGrass;
+      else if (zone == Biome::Burnt && t.material == Grass)
+        t.material = scorched;
     }
   sort(faces.begin(), faces.end(),
        [](auto &a, auto &b) { return a.material < b.material; });
@@ -162,6 +165,60 @@ static void prop(double x, double y, double z, int b) {
     tube(-.22, .048, .73, 0x463a33);
     tube(.31, .061, .29, 0xec9b43);
     glPopMatrix();
+  } else if (b == BarbedWire) {
+    // Coils of wire on crossed stakes: loops of thin dark strands, with
+    // barbs catching the light.
+    unsigned seed = unsigned(x) * 73856093u ^ unsigned(z) * 19349663u;
+    double turn = seed % 2 ? 90 : 0; // along x or along z
+    glRotated(turn, 0, 1, 0);
+    for (double sx : {-.45, .45}) { // X-shaped stakes at each end
+      glPushMatrix();
+      glTranslated(sx, 0, 0);
+      glRotated(28, 1, 0, 0);
+      part(0, 0, 0, .05, .95, .05, 0x4a3a2a);
+      glRotated(-56, 1, 0, 0);
+      part(0, 0, 0, .05, .95, .05, 0x4a3a2a);
+      glPopMatrix();
+    }
+    glBegin(GL_QUADS);
+    for (int coil = 0; coil < 2; coil++) {
+      double r = coil ? .3 : .38, cy = coil ? .42 : .4;
+      for (int i = 0; i < 44; i++) {
+        double a0 = i * .55, a1 = (i + 1) * .55;
+        double x0 = -.5 + i / 44., x1 = -.5 + (i + 1) / 44.;
+        double y0 = cy + r * sin(a0), z0 = r * cos(a0) + coil * .05,
+               y1 = cy + r * sin(a1), z1 = r * cos(a1) + coil * .05;
+        color(i % 2 ? 0x55575a : 0x6e7073);
+        glVertex3d(x0, y0, z0);
+        glVertex3d(x1, y1, z1);
+        glVertex3d(x1, y1 + .02, z1);
+        glVertex3d(x0, y0 + .02, z0);
+        if (i % 3 == 0) { // a barb
+          color(0x8a8c8e);
+          glVertex3d(x0 - .03, y0 - .03, z0);
+          glVertex3d(x0 + .03, y0 + .03, z0);
+          glVertex3d(x0 + .03, y0 + .045, z0);
+          glVertex3d(x0 - .03, y0 - .015, z0);
+        }
+      }
+    }
+    glEnd();
+  } else if (b == TankTrap) {
+    // A "hedgehog": three steel beams crossed at the middle, each leaning a
+    // different way, rust-streaked where they meet.
+    unsigned seed = unsigned(x) * 73856093u ^ unsigned(z) * 19349663u;
+    glRotated(seed % 90, 0, 1, 0);
+    glTranslated(0, .5, 0);
+    const double lean[3][2] = {{55, 0}, {55, 120}, {55, 240}};
+    for (auto &l : lean) {
+      glPushMatrix();
+      glRotated(l[1], 0, 1, 0);
+      glRotated(l[0], 1, 0, 0);
+      part(0, -.75, 0, .14, 1.5, .14, 0x4a4d50);
+      part(0, -.75, 0, .04, 1.5, .2, 0x3c3f42); // the beam's web
+      glPopMatrix();
+    }
+    part(0, -.12, 0, .3, .24, .3, 0x6b4a34); // rusty rivet plate
   } else if (isLitter(b)) {
     // A few sticks or pebbles, scattered differently in every cell.
     unsigned seed = unsigned(x) * 73856093u ^ unsigned(z) * 19349663u;
@@ -290,7 +347,7 @@ static void vegetation(World &w, ChunkKey k) {
     for (int z = ChunkSize * k[1]; z < ChunkSize * (k[1] + 1); z++) {
       for (int y = 1; y < WorldHeight; y++) {
         int b = w.get({x, y, z});
-        if (isCrop(b) || b == Pump || isLitter(b)) {
+        if (isProp(b)) {
           double floorY = y;
           for (int i = 0; i < 5; i++)
             floorY += clamp(density(w, {x + .5, floorY, z + .5}), -.25, .25);
@@ -298,7 +355,7 @@ static void vegetation(World &w, ChunkKey k) {
         }
         if (b == MossStone)
           hangingVines(w, x, y, z);
-        if (b != Log && b != PineLeaves)
+        if (b != Log && b != CharredLog && b != PineLeaves)
           continue;
         bool pine = b == PineLeaves;
         double r = pine ? .91 : .33;
@@ -354,8 +411,13 @@ static void vegetation(World &w, ChunkKey k) {
     // Savanna grass grows tall and golden; marsh reeds taller still, some
     // with brown cattail heads.
     bool dry = biome == Biome::Savanna, reeds = biome == Biome::Marsh;
+    // Burnt forest: most stubble burnt away, the rest black and grey.
+    bool burnt = biome == Biome::Burnt;
+    if (burnt && i % 3)
+      continue;
     double tall = reeds ? .55 : dry ? .3 : .08;
-    int tip = ferns   ? 0x59914b
+    int tip = burnt   ? (i % 2 ? 0x2b2725 : 0x5d5850)
+              : ferns ? 0x59914b
               : dry   ? (i % 3 ? 0xc9a85a : 0xa88f4c)
               : reeds ? (i % 3 ? 0x6d7d45 : 0x8a8a52)
               : i % 4 ? 0xa3a55a

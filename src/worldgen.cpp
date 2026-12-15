@@ -131,6 +131,36 @@ static double islandLift(const World &w, double x, double z) {
 // Value noise bunches up around 0.5; stretch it to use the whole 0..1 range.
 static double stretch(double n) { return clamp((n - .5) * 1.6 + .5, 0., 1.); }
 
+// Terrain 10: the map of where cities once stood (at a point already
+// shifted for ragged borders). None near spawn: it fades in from 200 m.
+static double urbanMap(const World &w, double x, double z, double wx,
+                       double wz) {
+  return stretch(.72 * smoothNoise(wx, wz, 640, w.seed ^ 0xc17) +
+                 .28 * smoothNoise(wx, wz, 640 / 3.7, w.seed ^ 0xc17 * 7)) -
+         .6 * clamp((260 - hypot(x, z)) / 80, 0., 1.);
+}
+static double urbanAt(const World &w, double x, double z) {
+  double wx = x + 50 * (smoothNoise(x, z, 61, w.seed ^ 0xc1) - .5),
+         wz = z + 50 * (smoothNoise(x, z, 61, w.seed ^ 0xc2) - .5);
+  return urbanMap(w, x, z, wx, wz);
+}
+// Is there a city within about 150 m? Climb the urban map from (x, z) and
+// see whether it gets up to city level. (Burnt forests only lie around
+// cities, not on rises of the map that never become one.)
+static bool cityUphill(const World &w, double x, double z, double edge) {
+  for (int step = 0; step < 6; step++) {
+    double gx = urbanAt(w, x + 6, z) - urbanAt(w, x - 6, z),
+           gz = urbanAt(w, x, z + 6) - urbanAt(w, x, z - 6);
+    double len = hypot(gx, gz);
+    if (len < 1e-9)
+      return false;
+    x += 25 * gx / len, z += 25 * gz / len;
+    if (urbanAt(w, x, z) > edge)
+      return true;
+  }
+  return false;
+}
+
 static Region climateRegion(const World &w, double x, double z) {
   // Ragged borders: look the climate up at a slightly shifted spot.
   double wx = x + 50 * (smoothNoise(x, z, 61, w.seed ^ 0xc1) - .5),
@@ -141,11 +171,8 @@ static Region climateRegion(const World &w, double x, double z) {
   };
   double heat = map(0x7e1, 340), rain = map(0x3a7, 290),
          rough = map(0x90c, 260);
-  // Terrain 10: a fourth map marks where cities once stood. None near
-  // spawn: it fades in from 200 m.
-  double urban =
-      w.cities ? map(0xc17, 640) - .6 * clamp((260 - hypot(x, z)) / 80, 0., 1.)
-               : 0;
+  // Terrain 10: a fourth map marks where cities once stood.
+  double urban = w.cities ? urbanMap(w, x, z, wx, wz) : 0;
   // One side of the world is warmer than the other (the south on seed 73),
   // like moving toward the equator.
   double a = w.seed == 73 ? 1.5708 : (positionHash(8, 17, w.seed) % 628) * .01;
@@ -187,12 +214,18 @@ static Region climateRegion(const World &w, double x, double z) {
   }
   // A city takes over any land but mountains. Everything fades to plain
   // ground at its edge, so the city's flat ground never meets a cliff.
-  constexpr double CityEdge = .68;
+  // Terrain 11: around each city lies a ring of burnt forest, where the
+  // war that ruined it was fought: it too fades in from plain ground.
+  constexpr double CityEdge = .68, BurntEdge = .57;
   if (urban > CityEdge && kind != Biome::Mountain) {
     kind = Biome::City;
     margin = min(urban - CityEdge, .8 - rough);
-  } else if (w.cities)
-    margin = min(margin, CityEdge - urban);
+  } else if (w.burnt && urban > BurntEdge && kind != Biome::Mountain &&
+             cityUphill(w, x, z, CityEdge)) {
+    kind = Biome::Burnt;
+    margin = min({urban - BurntEdge, CityEdge - urban, .8 - rough});
+  } else if (w.cities) // fade to plain ground toward a city or burnt land
+    margin = min(margin, (w.burnt ? BurntEdge : CityEdge) - urban);
   // Cities blend over a narrower band, so more of each is flat and paved.
   double t = clamp(margin / (kind == Biome::City ? .035 : .09), 0., 1.);
   return {kind, t * t * (3 - 2 * t)};
@@ -266,6 +299,9 @@ double World::relief(int x, int z) const {
       ground = lerp(ground, 18 + 4 * noise(80) + 1.5 * noise(19), f);
     else if (kind == Biome::City) // levelled for building, long ago
       ground = f >= 1 ? CityLevel : lerp(ground, CityLevel, f);
+    // (Burnt forest keeps the plain rolling ground: whether a place is
+    // burnt depends on a city being near, which can change from one
+    // column to the next, so it must not change the shape of the land.)
   }
   if (rivers) {
     double edge = bank(x + .5, z + .5);
@@ -758,6 +794,21 @@ static void mineEntrance(RuinBuilder &b, int cx, int cz, int g) {
   }
 }
 
+// Where the ruin of grid cell (gx, gz) stands, if it has one.
+static bool ruinSite(const World &w, int gx, int gz, int &cx, int &cz,
+                     unsigned &roll) {
+  roll = positionHash(gx, gz, w.seed ^ 0x7a11);
+  if (roll % 100 >= 55)
+    return false; // an empty cell
+  cx = gx * RuinGrid + 16 + int(roll / 100 % (RuinGrid - 32));
+  cz = gz * RuinGrid + 16 + int(roll / 9973 % (RuinGrid - 32));
+  if ((w.groves && w.biome(cx, cz) == Biome::Sequoia) ||
+      w.biome(cx, cz) == Biome::City)
+    return false;
+  // Keep spawn, rivers and coasts clear.
+  return !(hypot(cx, cz) < 30 || (w.rivers && w.bank(cx, cz) < 6) ||
+           (w.coasts && w.sea(cx, cz) > 0));
+}
 static void ruins(const World &w, ChunkBuilder &chunk) {
   if (!w.richTerrain)
     return;
@@ -768,17 +819,10 @@ static void ruins(const World &w, ChunkBuilder &chunk) {
       gz1 = floor((chunk.Z + ChunkSize + 20.) / RuinGrid);
   for (int gx = gx0; gx <= gx1; gx++)
     for (int gz = gz0; gz <= gz1; gz++) {
-      unsigned roll = positionHash(gx, gz, w.seed ^ 0x7a11);
-      if (roll % 100 >= 55)
-        continue; // an empty cell
-      int cx = gx * RuinGrid + 16 + int(roll / 100 % (RuinGrid - 32)),
-          cz = gz * RuinGrid + 16 + int(roll / 9973 % (RuinGrid - 32));
-      if ((w.groves && w.biome(cx, cz) == Biome::Sequoia) ||
-          w.biome(cx, cz) == Biome::City)
+      unsigned roll;
+      int cx, cz;
+      if (!ruinSite(w, gx, gz, cx, cz, roll))
         continue;
-      if (hypot(cx, cz) < 30 || (w.rivers && w.bank(cx, cz) < 6) ||
-          (w.coasts && w.sea(cx, cz) > 0))
-        continue; // keep spawn, rivers and coasts clear
       int g = w.height(cx, cz) + 1;
       if (g > WorldHeight - 16)
         continue;
@@ -1118,6 +1162,171 @@ bool World::parkedTankAt(int i, int j, Point &at, double &yaw) const {
   return true;
 }
 
+// --- Burnt forests (terrain version 11) -------------------------------------
+// The ring of land around each ruined city where its war was fought: the
+// trees burnt to black snags, the ground cratered by shells, and old front
+// lines winding through it.
+//
+// A front line is a zig-zag trench (dug 2 m deep, with duckboards on the
+// floor) with a sandbag parapet on the side facing the enemy. In front of
+// it lies no-man's land: a belt of barbed wire, then a row of steel tank
+// traps. Here and there a concrete pillbox is dug into the line.
+//
+// The trench lines follow the contours of a noise map (the places where it
+// equals one of three levels), so they wind naturally across the land.
+// Dividing a column's distance from a level by the map's slope turns it
+// into metres, so each band (trench, parapet, wire, traps) has the same
+// width everywhere.
+namespace {
+struct FrontLine {
+  double metres = 1e9;   // signed distance from the trench's centre line
+  double straight = 1e9; // ...before the zig-zag
+  double along = 0;      // position along the line
+};
+FrontLine frontLine(const World &w, int a, int b) {
+  auto n = [&](double x, double z) {
+    return .7 * smoothNoise(x, z, 130, w.seed ^ 0xf20) +
+           .3 * smoothNoise(x, z, 47, w.seed ^ 0xf21);
+  };
+  double here = n(a + .5, b + .5);
+  double gx = (n(a + 2.5, b + .5) - n(a - 1.5, b + .5)) / 4,
+         gz = (n(a + .5, b + 2.5) - n(a + .5, b - 1.5)) / 4;
+  double slope = hypot(gx, gz);
+  FrontLine f;
+  if (slope < 1. / 900) // too flat to say where the line runs
+    return f;
+  for (double level : {.38, .5, .62}) {
+    double d = (here - level) / slope;
+    if (abs(d) < abs(f.metres))
+      f.metres = d;
+  }
+  // Fire bays: the trench steps from side to side every 6 m, so a shell
+  // or an attacker in it can't sweep along its whole length.
+  f.along = (-a * gz + b * gx) / slope;
+  double saw = abs(fmod(abs(f.along) / 6, 2.) - 1) * 2 - 1; // -1..1
+  f.straight = f.metres;
+  f.metres += 1.5 * saw;
+  return f;
+}
+// Shell craters: one in about three 11 m cells. How deep the crater at
+// (a, b) is, or 0 outside any.
+double craterDepth(const World &w, int a, int b) {
+  double deepest = 0;
+  for (int gi = int(floor((a - 6) / 11.)); gi <= int(floor((a + 6) / 11.));
+       gi++)
+    for (int gj = int(floor((b - 6) / 11.)); gj <= int(floor((b + 6) / 11.));
+         gj++) {
+      unsigned r = positionHash(gi, gj, w.seed ^ 0xc4a7);
+      if (r % 3)
+        continue;
+      double cx = gi * 11 + 2.5 + r / 3 % 6, cz = gj * 11 + 2.5 + r / 18 % 6;
+      double radius = 2 + (r / 108 % 6) * .5;
+      double d = hypot(a + .5 - cx, b + .5 - cz) / radius;
+      if (d < 1)
+        deepest = max(deepest, (1 + radius * .35) * (1 - d * d));
+    }
+  return deepest;
+}
+bool nearRuin(const World &w, int a, int b, double clear) {
+  for (int gx = int(floor((a - 30.) / RuinGrid));
+       gx <= int(floor((a + 30.) / RuinGrid)); gx++)
+    for (int gz = int(floor((b - 30.) / RuinGrid));
+         gz <= int(floor((b + 30.) / RuinGrid)); gz++) {
+      int cx, cz;
+      unsigned roll;
+      if (ruinSite(w, gx, gz, cx, cz, roll) && hypot(a - cx, b - cz) < clear)
+        return true;
+    }
+  return false;
+}
+// Burnt land away from water, ruins and the cities' paving.
+bool battlefield(const World &w, int a, int b) {
+  return w.biome(a, b) == Biome::Burnt && !w.water(a + .5, b + .5) &&
+         !(w.rivers && w.bank(a + .5, b + .5) < 3) &&
+         !(w.coasts && w.sea(a, b) > 0) && !nearRuin(w, a, b, 15);
+}
+} // namespace
+
+static void burntForest(const World &w, ChunkBuilder &chunk) {
+  if (!w.burnt)
+    return;
+  int X = chunk.X, Z = chunk.Z;
+  for (int z = 0; z < ChunkSize; z++)
+    for (int x = 0; x < ChunkSize; x++) {
+      int a = X + x, b = Z + z;
+      if (!battlefield(w, a, b))
+        continue;
+      int h = w.height(a, b);
+      unsigned cell = positionHash(a, b, w.seed ^ 0xb47);
+      FrontLine line = frontLine(w, a, b);
+      double d = line.metres;
+      // Pillboxes: in one 40 m stretch of line in three, a squat concrete
+      // box dug in a metre, with a firing slit facing no-man's land and a
+      // doorway at the back.
+      double s = line.straight;
+      double phase = fmod(fmod(line.along, 40.) + 40, 40.) - 20; // -20..20
+      if (abs(phase) <= 3 && s > -2.5 && s < 3.5 &&
+          positionHash(int(floor(line.along / 40)), 7, w.seed ^ 0x9b0) % 3 ==
+              0) {
+        bool inside = abs(phase) < 2 && s > -1.5 && s < 2.5;
+        bool slit = s >= 2.5 && abs(phase) < 1.5;
+        bool door = s <= -1.5 && abs(phase) < 1;
+        for (int y = h; y <= h + 2; y++)
+          chunk.set(x, y, z, Air);
+        chunk.set(x, h - 1, z, Concrete); // the floor
+        if (!inside && !door) {
+          chunk.set(x, h, z, Concrete);
+          chunk.set(x, h + 1, z, slit ? Air : Concrete);
+        }
+        chunk.set(x, h + 2, z, Concrete); // the roof
+        continue;
+      }
+      if (abs(d) < 1.1) { // the trench, with duckboards on the floor
+        for (int y = h - 1; y <= h + 1; y++)
+          chunk.set(x, y, z, Air);
+        if (cell % 10 < 7)
+          chunk.set(x, h - 2, z, Plank);
+        continue;
+      }
+      if (d >= 1.1 && d < 2.3) { // the parapet
+        chunk.set(x, h + 1, z, Sandbag);
+        if (cell % 3 == 0)
+          chunk.set(x, h + 2, z, Sandbag);
+        continue;
+      }
+      // Craters, everywhere but in the line itself.
+      if (double dig = craterDepth(w, a, b); dig > .5) {
+        for (int y = h; y > h - int(round(dig)); y--)
+          chunk.set(x, y, z, Air);
+        continue;
+      }
+      if (d >= 6 && d < 7.3 && cell % 6) // the wire belt, with gaps
+        chunk.set(x, h + 1, z, BarbedWire);
+      else if (d >= 11 && d < 12.2 && cell % 3 == 0) // tank traps
+        chunk.set(x, h + 1, z, TankTrap);
+      else if (d > 2.3 && d < 30 && cell % 70 == 0) // stray wire
+        chunk.set(x, h + 1, z, BarbedWire);
+      else if (cell % 29 == 0) // charcoal: sticks to pick up
+        chunk.set(x, h + 1, z, Sticks);
+    }
+  // Burnt trees: black snags of every height, from stumps to bare trunks.
+  // (Log blocks are drawn as upright trunks, so no branches or fallen
+  // logs: they would look like floating stumps.)
+  for (int z = 0; z < ChunkSize; z++)
+    for (int x = 0; x < ChunkSize; x++) {
+      int a = X + x, b = Z + z;
+      unsigned roll = positionHash(a, b, w.seed ^ 0x5a6);
+      if (roll % 34 || !battlefield(w, a, b) ||
+          abs(frontLine(w, a, b).metres) < 4 || craterDepth(w, a, b) > 0)
+        continue;
+      roll /= 34;
+      int h = w.height(a, b);
+      int tall = roll % 4 == 0 ? 1 : 2 + roll / 4 % 7; // a stump, or a snag
+      for (int y = 1; y <= tall; y++)
+        chunk.set(x, h + y, z, CharredLog);
+    }
+}
+
 static void ruinedCity(const World &w, ChunkBuilder &chunk) {
   if (!w.cities)
     return;
@@ -1247,6 +1456,7 @@ Chunk World::generate(ChunkKey k) const {
   railDepots(*this, chunk);
   ruins(*this, chunk);
   ruinedCity(*this, chunk);
+  burntForest(*this, chunk);
   resources(*this, chunk);
   return chunk.c;
 }

@@ -216,5 +216,98 @@ int main() {
   CHECK(!p.inTank && target.armor == Armor::Repair && !p.bag[Plate]);
   step(Action::Use);
   CHECK(p.inTank && p.driving == target.id);
+
+  // --- Burnt forests (terrain version 11) -----------------------------------
+  {
+    World b = w;
+    b.tanks.clear();
+    b.burnt = true;
+    CHECK(w.biome(-40, 200) != Biome::Burnt); // off in version 10 worlds
+    map<int, int> seen;
+    int burntColumns = 0, nearCity = 0;
+    for (int x = -400; x < 400; x += 2)
+      for (int z = -400; z < 400; z += 2) {
+        if (b.biome(x, z) != Biome::Burnt)
+          continue;
+        burntColumns++;
+        bool city = false;
+        for (int r = 10; r <= 160 && !city; r += 10)
+          for (int k = 0; k < 16 && !city; k++)
+            city = b.biome(x + r * cos(k * .3927), z + r * sin(k * .3927)) ==
+                   Biome::City;
+        nearCity += city;
+        int h = b.height(x, z);
+        for (int y = max(1, h - 3); y < min(WorldHeight, h + 8); y++)
+          seen[b.get({x, y, z})]++;
+      }
+    cout << "burnt: " << burntColumns << " columns, " << nearCity
+         << " near a city; snags " << seen[CharredLog] << " sandbags "
+         << seen[Sandbag] << " wire " << seen[BarbedWire] << " traps "
+         << seen[TankTrap] << "\n";
+    CHECK(burntColumns > 500);
+    CHECK(nearCity > burntColumns * 9 / 10); // they ring the cities
+    for (int block : {CharredLog, Sandbag, BarbedWire, TankTrap})
+      CHECK(seen[block] > 0);
+    for (auto [block, n] : seen)
+      CHECK(!isMachine(block));
+  }
+  // Tank traps stop a tank; barbed wire is crushed under it.
+  {
+    auto &t = w.tanks.at(p.driving);
+    p.in.yaw = 0, p.in.pitch = 0;
+    double y = t.y;
+    // Clear a flat run ahead of the tank, 12 m long.
+    for (int k = -4; k < 16; k++)
+      for (int s = -3; s <= 3; s++) {
+        Point q = Armor::toWorld(t, {double(s), 0, -double(k)});
+        for (int up = 0; up < 5; up++)
+          w.put({int(floor(q[0])), int(floor(y)) + up, int(floor(q[2]))}, Air);
+        w.put({int(floor(q[0])), int(floor(y)) - 1, int(floor(q[2]))},
+              Concrete);
+      }
+    Point wire = Armor::toWorld(t, {0, 0, -Armor::HalfLength - 1.5});
+    Cell wireCell{int(floor(wire[0])), int(floor(y)), int(floor(wire[2]))};
+    w.put(wireCell, BarbedWire);
+    Point trap = Armor::toWorld(t, {0, 0, -Armor::HalfLength - 7});
+    Cell trapCell{int(floor(trap[0])), int(floor(y)), int(floor(trap[2]))};
+    w.put(trapCell, TankTrap);
+    Point start{t.x, t.y, t.z};
+    step(Action::None, Move::Forward, 150);
+    double moved = hypot(t.x - start[0], t.z - start[2]);
+    cout << "towards a tank trap moved " << moved << " m\n";
+    CHECK(w.get(wireCell) == Air);   // crushed
+    CHECK(moved > 3 && moved < 7.5); // stopped short of the trap
+    CHECK(w.get(trapCell) == TankTrap);
+    CHECK(abs(t.y - y) < .01); // not climbed onto it
+  }
+  // Barbed wire slows people on foot, and is not solid.
+  {
+    step(Action::Use); // out of the tank
+    CHECK(!p.inTank);
+    // Two lanes on a concrete floor far from anything: `a` walks the
+    // clear one (x 5001), `slowed` the one strung with wire (x 5000).
+    for (int z = 4988; z <= 5002; z++)
+      for (int x : {5000, 5001})
+        for (int y = 37; y < 45; y++)
+          w.put({x, y, z}, y < 40                              ? Concrete
+                           : y == 40 && x == 5000 && z <= 5000 ? BarbedWire
+                                                               : Air);
+    Player a = p, slowed = p;
+    a.creative = slowed.creative = false;
+    a.x = 5001.5, slowed.x = 5000.5;
+    a.z = slowed.z = 5000.5;
+    a.y = slowed.y = 40;
+    a.in.yaw = slowed.in.yaw = 0;
+    for (int t = 0; t < 30; t++) {
+      a.in.keys = slowed.in.keys = Move::Forward;
+      a.step(w, g.people);
+      slowed.step(w, g.people);
+    }
+    cout << "walked " << 5000.5 - a.z << " m clear, " << 5000.5 - slowed.z
+         << " m through wire\n";
+    CHECK(5000.5 - slowed.z > .2);                  // not solid...
+    CHECK(5000.5 - slowed.z < .5 * (5000.5 - a.z)); // ...but slow
+    CHECK(slowed.health < a.health);
+  }
   cout << "tank checks passed\n";
 }

@@ -95,20 +95,26 @@ enum Block {
   MossStone, // vine-covered masonry
   Concrete,  // ruined cities: cast stone, stained and cracked
   Asphalt,   // ruined cities: the road surface
-  Count      // number of block types; not a real block
+  // Burnt forests (terrain version 11): the old front line by the cities.
+  CharredLog, // a burnt trunk, drawn round like a log
+  Sandbag,    // stacked bags: trench parapets
+  BarbedWire, // a coil of wire: slows and scratches, never solid
+  TankTrap,   // a steel hedgehog: solid, and no tank gets over it
+  Count       // number of block types; not a real block
 };
 inline const char *blockNames[] = {
-    "AIR",         "SOIL",       "ROCK",     "LOG",         "PLANK",
-    "BRICK",       "IRON",       "TURF",     "PINE",        "SAND",
-    "SPROUT",      "GROWING",    "BERRIES",  "PUMP",        "GENERATOR",
-    "CABLE",       "BATTERY",    "DRILL",    "POWER FORGE", "BELT",
-    "PRESS",       "CRATE",      "INGOT",    "PLATE",       "SOLAR",
-    "WIND",        "SWITCH",     "LOGIC",    "SEQUENCER",   "PIPE",
-    "TANK",        "RAMP",       "SLAB",     "LAMP",        "DOOR",
-    "WINDOW",      "BENCH",      "COAL",     "COPPER",      "COBBLE",
-    "STONE BRICK", "TIMBER",     "THATCH",   "PLASTER",     "STICKS",
-    "STONES",      "CAMPFIRE",   "SHIPYARD", "FORGE",       "REDWOOD",
-    "BOUGHS",      "MOSS STONE", "CONCRETE", "ASPHALT"};
+    "AIR",         "SOIL",        "ROCK",     "LOG",         "PLANK",
+    "BRICK",       "IRON",        "TURF",     "PINE",        "SAND",
+    "SPROUT",      "GROWING",     "BERRIES",  "PUMP",        "GENERATOR",
+    "CABLE",       "BATTERY",     "DRILL",    "POWER FORGE", "BELT",
+    "PRESS",       "CRATE",       "INGOT",    "PLATE",       "SOLAR",
+    "WIND",        "SWITCH",      "LOGIC",    "SEQUENCER",   "PIPE",
+    "TANK",        "RAMP",        "SLAB",     "LAMP",        "DOOR",
+    "WINDOW",      "BENCH",       "COAL",     "COPPER",      "COBBLE",
+    "STONE BRICK", "TIMBER",      "THATCH",   "PLASTER",     "STICKS",
+    "STONES",      "CAMPFIRE",    "SHIPYARD", "FORGE",       "REDWOOD",
+    "BOUGHS",      "MOSS STONE",  "CONCRETE", "ASPHALT",     "CHARRED LOG",
+    "SANDBAG",     "BARBED WIRE", "TANK TRAP"};
 static_assert(std::size(blockNames) == Count, "a block is missing its name");
 // Which chunk a coordinate falls in. C++ integer division rounds toward
 // zero, so -1 / 16 == 0; we need floor division so that -1 is in chunk -1.
@@ -130,21 +136,28 @@ inline bool isMachine(int b) {
 inline bool isMaterial(int b) {
   return (b >= Soil && b <= IronOre) || b == Sand || b == Ingot || b == Plate ||
          b == Coal || b == Copper || b == Sticks || b == Redwood ||
-         b == MossStone || b == Concrete || b == Asphalt;
+         b == MossStone || b == Concrete || b == Asphalt || b == CharredLog ||
+         b == Sandbag;
 }
 // Plain cubes, meshed by blockmesh.cpp. Cubes hide each other's faces.
 inline bool isLeaves(int b) { return b == PineLeaves || b == SequoiaLeaves; }
 inline bool isCube(int b) {
   return b == Redwood || b == MossStone || b == SequoiaLeaves || b == Plank ||
-         b == Concrete || b == Asphalt || b == Brick ||
+         b == Concrete || b == Asphalt || b == Sandbag || b == Brick ||
          (b >= Cobble && b <= Plaster);
 }
 // Small things lying on the ground. Like crops they are not solid.
 inline bool isLitter(int b) { return b == Sticks || b == Stones; }
+// Drawn as small models by chunks.cpp (prop) rather than as cubes.
+inline bool isProp(int b) {
+  return b == Sprout || b == Growing || b == Berry || b == Pump ||
+         isLitter(b) || b == BarbedWire || b == TankTrap;
+}
 // Blocks placed straight from the bag (others are built from a recipe).
 inline bool placeableFromBag(int b) {
   return (b >= Soil && b <= IronOre && b != Grass) || b == Sand || b == Coal ||
-         b == Copper || (isCube(b) && !isLeaves(b));
+         b == Copper || (isCube(b) && !isLeaves(b)) || b == CharredLog ||
+         b == BarbedWire || b == TankTrap;
 }
 // Signal wiring: which blocks can send, and which can receive, a signal.
 inline bool hasOutputPin(int b) {

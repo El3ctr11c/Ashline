@@ -249,6 +249,46 @@ void paint(int b, Canvas &c, mt19937 &rng) {
       }
     break;
   }
+  case CharredLog: { // bark burnt black: cracked into squares, embers deep in
+    Ramp r(0x2e2724);
+    for (int x = 0; x < N; x++)
+      for (int y = 0; y < N; y++) {
+        bool crack = x % 4 == (y / 4 % 2) * 2 || y % 4 == 0;
+        c.at(x, y) = crack ? r[0] : r[1 + (x * 7 + y * 3) % 3];
+      }
+    for (int k = 0; k < 5; k++) // glowing embers in the cracks
+      c.at(rng() % N, (rng() % 4) * 4) = k % 2 ? 0x8a3a1c : 0xb4552a;
+    for (int k = 0; k < 6; k++) // pale ash
+      c.at(rng() % N, rng() % N) = 0x77716b;
+    break;
+  }
+  case Sandbag: { // two rows of plump burlap bags, staggered, tied off
+    Ramp r(0xb09c6e);
+    for (int y = 0; y < N; y++)
+      for (int x = 0; x < N; x++) {
+        int row = y / 8, v = y % 8;
+        int u = (x + row * 5) % 10; // 10 wide, 8 tall: one bag
+        // Rounded: dark at the gaps, lit across the top of each bag.
+        double du = abs(u - 4.5) / 5, dv = abs(v - 3.5) / 4;
+        double round = du * du + dv * dv;
+        int s = round > .92 ? 0 : round > .6 ? 1 : v < 3 ? 3 : 2;
+        if (s >= 2 && (x + y * 2) % 5 == 0)
+          s--; // the weave
+        c.at(x, y) = r[s];
+      }
+    for (int row = 0; row < 2; row++) // the tied ends
+      c.at((9 - row * 5 + N) % N, row * 8 + 4) = 0x5c4a30;
+    break;
+  }
+  case scorched: { // burnt ground: ash and charcoal, a few grass blades
+    Ramp r(0x3b3632);
+    clumpy(c, r, rng, 1, 3);
+    for (int k = 0; k < 14; k++)
+      c.at(rng() % N, rng() % N) = k % 3 ? 0x6d675f : 0x1f1b19;
+    for (int k = 0; k < 3; k++)
+      c.at(rng() % N, rng() % N) = 0x5d6236; // a little regrowth
+    break;
+  }
   case MossStone: {
     masonry(c, Ramp(0x898675), rng, 12, 7, 6, 0x393e39);
     Ramp moss(0x587037);
@@ -411,7 +451,10 @@ void paint(int b, Canvas &c, mt19937 &rng) {
 } // namespace
 
 void paintBlockTexture(int b, unsigned char out[16 * 16 * 3]) {
-  mt19937 rng(1000 + b); // each block its own, same every run
+  // Each block its own, same every run. Texture-only slots after Count
+  // keep the seeds they had when Count was 54, so new blocks don't
+  // repaint them.
+  mt19937 rng(1000 + (b >= Count ? 54 + b - Count : b));
   Canvas c;
   paint(b, c, rng);
   for (int y = 0; y < N; y++)

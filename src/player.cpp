@@ -57,7 +57,7 @@ bool Player::blocked(World &w) const {
           if (y + 1e-6 < j + shapeHeight(w, p, x, z))
             return true;
         } else if (block && !isNatural(block) && !isLeaves(block) &&
-                   !isCrop(block) && !isLitter(block))
+                   !isCrop(block) && !isLitter(block) && block != BarbedWire)
           return true;
       }
   for (double h : {.00001, .42, .88, 1.32, 1.79})
@@ -195,6 +195,14 @@ void Player::walk(World &w) {
     speed *= in.creativeSpeed / 100.;
   else if (w.swimming(x, y, z))
     speed *= .65;
+  // Barbed wire snags: wading through it is slow, and it scratches.
+  if (!creative && (forward || strafe))
+    for (int up : {0, 1})
+      if (w.get(cellAt({x, y + up + .1, z})) == BarbedWire) {
+        speed *= .3;
+        health = max(0., health - .015);
+        break;
+      }
   // Turn "forward/strafe" into world x/z using the look direction (yaw).
   slide(w, x, speed * (forward * sin(in.yaw) + strafe * cos(in.yaw)));
   slide(w, z, speed * (-forward * cos(in.yaw) + strafe * sin(in.yaw)));
@@ -398,7 +406,7 @@ bool Player::useInventory(Action a) {
 static void clearAbove(World &w, Cell p) {
   Cell above{p[0], p[1] + 1, p[2]};
   int b = w.get(above);
-  if (isCrop(b) || b == Pump || isLitter(b))
+  if (isCrop(b) || b == Pump || isLitter(b) || b == BarbedWire)
     w.put(above, Air);
 }
 

@@ -393,6 +393,43 @@ static void placeCamera(Game &g, Player &p, const Launch &l,
         }
     g.clock = 2800;
   }
+  // Terrain 11: a front line in the nearest burnt forest. burnt: from just
+  // above the parapet, out over no-man's land. trench: down in the trench.
+  if (scene == "burnt" || scene == "trench") {
+    p.creative = true;
+    bool found = false;
+    for (int r = 0; r < 260 && !found; r++)
+      for (int i = -r; i <= r && !found; i++)
+        for (int j = -r; j <= r && !found; j++) {
+          if (max(abs(i), abs(j)) != r)
+            continue;
+          int x = 2 * i, z = 2 * j;
+          if (g.w.biome(x, z) != Biome::Burnt)
+            continue;
+          int h = g.w.height(x, z);
+          if (g.w.get({x, h + 1, z}) != Sandbag)
+            continue;
+          // The trench beside it: dug out two deep.
+          for (auto [dx, dz] : {pair{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+            int tx = x - dx, tz = z - dz, th = g.w.height(tx, tz);
+            if (found || g.w.get({tx, th, tz}) || g.w.get({tx, th - 1, tz}))
+              continue;
+            found = true;
+            double facing = atan2(dx, -dz); // toward the parapet
+            p.x = tx + .5, p.z = tz + .5;
+            if (scene == "burnt") {
+              p.y = h + .6;
+              p.in.yaw = facing;
+              p.in.pitch = -.12;
+            } else { // along the trench
+              p.y = th - 1;
+              p.in.yaw = facing + 1.5708;
+              p.in.pitch = .05;
+            }
+          }
+        }
+    g.clock = 2800;
+  }
   if (scene == "stag") {
     p.creative = true;
     p.x = 9;

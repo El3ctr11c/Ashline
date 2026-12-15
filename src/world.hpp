@@ -231,12 +231,13 @@ enum class Biome {
   Ocean,
   Beach,
   Island,
-  City // terrain 10: a war-torn city of broken towers and rubble
+  City, // terrain 10: a war-torn city of broken towers and rubble
+  Burnt // terrain 11: the burnt forest around a city, where the front was
 };
 inline constexpr const char *regionNames[] = {
-    "FOREST",        "SNOWFIELDS",      "DESERT",     "MOUNTAINS", "MEADOW",
-    "SEQUOIA GROVE", "WILDFLOWER VALE", "MARSH",      "SAVANNA",   "OCEAN",
-    "BEACH",         "ISLAND",          "RUINED CITY"};
+    "FOREST",        "SNOWFIELDS",      "DESERT",      "MOUNTAINS",   "MEADOW",
+    "SEQUOIA GROVE", "WILDFLOWER VALE", "MARSH",       "SAVANNA",     "OCEAN",
+    "BEACH",         "ISLAND",          "RUINED CITY", "BURNT FOREST"};
 // Ruined cities (terrain version 10, worldgen.cpp): a grid of square city
 // blocks, each a lot ringed by streets. The ground there is flat at
 // CityLevel, paved with asphalt streets and concrete lots.
@@ -269,6 +270,7 @@ struct World {
   bool climate = false; // terrain v8: biomes follow heat, rain and ruggedness
   bool tallPines = false; // terrain v9: pines 7-9 m tall instead of 5
   bool cities = false;    // terrain v10: ruined cities, with tanks
+  bool burnt = false;     // terrain v11: burnt forests around the cities
   bool allowCreative = true;
   // Where new and respawning players appear. Custom maps choose their own
   // (Store reads it from the save's map_spawn table).

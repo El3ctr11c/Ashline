@@ -58,6 +58,7 @@ int patchColor(World &w, int x, int z, int &top) {
       auto zone = w.biome(x, z);
       return zone == Biome::Savanna ? 0xa89452
              : zone == Biome::Marsh ? 0x58683a
+             : zone == Biome::Burnt ? 0x3e3a35
                                     : 0x6f9446;
     }
     if (b == Redwood || b == SequoiaLeaves)
@@ -68,6 +69,12 @@ int patchColor(World &w, int x, int z, int &top) {
       return 0x8f8d88;
     if (b == Asphalt)
       return 0x3c3d40;
+    if (b == CharredLog)
+      return 0x2a2522;
+    if (b == Sandbag)
+      return 0x9c8a62;
+    if (b == TankTrap || b == BarbedWire)
+      return 0x55575a;
     if (b == PineLeaves)
       return 0x2f5a3c;
     if (isMachine(b))

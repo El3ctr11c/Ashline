@@ -214,13 +214,15 @@ void Player::leaveTank(World &w) {
 }
 
 // --- Driving
-// -------------------------------------------------------------------- The
-// ground under the tracks: the highest top of a solid block (not litter or
-// plants) at its four corners and middle, looking from just above the highest
-// step it can climb. Returns false if a wall stands in the way of the hull or
-// the turret, or the tank would drive into deep water.
+// ------------------------------------------------------------------ The ground
+// under the tracks: the highest top of a solid block (not litter, plants or
+// barbed wire, which it rolls over) at its corners and middle, looking from
+// just above the highest step it can climb. Returns false if a wall stands in
+// the way of the hull or the turret, a tank trap is under the tracks (that is
+// what they are for), or the tank would drive into deep water.
 static bool groundUnder(World &w, const BattleTank &t, double &ground) {
   ground = -1;
+  bool trapped = false;
   int from = floor(t.y + Climb + .2);
   for (double lx : {-HalfWidth + .2, 0., HalfWidth - .2})
     for (double lz : {-HalfLength + .2, 0., HalfLength - .2}) {
@@ -228,7 +230,12 @@ static bool groundUnder(World &w, const BattleTank &t, double &ground) {
       int cx = floor(p[0]), cz = floor(p[2]);
       for (int y = from; y > from - 6 && y > 0; y--) {
         int b = w.get({cx, y, cz});
-        if (b && !isLitter(b) && !isCrop(b) && !isLeaves(b)) {
+        if (b == TankTrap) { // not ground: the tank can't go here
+          trapped = true;
+          continue;
+        }
+        if (b && !isLitter(b) && !isCrop(b) && !isLeaves(b) &&
+            b != BarbedWire) {
           ground = max(ground, y + 1.);
           break;
         }
@@ -242,10 +249,10 @@ static bool groundUnder(World &w, const BattleTank &t, double &ground) {
       for (double up : {Climb + .3, HullTop + .4, TurretTop - .1}) {
         Point p = toWorld(t, {lx, 0, lz});
         int b = w.get(cellAt({p[0], max(ground, t.y) + up, p[2]}));
-        if (b && !isLitter(b) && !isCrop(b) && !isLeaves(b))
+        if (b && !isLitter(b) && !isCrop(b) && !isLeaves(b) && b != BarbedWire)
           return false;
       }
-  return !(w.water(t.x, t.z) && ground < WaterLevel - .8);
+  return !trapped && !(w.water(t.x, t.z) && ground < WaterLevel - .8);
 }
 
 bool Player::driveTank(World &w, const map<string, Player> &people) {
@@ -282,8 +289,20 @@ bool Player::driveTank(World &w, const map<string, Player> &people) {
   next.z -= Speed * ahead * cos(next.yaw);
   next.treads += Speed * ahead + .04 * abs(turn);
   double ground;
-  if ((ahead || turn) && groundUnder(w, next, ground) && ground <= t.y + Climb)
+  if ((ahead || turn) && groundUnder(w, next, ground) &&
+      ground <= t.y + Climb) {
     t = next;
+    // Barbed wire under the tracks is crushed flat.
+    for (double lx : {-HalfWidth + .3, 0., HalfWidth - .3})
+      for (double lz = -HalfLength; lz <= HalfLength; lz += .9) {
+        Point p = toWorld(t, {lx, 0, lz});
+        for (int up = 0; up < 2; up++) {
+          Cell c = cellAt({p[0], t.y + up + .1, p[2]});
+          if (w.get(c) == BarbedWire)
+            w.put(c, Air);
+        }
+      }
+  }
   // Settle onto the ground: up a step at once, down at falling speed.
   groundUnder(w, t, ground);
   t.y = ground >= t.y ? min(ground, t.y + Climb) : max(ground, t.y - .35);

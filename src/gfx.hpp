@@ -15,7 +15,8 @@ extern const int finishes[];
 // meshing (snow on terrain, meadow grass, snowy pines), never saved blocks.
 constexpr int redwoodEnd = Count; // texture only, never a saved block
 constexpr int dryGrass = Count + 1, bogGrass = Count + 2; // savanna, marsh
-constexpr int TextureSlots = Count + 3;
+constexpr int scorched = Count + 3;                       // burnt forest ground
+constexpr int TextureSlots = Count + 4;
 constexpr int frost = Sand + 1, pasture = Sand + 2, winterPine = Sand + 3;
 
 // Set the current OpenGL colour; `f` scales brightness.
