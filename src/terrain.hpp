@@ -38,4 +38,4 @@ struct Triangle {
 };
 
 // Natural terrain triangles for one chunk.
-vector<Triangle> surface(World &w, ChunkKey chunk);
+std::vector<Triangle> surface(World &w, ChunkKey chunk);

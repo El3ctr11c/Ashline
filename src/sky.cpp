@@ -1,6 +1,7 @@
 #include "sky.hpp"
 #include <SDL3/SDL_opengl.h>
 #include <random>
+using namespace std;
 constexpr double tau = 6.283185307179586;
 Atmosphere::Atmosphere(int tick, bool low, bool submerged) : time(tick) {
   double elevation = cos(time * tau / 72000);

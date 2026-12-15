@@ -1,6 +1,7 @@
 #include "music.hpp"
 #include <algorithm>
 #include <iostream>
+using namespace std;
 namespace fs = std::filesystem;
 Music::Music() {
   std::error_code ec;

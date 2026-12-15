@@ -17,6 +17,7 @@ static void setup(intptr_t s) {
 #include <fcntl.h>
 #include <netinet/tcp.h>
 #include <unistd.h>
+using namespace std;
 static bool retry() {
   return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
 }

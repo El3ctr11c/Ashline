@@ -1,4 +1,5 @@
 #include "world.hpp"
+using namespace std;
 // Only small, entirely unsupported construction islands collapse.
 // A bounded search leaves large structures intact.
 void World::checkSupport(Cell removed) {

@@ -1,5 +1,6 @@
 #include "effects.hpp"
 #include "flight.hpp"
+using namespace std;
 Effects::Effects() {
   SDL_AudioSpec spec{SDL_AUDIO_F32, 2, 48000};
   if (SDL_InitSubSystem(SDL_INIT_AUDIO))

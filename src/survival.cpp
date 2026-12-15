@@ -1,4 +1,5 @@
 #include "world.hpp"
+using namespace std;
 
 // Two growth stages, staggered by location so farms don't all update at once.
 // Only planted cells are scheduled. No chunk needs to stay loaded.

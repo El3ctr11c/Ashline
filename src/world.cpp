@@ -1,5 +1,6 @@
 #include "terrain.hpp"
 #include <utility>
+using namespace std;
 static unsigned mix2(int x, int z, int seed) {
   unsigned a = x * 374761393u + z * 668265263u + seed * 2654435761u;
   a = (a ^ (a >> 13)) * 1274126177u;

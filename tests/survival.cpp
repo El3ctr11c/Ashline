@@ -1,6 +1,7 @@
 #include "game.hpp"
 #include "terrain.hpp"
 #include <iostream>
+using namespace std;
 #define CHECK(x)                                                               \
   do {                                                                         \
     if (!(x))                                                                  \

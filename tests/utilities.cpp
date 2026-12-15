@@ -1,5 +1,6 @@
 #include "game.hpp"
 #include <iostream>
+using namespace std;
 #define CHECK(x)                                                               \
   do {                                                                         \
     if (!(x))                                                                  \

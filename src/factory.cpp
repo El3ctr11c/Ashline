@@ -1,5 +1,6 @@
 #include "world.hpp"
 #include <utility>
+using namespace std;
 const Recipe recipes[] = {{Rock, 4, IronOre, 2, "LOG TO 60 POWER"},
                         {Plank, 1, IronOre, 1, "LINK POWER GRIDS"},
                         {Plate, 1, IronOre, 2, "STORE 120 POWER"},

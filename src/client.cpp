@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+using namespace std;
 // Defined in render.cpp. The new title menu (menu.cpp, Frontend) is not
 // wired in yet, so the client always passes no menu panel.
 struct Frontend;

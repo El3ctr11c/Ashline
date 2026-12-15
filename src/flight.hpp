@@ -1,4 +1,4 @@
 #pragma once
 #include "game.hpp"
-string fleetState(const World &w);
-bool readFleet(istream &in, World &w);
+std::string fleetState(const World &w);
+bool readFleet(std::istream &in, World &w);

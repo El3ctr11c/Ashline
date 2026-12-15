@@ -1,5 +1,6 @@
 #include "flight.hpp"
 #include "game.hpp"
+using namespace std;
 string state(const string &id, const Player &p) {
   ostringstream s;
   s << setprecision(17) << id << " " << p.x << " " << p.y << " " << p.z << " "

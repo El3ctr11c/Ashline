@@ -13,8 +13,8 @@ struct Frontend{
  Options options;
  int row=0,offset=0,activeSeed=0;
  bool playing=false,closed=false,quit=false,creative=false,creating=false,replace=true;
- string seed=to_string(rollSeed()),choice,message;
- vector<SavedWorld> saves;
+ std::string seed=std::to_string(rollSeed()),choice,message;
+ std::vector<SavedWorld> saves;
  void open(Page p);
  int count()const;
  void event(SDL_Event&e,SDL_Window*win);

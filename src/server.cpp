@@ -26,6 +26,7 @@ struct PipeLink : Link {
 #include <csignal>
 #include <iostream>
 #include <thread>
+using namespace std;
 using namespace chrono;
 static volatile sig_atomic_t stopped = 0;
 string edit(Cell p, int b) {

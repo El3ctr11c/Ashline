@@ -1,5 +1,6 @@
 #include "world.hpp"
 #include <functional>
+using namespace std;
 // Only the authority changes the graph. A free signal lead never supplies
 // power.
 // Ray intersection with the terminal deck. Center clicks retain auto-connect.

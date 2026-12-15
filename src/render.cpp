@@ -5,6 +5,7 @@
 #include "terrain.hpp"
 #include <SDL3/SDL_opengl.h>
 #include <random>
+using namespace std;
 static int palette[] = {0,        0x956846, 0x92918a, 0x71432f, 0xd79d5f,
                         0xad5540, 0xdc8952, 0x898b51, 0x315840, 0xc3ac79,
                         0xe2f0fa, 0x97b96b, 0xbdd4de};

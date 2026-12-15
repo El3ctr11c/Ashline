@@ -8,6 +8,7 @@
       throw runtime_error(#x);                                                 \
   } while (false)
 #include "flight.hpp"
+using namespace std;
 int main() {
   Game g;
   auto &w = g.w;

@@ -6,8 +6,14 @@
 #include <set>
 #include <string>
 #include <vector>
-using namespace std;
 #include "input.hpp"
+
+// A note on `std::`: headers spell out std::vector, std::map and so on.
+// A `using namespace std;` in a header would leak every standard name into
+// every file that includes it, where it can silently change which function
+// a call picks (for example C's integer abs() instead of std::abs(double)).
+// Each .cpp file is free to write `using namespace std;` after its
+// #includes, because that only affects the one file.
 
 // ---------------------------------------------------------------------------
 // The block grid
@@ -17,10 +23,10 @@ using namespace std;
 // and meshing; each is identified by its ChunkKey {chunk x, chunk z}.
 constexpr int ChunkSize = 16, WorldHeight = 64;
 static_assert((ChunkSize & (ChunkSize - 1)) == 0, "ChunkSize must be a power of two");
-using Cell = array<int, 3>;     // integer world position {x, y, z}
-using ChunkKey = array<int, 2>; // {x / ChunkSize, z / ChunkSize}, rounded down
+using Cell = std::array<int, 3>;     // integer world position {x, y, z}
+using ChunkKey = std::array<int, 2>; // {x / ChunkSize, z / ChunkSize}, rounded down
 // Block ids of one generated chunk, indexed (y * ChunkSize + z) * ChunkSize + x.
-using Chunk = array<unsigned char, ChunkSize * ChunkSize * WorldHeight>;
+using Chunk = std::array<unsigned char, ChunkSize * ChunkSize * WorldHeight>;
 
 // Every kind of cell. The numeric ids are stored in saves and sent over the
 // network, so never reorder them; only append before Count.
@@ -104,7 +110,7 @@ constexpr Cell noPin{0, -1, 0};
 struct Machine {
 
   int type = 0, dir = 0, input = 0, item = 0, stock = 0, charge = 0, active = 0;
-  vector<Cell> sources;
+  std::vector<Cell> sources;
   bool enabled = true;
   bool loneB = false;
   int pin(int index) const { return sources.size() == 1 && loneB ? 1 : index; }
@@ -124,8 +130,8 @@ struct Recipe {
   const char *description;
 };
 extern const Recipe recipes[Count - Generator];
-string cost(int type); // e.g. "4 ROCK + 2 IRON", for the HUD
-using Point = array<double, 3>;
+std::string cost(int type); // e.g. "4 ROCK + 2 IRON", for the HUD
+using Point = std::array<double, 3>;
 struct Animal {
   Cell id;
   Point feet;
@@ -198,16 +204,16 @@ struct World {
     auto b = biome(x, z);
     return b == Biome::Snow || (b == Biome::Mountain && h >= 37);
   }
-  array<Airship, 2> ships{
+  std::array<Airship, 2> ships{
       {{.5, 39, -8, 1.57079632679}, {-42, 43, -19, 1.57079632679}}};
   int dropDelay = 0;
   int time = 0;
   bool raids = false;
-  map<Cell, Fallen> fallen;
+  std::map<Cell, Fallen> fallen;
   bool faunaChanged = false;
-  vector<Flight> flights;
-  vector<Burst> bursts;
-  vector<Animal> wildlife(double x, double z, int tick);
+  std::vector<Flight> flights;
+  std::vector<Burst> bursts;
+  std::vector<Animal> wildlife(double x, double z, int tick);
   void advance(int tick);
   void blast(Cell at, int radius);
   void hunt(const Animal &a);
@@ -220,11 +226,11 @@ struct World {
   void utilities(int clock);
   void checkSupport(Cell removed);
   void showcase();
-  map<Cell, Machine> machines;
-  set<Cell> machineChanges;
+  std::map<Cell, Machine> machines;
+  std::set<Cell> machineChanges;
   void runFactory(int clock);
   void workshop();
-  set<Cell> growing;
+  std::set<Cell> growing;
   void grow(int clock);
 
   // --- Block storage ------------------------------------------------------
@@ -232,10 +238,10 @@ struct World {
   // whatever generate() produced from the seed. Only edits are saved, so a
   // save file stays small no matter how far players explore.
   int seed = 73;
-  map<ChunkKey, Chunk> chunks; // generated chunks currently in memory
-  map<Cell, int> edits;        // every player change since the world began
-  map<Cell, int> pendingEdits; // edits not yet saved / sent to clients
-  set<ChunkKey> staleChunks;   // chunks whose mesh must be rebuilt
+  std::map<ChunkKey, Chunk> chunks; // generated chunks currently in memory
+  std::map<Cell, int> edits;        // every player change since the world began
+  std::map<Cell, int> pendingEdits; // edits not yet saved / sent to clients
+  std::set<ChunkKey> staleChunks;   // chunks whose mesh must be rebuilt
   double relief(int x, int z) const; // smooth ground height (non-integer)
   int height(int x, int z) const;    // relief rounded: the top solid cell
   Chunk generate(ChunkKey k) const;  // the seed's original blocks
@@ -247,10 +253,10 @@ struct Player {
   int helm = -1;
   int nearbyShip(const World &w) const;
   bool fluxContact(World &w, Cell &hit) const;
-  void fly(World &w, const map<string, Player> &people);
+  void fly(World &w, const std::map<std::string, Player> &people);
   void disembark(World &w);
   double x = .5, y = 0, z = .5, vy = 0;
-  array<int, Items> bag{};
+  std::array<int, Items> bag{};
   Cell lead = noPin;
   int feedback = 0;
   void wiringAction(World &w, Action action);
@@ -277,14 +283,14 @@ struct Player {
   void metabolism();
   void respawn(World &w);
   void survivalAction(World &w, Action action, Cell hit,
-                const map<string, Player> &people);
+                const std::map<std::string, Player> &people);
   Input in;
   int cooldown = 0;
-  Cell feet() const { return {(int)floor(x), (int)floor(y), (int)floor(z)}; }
+  Cell feet() const { return {(int)std::floor(x), (int)std::floor(y), (int)std::floor(z)}; }
   bool overlaps(Cell p) const;
   bool blocked(World &w) const;
   bool target(World &w, Cell &hit, Cell &before, double reach = 5) const;
-  void step(World &w, const map<string, Player> &people);
+  void step(World &w, const std::map<std::string, Player> &people);
 };
 // A rectangle on the side of a box-shaped region: corners are origin,
 // origin + u, origin + u + v and origin + v. `side` is axis * 2 + (facing +).
@@ -293,7 +299,7 @@ struct Quad {
   int block, side;
 };
 // Faces of manufactured blocks (bricks, planks, machines) in one chunk.
-vector<Quad> mesh(World &w, ChunkKey k);
+std::vector<Quad> mesh(World &w, ChunkKey k);
 
 // Natural blocks (soil, rock, sand, ore) are drawn as one smooth surface
 // (see terrain.hpp). Everything else is a grid-snapped cube from mesh().
@@ -324,7 +330,7 @@ template <class Emit> void greedyRectangles(int *mask, int U, int V, Emit emit) 
           break;
       }
       for (int n = 0; n < height; n++)
-        fill_n(mask + (j + n) * U + i, width, 0);
+        std::fill_n(mask + (j + n) * U + i, width, 0);
       emit(i, j, width, height, b);
     }
 }
@@ -334,7 +340,7 @@ inline double rainfall(int clock) {
   // Three fronts of different lengths across a twenty-minute day.
   double t = clock / 60.;
   auto front = [t](double peak, double span, double strength) {
-    double v = clamp((span - abs(t - peak)) / 38., 0., 1.);
+    double v = std::clamp((span - std::abs(t - peak)) / 38., 0., 1.);
     return strength * v * v * (3 - 2 * v);
   };
   return front(155, 78, 1) + front(429, 56, .52) + front(876, 98, .96);
@@ -345,11 +351,11 @@ inline const char *weatherName(int t) {
     return "STORM";
   if (rainfall(t) > .06)
     return "RAIN";
-  return cos(t * 6.283185307 / 72000) < -.2 ? "NIGHT" : "CLEAR";
+  return std::cos(t * 6.283185307 / 72000) < -.2 ? "NIGHT" : "CLEAR";
 }
 inline double riverCenter(double z) {
-  return 27 + 5 * sin(z * .054) + 3 * sin(z * .104);
+  return 27 + 5 * std::sin(z * .054) + 3 * std::sin(z * .104);
 }
 inline double riverWidth(double z) {
-  return 4 + 8 * pow(.5 + .5 * cos((z + 36) * .046), 8);
+  return 4 + 8 * std::pow(.5 + .5 * std::cos((z + 36) * .046), 8);
 }

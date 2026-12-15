@@ -1,6 +1,7 @@
 #include "menu.hpp"
 #include <SDL3/SDL_opengl.h>
 #include <fstream>
+using namespace std;
 void rect(float,float,float,float,int,float=1);
 void label(int,int,string,int,int=2);
 void Options::load(){

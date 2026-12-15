@@ -8,10 +8,10 @@ class Effects {
     float pan, gain;
     int frame = 0;
   };
-  vector<Voice> voices;
-  map<string, int> last;
+  std::vector<Voice> voices;
+  std::map<std::string, int> last;
   SDL_AudioStream *stream = nullptr;
-  mt19937 rng{1701};
+  std::mt19937 rng{1701};
   int lastBurst = -1;
   int lastStorm = -1;
   double time = 0, wind = 0, noise = 0, px = 0, pz = 0, stride = 0;
@@ -25,5 +25,5 @@ public:
   void close();
   ~Effects() { close(); }
   void cue(Cue type, float pan = 0, float gain = 1);
-  void update(Game &g, string id);
+  void update(Game &g, std::string id);
 };

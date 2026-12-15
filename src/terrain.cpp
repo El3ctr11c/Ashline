@@ -7,6 +7,7 @@
 //    Part 2  surface(): turning the field into triangles for one chunk.
 // ===========================================================================
 #include "terrain.hpp"
+using namespace std;
 
 // ===========================================================================
 //  Part 1: the density field

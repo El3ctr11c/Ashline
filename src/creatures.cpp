@@ -1,6 +1,7 @@
 #include "world.hpp"
 #include <SDL3/SDL_opengl.h>
 #include <random>
+using namespace std;
 namespace {
 using V = Point;
 V plus(V a, V b) {
