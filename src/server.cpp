@@ -104,7 +104,7 @@ int main(int argc, char **argv) try {
           if (!(s >> i.keys >> i.yaw >> i.pitch >> action >> i.slot) ||
               !(abs(i.yaw) < 1e6 && abs(i.pitch) <= 1.56) ||
               !validAction(action) || i.keys < 0 || i.keys > Move::All ||
-              i.slot < 1 || (!material(i.slot) && !machine(i.slot))) {
+              i.slot < 1 || (!isMaterial(i.slot) && !isMachine(i.slot))) {
             ok = false;
             break;
           }
@@ -151,14 +151,14 @@ int main(int argc, char **argv) try {
           s << " " << x;
         msg += s.str() + "\n";
       }
-    if (g.w.faunaChanged || !g.w.dirty.empty() || !g.w.machineChanges.empty()) {
-      for (auto &[pos, b] : g.w.dirty)
+    if (g.w.faunaChanged || !g.w.pendingEdits.empty() || !g.w.machineChanges.empty()) {
+      for (auto &[pos, b] : g.w.pendingEdits)
         msg += edit(pos, b);
       for (auto p : g.w.machineChanges)
         if (g.w.machines.contains(p))
           msg += "M " + machineState(p, g.w.machines.at(p)) + "\n";
       db.save(g);
-      g.w.changed.clear();
+      g.w.staleChunks.clear();
     } else if (g.clock % 300 == 0 && !g.people.empty())
       db.save(g);
     if (g.clock % 3 == 0) {
@@ -174,7 +174,7 @@ int main(int argc, char **argv) try {
     if (g.clock % 600 == 0)
       erase_if(g.w.chunks, [&](auto &e) {
         for (auto &[id, p] : g.people) {
-          auto k = key(p.feet());
+          auto k = chunkOf(p.feet());
           if (abs(k[0] - e.first[0]) <= 2 && abs(k[1] - e.first[1]) <= 2)
             return false;
         }

@@ -40,9 +40,9 @@ int main() {
       factory.runFactory(t);
     CHECK(factory.machines.at(crate).stock >= 9);
     auto &p = again.people["test"];
-    p.operate(factory, crate, Action::Take);
+    p.operateMachine(factory, crate, Action::Take);
     CHECK(p.bag[Plate] >= 9 && factory.machines.at(crate).stock == 0);
-    p.operate(factory, crate, Action::Primary);
+    p.operateMachine(factory, crate, Action::Primary);
     db.save(again);
   }
   {

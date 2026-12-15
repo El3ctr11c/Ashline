@@ -28,7 +28,7 @@ int main() {
   CHECK(w.machines.size() == 1 && p.bag[Plate] == 0);
   p.in.action = Action::FireBlastOrb;
   p.step(w, game.people);
-  CHECK(w.machines.empty() && w.dirty.size() > 10 && w.get({0, 0, 0}) == Stone);
+  CHECK(w.machines.empty() && w.pendingEdits.size() > 10 && w.get({0, 0, 0}) == Stone);
   {
     Store db(":memory:", game, 73);
     db.save(game);
@@ -40,7 +40,7 @@ int main() {
   w.put(c, Battery);
   w.runFactory(0);
   CHECK(w.machines[c].charge == 0);
-  p.operate(w, b, Action::Use);
+  p.operateMachine(w, b, Action::Use);
   w.runFactory(60);
   CHECK(w.machines[c].charge == 10);
   w.runFactory(36000);
@@ -52,13 +52,13 @@ int main() {
   w.put(a, Wind);
   w.put(b, Logic);
   w.put(d, Timer);
-  p.operate(w, d, Action::Use);
+  p.operateMachine(w, d, Action::Use);
   w.runFactory(240);
   CHECK(w.machines[b].active && w.machines[c].charge > 10);
   w.runFactory(300);
   CHECK(!w.machines[b].active);
-  p.operate(w, b, Action::Rotate);
-  p.operate(w, b, Action::Rotate);
+  p.operateMachine(w, b, Action::Rotate);
+  p.operateMachine(w, b, Action::Rotate);
   w.runFactory(360);
   CHECK(w.machines[b].active);
   w.put(a, Pump);
@@ -69,7 +69,7 @@ int main() {
   CHECK(w.machines[c].charge == 24);
   w.put(b, Air);
   p.flask = 0;
-  p.operate(w, c, Action::Use);
+  p.operateMachine(w, c, Action::Use);
   w.runFactory(60);
   CHECK(p.flask == 3 && w.machines[c].charge == 21);
   w.put(a, Stone);

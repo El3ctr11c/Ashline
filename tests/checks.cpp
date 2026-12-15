@@ -7,12 +7,12 @@
 int main() {
   Game g;
   auto &w = g.w;
-  CHECK(divN(-1) == -1 && divN(-16) == -1 && divN(-17) == -2);
+  CHECK(chunkCoord(-1) == -1 && chunkCoord(-16) == -1 && chunkCoord(-17) == -2);
   CHECK(w.generate({-1, 0}) == w.generate({-1, 0}));
   {
     World field;
     field.put({0, 18, 0}, Air);
-    CHECK(field.changed.contains(Key{-1, -1}));
+    CHECK(field.staleChunks.contains(ChunkKey{-1, -1}));
     CHECK(density(field, {.5, 18.5, .5}) < 0);
     CHECK(density(field, {.5, 17.5, .5}) > 0);
     // Verify actual shared edges and agreement between the collision field

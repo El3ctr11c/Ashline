@@ -124,7 +124,7 @@ Store::Store(string file, Game &g, int seed) {
           &g.w, nullptr))
     throw runtime_error("Invalid animal state");
   for (auto &[pos, b] : g.w.edits)
-    if (machine(b) && !g.w.machines.contains(pos))
+    if (isMachine(b) && !g.w.machines.contains(pos))
       throw runtime_error("Missing machine state");
     else if (b == Sprout || b == Young)
       g.w.growing.insert(pos);
@@ -155,7 +155,7 @@ void Store::save(Game &g) {
   sql("BEGIN IMMEDIATE");
   sql("REPLACE INTO fleet VALUES(1,'" + fleetState(g.w) + "')");
   sql("UPDATE meta SET t=" + to_string(g.clock));
-  for (auto &[pos, b] : g.w.dirty) {
+  for (auto &[pos, b] : g.w.pendingEdits) {
     auto [x, y, z] = pos;
     sql("REPLACE INTO edits VALUES(" + to_string(x) + "," + to_string(y) + "," +
         to_string(z) + "," + to_string(b) + ")");
@@ -181,7 +181,7 @@ void Store::save(Game &g) {
     sql("REPLACE INTO fauna VALUES(1,'" + wildlifeState(g.w) + "')");
   sql("COMMIT");
   g.w.faunaChanged = false;
-  g.w.dirty.clear();
+  g.w.pendingEdits.clear();
   g.w.machineChanges.clear();
 }
 
@@ -205,9 +205,9 @@ bool readMachine(istream &s, World &w) {
   if (!(s >> p[0] >> p[1] >> p[2] >> m.type >> m.dir >> m.input >> m.item >>
         m.stock >> m.charge >> m.active))
     return false;
-  if (!machine(m.type) || w.get(p) != m.type || m.dir < 0 || m.dir > 3 ||
+  if (!isMachine(m.type) || w.get(p) != m.type || m.dir < 0 || m.dir > 3 ||
       m.input < 0 || m.input > 16 || m.stock < 0 || m.stock > 64 ||
-      (m.stock && !material(m.item)) || m.charge < 0 || m.charge > 120)
+      (m.stock && !isMaterial(m.item)) || m.charge < 0 || m.charge > 120)
     return false;
   if (!s.eof()) {
     int n;

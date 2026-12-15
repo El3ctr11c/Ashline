@@ -38,21 +38,21 @@ static GLuint cloudMap() {
   static GLuint tex = 0;
   if (tex)
     return tex;
-  constexpr int N = 256;
-  vector<unsigned char> bytes(N * N * 4);
-  for (int j = 0; j < N; j++)
-    for (int i = 0; i < N; i++) {
+  constexpr int Size = 256; // texture width and height
+  vector<unsigned char> bytes(Size * Size * 4);
+  for (int j = 0; j < Size; j++)
+    for (int i = 0; i < Size; i++) {
       double n = 0;
       for (int k = 8; k <= 128; k *= 2)
-        n += noise(double(i * k) / N, double(j * k) / N, k) * 4. / k;
-      auto pix = bytes.data() + (i + j * N) * 4;
+        n += noise(double(i * k) / Size, double(j * k) / Size, k) * 4. / k;
+      auto pix = bytes.data() + (i + j * Size) * 4;
       double shade = clamp(.95 - 1.35 * (n - .57), .57, 1.);
       pix[0] = pix[1] = pix[2] = int(255 * shade);
       pix[3] = int(255 * smooth(clamp((n - .445) * 4.5, 0., 1.)));
     }
   glGenTextures(1, &tex);
   glBindTexture(GL_TEXTURE_2D, tex);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, N, N, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, Size, Size, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                bytes.data());
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);

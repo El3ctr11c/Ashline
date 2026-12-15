@@ -13,7 +13,7 @@ int Player::gatePin(Cell gate) const {
     return -1;
   return v < .5 ? 0 : 1;
 }
-void Player::wire(World &w, Action action) {
+void Player::wiringAction(World &w, Action action) {
   // Cancelling, or right-clicking while holding a lead, drops the lead.
   if (action == Action::WireCancel ||
       (action == Action::WireDisconnect && lead[1] >= 0)) {
@@ -28,8 +28,8 @@ void Player::wire(World &w, Action action) {
   }
   auto &m = w.machines.at(p);
   if (action == Action::WireUse || action == Action::WireRotate) {
-    if (outputPin(m.type)) {
-      operate(w, p, action == Action::WireUse ? Action::Use : Action::Rotate);
+    if (hasOutputPin(m.type)) {
+      operateMachine(w, p, action == Action::WireUse ? Action::Use : Action::Rotate);
       emit(Cue::Click, p);
       feedback = 0;
     } else
@@ -54,7 +54,7 @@ void Player::wire(World &w, Action action) {
     return;
   }
   if (lead[1] < 0) {
-    if (!outputPin(m.type)) {
+    if (!hasOutputPin(m.type)) {
       feedback = 4;
       return;
     }
@@ -63,12 +63,12 @@ void Player::wire(World &w, Action action) {
     emit(Cue::Click, p);
     return;
   }
-  if (!w.machines.contains(lead) || !outputPin(w.get(lead))) {
+  if (!w.machines.contains(lead) || !hasOutputPin(w.get(lead))) {
     feedback = 4;
     lead = noPin;
     return;
   }
-  if (!inputPin(m.type)) {
+  if (!hasInputPin(m.type)) {
     feedback = 5;
     return;
   }

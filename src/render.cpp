@@ -49,7 +49,7 @@ static void textures() {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
   }
 }
-static void landscape(World &w, Key k) {
+static void landscape(World &w, ChunkKey k) {
   auto faces = surface(w, k);
   if (w.biomes)
     for (auto &t : faces) {
@@ -180,12 +180,12 @@ static void prop(double x, double y, double z, int b) {
 }
 
 // Tapered, uneven conifer boughs and bark, built from the saved tree cells.
-static void vegetation(World &w, Key k) {
-  for (int x = N * k[0]; x < N * (k[0] + 1); x++)
-    for (int z = N * k[1]; z < N * (k[1] + 1); z++) {
-      for (int y = 1; y < H; y++) {
+static void vegetation(World &w, ChunkKey k) {
+  for (int x = ChunkSize * k[0]; x < ChunkSize * (k[0] + 1); x++)
+    for (int z = ChunkSize * k[1]; z < ChunkSize * (k[1] + 1); z++) {
+      for (int y = 1; y < WorldHeight; y++) {
         int b = w.get({x, y, z});
-        if (crop(b) || b == Pump) {
+        if (isCrop(b) || b == Pump) {
           double floorY = y;
           for (int i = 0; i < 5; i++)
             floorY += clamp(density(w, {x + .5, floorY, z + .5}), -.25, .25);
@@ -229,8 +229,8 @@ static void vegetation(World &w, Key k) {
   mt19937 rng((unsigned)k[0] * 7757u + (unsigned)k[1] * 449u);
   glBegin(GL_TRIANGLES);
   for (int i = 0; i < 290; i++) {
-    double x = k[0] * N + (rng() % 1600) * .01,
-           z = k[1] * N + (rng() % 1600) * .01;
+    double x = k[0] * ChunkSize + (rng() % 1600) * .01,
+           z = k[1] * ChunkSize + (rng() % 1600) * .01;
     int h = w.height(floor(x), floor(z));
     if (w.get({int(floor(x)), h, int(floor(z))}) != Grass)
       continue;
@@ -253,7 +253,7 @@ static void vegetation(World &w, Key k) {
   glEnable(GL_TEXTURE_2D);
 }
 
-static GLuint compileChunk(World &w, Key k) {
+static GLuint compileChunk(World &w, ChunkKey k) {
   auto quads = mesh(w, k);
   sort(quads.begin(), quads.end(),
        [](auto &a, auto &b) { return a.block < b.block; });
@@ -747,16 +747,16 @@ static void machinery(World &w, Player &p, int clock) {
   }
 }
 static string machineInfo(const Machine &m) {
-  string s = names[m.type];
+  string s = blockNames[m.type];
   s += m.active == 0 ? " / OFF" : m.active == 1 ? " / RUN" : " / GRID";
   if (m.type >= Door)
-    return names[m.type];
+    return blockNames[m.type];
   if (!m.sources.empty() && !m.enabled && m.type != Lamp && m.type != Logic)
-    return string(names[m.type]) + " / PAUSED BY WIRE";
+    return string(blockNames[m.type]) + " / PAUSED BY WIRE";
   if (m.type == Lamp)
     return m.active ? "LAMP ON" : "LAMP OFF";
   if (m.type == Slab || m.type == Ramp)
-    return names[m.type];
+    return blockNames[m.type];
   if (m.type == Wind || m.type == Solar)
     s += " / " + to_string(m.charge) + " POWER";
   if (m.type == Tank)
@@ -778,7 +778,7 @@ static string machineInfo(const Machine &m) {
   if (m.type == Furnace || m.type == Press)
     s += " / IN " + to_string(m.input);
   if (m.stock)
-    s += " / " + to_string(m.stock) + " " + names[m.item];
+    s += " / " + to_string(m.stock) + " " + blockNames[m.item];
   return s;
 }
 static Point socketPoint(Cell p, bool output, int pin = -1) {
@@ -791,7 +791,7 @@ static void wires(World &w, const Player &p, int clock, bool editing) {
     if (abs(p.x - at[0]) > 40 || abs(p.z - at[2]) > 40)
       continue;
     for (bool out : {false, true}) {
-      if (!(out ? outputPin(m.type) : inputPin(m.type)))
+      if (!(out ? hasOutputPin(m.type) : hasInputPin(m.type)))
         continue;
       bool dual = !out && m.type == Logic;
       for (int idx = 0; idx < (dual ? 2 : 1); idx++) {
@@ -851,7 +851,7 @@ static void deviceTags(World &w, const Player &p, int cx, int cy) {
   const double cs = cos(p.in.yaw), sn = sin(p.in.yaw), cp = cos(p.in.pitch),
                sp = sin(p.in.pitch);
   for (const auto &[loc, m] : w.machines) {
-    if (!outputPin(m.type) && !inputPin(m.type))
+    if (!hasOutputPin(m.type) && !hasInputPin(m.type))
       continue;
     double x = loc[0] + .5 - p.x, y = loc[1] + 1.36 - p.y - 1.6,
            z = loc[2] + .5 - p.z;
@@ -864,7 +864,7 @@ static void deviceTags(World &w, const Player &p, int cx, int cy) {
     if (u < 75 || u > 2 * cx - 75 || v < 34 || v > 2 * cy - 165 ||
         (u < 330 && v < 205))
       continue;
-    string text = names[m.type];
+    string text = blockNames[m.type];
     if (m.type == Logic)
       text = array{"AND", "OR", "NOT"}[m.dir % 3];
     if (m.type == Switch || m.type == Lamp)
@@ -884,11 +884,11 @@ static void deviceTags(World &w, const Player &p, int cx, int cy) {
         rect(sx - 27, sy - 10, 18, 19, 0x112127);
         label(sx - 23, sy - 8, idx ? "B" : "A", idx ? 0xff9966 : 0xffca4c);
       }
-    } else if (inputPin(m.type)) {
+    } else if (hasInputPin(m.type)) {
       rect(u - 34, v, 34, 14, 0x183135, .96);
       label(u - 23, v + 3, "IN", 0xffba57, 1);
     }
-    if (outputPin(m.type)) {
+    if (hasOutputPin(m.type)) {
       rect(u, v, 34, 14, 0x183135, .96);
       label(u + 8, v + 3, "OUT", 0x64edfa, 1);
     }
@@ -933,7 +933,7 @@ static void wirePanel(World &w, const Player &p, int cx, int cy, int height,
             state = w.machines.at(m.sources[k]).active ? "ON" : "OFF";
         line += string(idx ? " / B " : " / A ") + state;
       }
-    } else if (inputPin(m.type))
+    } else if (hasInputPin(m.type))
       line += " / IN " + to_string(m.sources.size()) + "/" +
               to_string(m.type == Logic ? 2 : 1);
     int l = int(line.size()) * 6;
@@ -970,7 +970,7 @@ static void inventory(const Player &p, int selected, int width, int height) {
          b < Ingot    ? palette[b]
          : b == Ingot ? 0xdad1bb
                       : 0x829aa5);
-    label(50, y, to_string(++i) + "  " + names[b],
+    label(50, y, to_string(++i) + "  " + blockNames[b],
           p.in.slot == b ? gold : cream);
     label(212, y, to_string(p.bag[b]), green);
   }
@@ -986,19 +986,19 @@ static void inventory(const Player &p, int selected, int width, int height) {
                                             : Crate + 1);
        b++) {
     int y = 114 + 27 * (b - first);
-    auto r = plans[b - Generator];
-    int kits = min(p.bag[r.first] / r.n, p.bag[r.second] / r.m);
+    auto r = recipes[b - Generator];
+    int kits = min(p.bag[r.firstItem] / r.firstCount, p.bag[r.secondItem] / r.secondCount);
     if (b == selected) {
       rect(306, y - 6, 570, 26, 0x34423d);
       rect(306, y - 6, 4, 26, gold);
     }
     rect(322, y, 14, 14, finishes[b - Generator]);
-    label(349, y, names[b], b == selected ? gold : cream);
+    label(349, y, blockNames[b], b == selected ? gold : cream);
     label(514, y, cost(b), kits ? cream : dim);
     label(798, y, p.creative ? "FREE" : to_string(kits),
           (kits || p.creative) ? green : dim);
   }
-  label(320, 391, plans[selected - Generator].description, gold);
+  label(320, 391, recipes[selected - Generator].description, gold);
   label(320, 419, "ARROWS PAGE/ROW  ENTER EQUIP  RMB BUILD", cream);
   rect(22, 452, 856, 1, 0x34494b);
   label(24, 467, "E LOAD    T TAKE    Q TURN BELT    M MUTE    N NEXT TRACK",
@@ -1137,7 +1137,7 @@ static bool reduced = false;
 void setWeather(bool low){ reduced=low; }
 void draw(Game &g, string id, int width, int height, bool help, int menu,
           Tool tool, bool titleView, const Frontend *panel) {
-  static map<Key, GLuint> lists;
+  static map<ChunkKey, GLuint> lists;
   static bool selecting = false;
   // Leaving the title view: rebuild every chunk for the new world.
   if (selecting && !titleView) {
@@ -1150,23 +1150,23 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
     textures();
   auto &w = g.w;
   auto &p = g.people.at(id);
-  Key center = key(p.feet());
+  ChunkKey center = chunkOf(p.feet());
   erase_if(lists, [&](auto &e) {
     auto k = e.first;
-    if (w.changed.contains(k) || abs(k[0] - center[0]) > 4 ||
+    if (w.staleChunks.contains(k) || abs(k[0] - center[0]) > 4 ||
         abs(k[1] - center[1]) > 4) {
       glDeleteLists(e.second, 1);
       return true;
     }
     return false;
   });
-  w.changed.clear();
-  w.trim(center, 5);
+  w.staleChunks.clear();
+  w.unloadFarChunks(center, 5);
   int budget = 3;
   for (int r = 0; r <= 4 && budget; r++)
     for (int i = -r; i <= r && budget; i++)
       for (int j = -r; j <= r && budget; j++) {
-        Key k{center[0] + i, center[1] + j};
+        ChunkKey k{center[0] + i, center[1] + j};
         if (!lists.contains(k)) {
           lists[k] = compileChunk(w, k);
           budget--;
@@ -1251,7 +1251,7 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
                                       tool == Tool::Wiring ? 9
                                       : tool != Tool::None || titleView ? 32
                                                  : 5);
-  if (found && !natural(w.get(hit)) && w.get(hit) != Log &&
+  if (found && !isNatural(w.get(hit)) && w.get(hit) != Log &&
       w.get(hit) != Needle && w.get(hit) < Sprout) {
     glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
     box(hit[0] - .004, hit[1] - .004, hit[2] - .004, 1.008, 1.008, 0xffdb89);
@@ -1401,7 +1401,7 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
           cream);
   } else if (found) {
     int type = w.get(hit);
-    string n = names[type];
+    string n = blockNames[type];
     if (type == Pump)
       n = "E  DRINK + REFILL";
     if (type == Berry)
@@ -1411,7 +1411,7 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
           : p.seeds == 0 ? "NEED SEEDS / P PUMP"
           : p.flask == 0 ? "NEED WATER / P PUMP"
                          : "G  PLANT / P  PUMP";
-    if (machine(type)) {
+    if (isMachine(type)) {
       n = machineInfo(w.machines.at(hit));
       string hints = type == Door        ? "E OPEN/CLOSE Q ROTATE"
                      : type == Glass     ? "Q ROTATE"
@@ -1471,7 +1471,7 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
     rect(l, t, 69, 3, active ? gold : 0x61716b);
     rect(l + 8, t + 11, 18, 18, palette[b]);
     label(l + 35, t + 13, to_string(p.bag[b]), cream);
-    label(l + 6, t + 41, names[b], active ? gold : cream);
+    label(l + 6, t + 41, blockNames[b], active ? gold : cream);
     label(l + 6, t + 59, to_string(i), cream, 1);
   }
   if (tool != Tool::None) {
@@ -1484,11 +1484,11 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
           : tool == Tool::Nova        ? "NOVA / 1-7 UNEQUIP"
                        : "BLAST ORB / 1-7 UNEQUIP",
           gold);
-  } else if (machine(p.in.slot) || p.in.slot >= Ingot) {
-    string n = names[p.in.slot];
-    if (machine(p.in.slot) && p.creative)
+  } else if (isMachine(p.in.slot) || p.in.slot >= Ingot) {
+    string n = blockNames[p.in.slot];
+    if (isMachine(p.in.slot) && p.creative)
       n += " / RMB BUILD FREE";
-    else if (machine(p.in.slot))
+    else if (isMachine(p.in.slot))
       n += (p.affordable(p.in.slot) ? " / RMB BUILD / " : " / NEED / ") +
            cost(p.in.slot);
     else

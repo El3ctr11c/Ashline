@@ -8,10 +8,22 @@
 #include <vector>
 using namespace std;
 #include "input.hpp"
-constexpr int N = 16, H = 64;
-using Cell = array<int, 3>;
-using Key = array<int, 2>;
-using Chunk = array<unsigned char, N * N * H>;
+
+// ---------------------------------------------------------------------------
+// The block grid
+// ---------------------------------------------------------------------------
+// The world is a grid of 1 m cells, ChunkSize x ChunkSize columns per chunk
+// and WorldHeight cells tall. Chunks are the unit of generation, streaming
+// and meshing; each is identified by its ChunkKey {chunk x, chunk z}.
+constexpr int ChunkSize = 16, WorldHeight = 64;
+static_assert((ChunkSize & (ChunkSize - 1)) == 0, "ChunkSize must be a power of two");
+using Cell = array<int, 3>;     // integer world position {x, y, z}
+using ChunkKey = array<int, 2>; // {x / ChunkSize, z / ChunkSize}, rounded down
+// Block ids of one generated chunk, indexed (y * ChunkSize + z) * ChunkSize + x.
+using Chunk = array<unsigned char, ChunkSize * ChunkSize * WorldHeight>;
+
+// Every kind of cell. The numeric ids are stored in saves and sent over the
+// network, so never reorder them; only append before Count.
 enum Block {
   Air,
   Earth,
@@ -53,24 +65,33 @@ enum Block {
   Bench,
   Count
 };
-inline const char *names[] = {
+inline const char *blockNames[] = {
     "AIR",       "SOIL",  "ROCK",    "LOG",    "PLANK",   "BRICK",   "IRON",
     "TURF",      "PINE",  "SAND",    "SPROUT", "GROWING", "BERRIES", "PUMP",
     "GENERATOR", "CABLE", "BATTERY", "DRILL",  "FURNACE", "BELT",    "PRESS",
     "CRATE",     "INGOT", "PLATE",   "SOLAR",  "WIND",    "SWITCH",  "LOGIC",
     "SEQUENCER", "PIPE",  "TANK",    "RAMP",   "SLAB",    "LAMP",    "DOOR",
     "WINDOW",    "BENCH"};
-inline int divN(int i) { return (i < 0 ? i - N + 1 : i) / N; }
-inline Key key(Cell p) { return {divN(p[0]), divN(p[2])}; }
-inline bool crop(int b) { return b >= Sprout && b <= Berry; }
-inline bool machine(int b) {
+// Which chunk a coordinate falls in. C++ integer division rounds toward
+// zero, so -1 / 16 == 0; we need floor division so that -1 is in chunk -1.
+inline int chunkCoord(int i) {
+  return (i < 0 ? i - ChunkSize + 1 : i) / ChunkSize;
+}
+inline ChunkKey chunkOf(Cell p) { return {chunkCoord(p[0]), chunkCoord(p[2])}; }
+
+// Block categories.
+inline bool isCrop(int b) { return b >= Sprout && b <= Berry; }
+inline bool isMachine(int b) {
   return (b >= Generator && b <= Crate) || (b >= Solar && b < Count);
 }
-inline bool material(int b) {
+inline bool isMaterial(int b) {
   return (b >= Earth && b <= Ore) || b == Sand || b == Ingot || b == Plate;
 }
-inline bool outputPin(int b) { return b == Switch || b == Timer || b == Logic; }
-inline bool inputPin(int b) {
+// Signal wiring: which blocks can send, and which can receive, a signal.
+inline bool hasOutputPin(int b) {
+  return b == Switch || b == Timer || b == Logic;
+}
+inline bool hasInputPin(int b) {
   return b == Logic || b == Lamp || b == Drill || b == Belt || b == Furnace ||
          b == Press || b == Generator;
 }
@@ -90,12 +111,15 @@ struct Machine {
   }
   bool operator==(const Machine &) const = default;
 };
+// What it costs to build a machine: firstCount x firstItem plus
+// secondCount x secondItem. recipes[type - Generator] is the recipe for
+// machine `type` (defined in factory.cpp).
 struct Recipe {
-  int first, n, second, m;
+  int firstItem, firstCount, secondItem, secondCount;
   const char *description;
 };
-extern const Recipe plans[Count - Generator];
-string cost(int type);
+extern const Recipe recipes[Count - Generator];
+string cost(int type); // e.g. "4 ROCK + 2 IRON", for the HUD
 using Point = array<double, 3>;
 struct Animal {
   Cell id;
@@ -197,16 +221,22 @@ struct World {
   void workshop();
   set<Cell> growing;
   void grow(int clock);
+
+  // --- Block storage ------------------------------------------------------
+  // A cell's block is its entry in `edits` if a player changed it, otherwise
+  // whatever generate() produced from the seed. Only edits are saved, so a
+  // save file stays small no matter how far players explore.
   int seed = 73;
-  map<Key, Chunk> chunks;
-  map<Cell, int> edits, dirty;
-  set<Key> changed;
-  double relief(int x, int z) const;
-  int height(int x, int z) const;
-  Chunk generate(Key k) const;
-  int get(Cell p);
-  void put(Cell p, int b);
-  void trim(Key center, int radius);
+  map<ChunkKey, Chunk> chunks; // generated chunks currently in memory
+  map<Cell, int> edits;        // every player change since the world began
+  map<Cell, int> pendingEdits; // edits not yet saved / sent to clients
+  set<ChunkKey> staleChunks;   // chunks whose mesh must be rebuilt
+  double relief(int x, int z) const; // smooth ground height (non-integer)
+  int height(int x, int z) const;    // relief rounded: the top solid cell
+  Chunk generate(ChunkKey k) const;  // the seed's original blocks
+  int get(Cell p);                   // block at p (generates chunk if needed)
+  void put(Cell p, int b);           // change a block and record the edit
+  void unloadFarChunks(ChunkKey center, int radius);
 };
 struct Player {
   int helm = -1;
@@ -218,10 +248,10 @@ struct Player {
   array<int, Items> bag{};
   Cell lead = noPin;
   int feedback = 0;
-  void wire(World &w, Action action);
+  void wiringAction(World &w, Action action);
   int gatePin(Cell gate) const;
   bool affordable(int type) const;
-  void operate(World &w, Cell p, Action action);
+  void operateMachine(World &w, Cell p, Action action);
   double health = 100, food = 78, water = 72, energy = 100;
   int meat = 0, meals = 0;
   bool findAnimal(World &w, double range, Animal &out) const;
@@ -238,10 +268,10 @@ struct Player {
     impact = point;
     serial = (serial + 1) % 1000000;
   }
-  void arcade(World &w, Action weapon);
+  void weaponAction(World &w, Action weapon);
   void metabolism();
   void respawn(World &w);
-  void interact(World &w, Action action, Cell hit,
+  void survivalAction(World &w, Action action, Cell hit,
                 const map<string, Player> &people);
   Input in;
   int cooldown = 0;
@@ -258,11 +288,11 @@ struct Quad {
   int block, side;
 };
 // Faces of manufactured blocks (bricks, planks, machines) in one chunk.
-vector<Quad> mesh(World &w, Key k);
+vector<Quad> mesh(World &w, ChunkKey k);
 
 // Natural blocks (soil, rock, sand, ore) are drawn as one smooth surface
 // (see terrain.hpp). Everything else is a grid-snapped cube from mesh().
-inline bool natural(int b) {
+inline bool isNatural(int b) {
   return b == Grass || b == Earth || b == Sand || b == Stone || b == Ore;
 }
 
@@ -317,7 +347,4 @@ inline double riverCenter(double z) {
 }
 inline double riverWidth(double z) {
   return 4 + 8 * pow(.5 + .5 * cos((z + 36) * .046), 8);
-}
-inline double bank(double x, double z) {
-  return abs(remainder(x - riverCenter(z), 144.)) - riverWidth(z);
 }

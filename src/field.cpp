@@ -45,8 +45,8 @@ static bool clearPath(World &w, Point a, Point b) {
       c[k] = floor(p[k]);
     }
     int v = w.get(c);
-    if (natural(v) ? density(w, p) > 0
-                   : v && !crop(v) && v != Needle &&
+    if (isNatural(v) ? density(w, p) > 0
+                   : v && !isCrop(v) && v != Needle &&
                          !(v == Door && w.machines.at(c).charge))
       return false;
   }

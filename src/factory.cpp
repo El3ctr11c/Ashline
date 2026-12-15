@@ -1,6 +1,6 @@
 #include "world.hpp"
 #include <utility>
-const Recipe plans[] = {{Stone, 4, Ore, 2, "LOG TO 60 POWER"},
+const Recipe recipes[] = {{Stone, 4, Ore, 2, "LOG TO 60 POWER"},
                         {Board, 1, Ore, 1, "LINK POWER GRIDS"},
                         {Plate, 1, Ore, 2, "STORE 120 POWER"},
                         {Ingot, 2, Stone, 4, "EXTRACT ORE BELOW"},
@@ -24,23 +24,23 @@ const Recipe plans[] = {{Stone, 4, Ore, 2, "LOG TO 60 POWER"},
                         {Sand, 2, Board, 1, "WINDOW / Q ROTATE"},
                         {Board, 3, Stone, 1, "E REST AND RECOVER STAMINA"}};
 string cost(int type) {
-  auto r = plans[type - Generator];
-  return to_string(r.n) + " " + names[r.first] + " + " + to_string(r.m) + " " +
-         names[r.second];
+  auto r = recipes[type - Generator];
+  return to_string(r.firstCount) + " " + blockNames[r.firstItem] + " + " + to_string(r.secondCount) + " " +
+         blockNames[r.secondItem];
 }
 bool Player::affordable(int type) const {
-  if (!machine(type))
+  if (!isMachine(type))
     return false;
   if (creative)
     return true;
-  auto r = plans[type - Generator];
-  return bag[r.first] >= r.n && bag[r.second] >= r.m;
+  auto r = recipes[type - Generator];
+  return bag[r.firstItem] >= r.firstCount && bag[r.secondItem] >= r.secondCount;
 }
 static int feed(int b) {
   return b == Generator ? Log : b == Furnace ? Ore : b == Press ? Ingot : Air;
 }
 static bool insertItem(Machine &m, int item) {
-  if (!material(item))
+  if (!isMaterial(item))
     return false;
   if (m.type == Crate || m.type == Belt) {
     if (m.stock >= (m.type == Crate ? 64 : 1) || (m.stock && m.item != item))
@@ -54,7 +54,7 @@ static bool insertItem(Machine &m, int item) {
   m.input++;
   return true;
 }
-void Player::operate(World &w, Cell p, Action action) {
+void Player::operateMachine(World &w, Cell p, Action action) {
   auto &m = w.machines.at(p);
   if (action == Action::Primary && creative) {
     w.put(p, Air);
@@ -79,9 +79,9 @@ void Player::operate(World &w, Cell p, Action action) {
   if (action == Action::Rotate && m.type == Logic)
     m.dir = (m.dir + 1) % 3;
   if (action == Action::Primary) { // dismantle: refund the build cost
-    auto r = plans[m.type - Generator];
-    bag[r.first] += r.n;
-    bag[r.second] += r.m;
+    auto r = recipes[m.type - Generator];
+    bag[r.firstItem] += r.firstCount;
+    bag[r.secondItem] += r.secondCount;
     if (m.stock)
       bag[m.item] += m.stock;
     if (m.input)
@@ -94,7 +94,7 @@ void Player::operate(World &w, Cell p, Action action) {
     m.dir = (m.dir + 1) % 4;
   if (action == Action::Use) {
     int item = m.type == Crate ? in.slot : feed(m.type);
-    if (material(item) && (creative || bag[item]) && insertItem(m, item) &&
+    if (isMaterial(item) && (creative || bag[item]) && insertItem(m, item) &&
         !creative)
       bag[item]--;
   }
@@ -310,7 +310,7 @@ void World::utilities(int clock) {
     auto original = m;
     if (m.type == Solar || m.type == Wind) {
       bool sky = true;
-      for (int y = p[1] + 1; y < H && sky; y++)
+      for (int y = p[1] + 1; y < WorldHeight && sky; y++)
         sky = get({p[0], y, p[2]}) == Air;
       m.charge =
           !sky ? 0

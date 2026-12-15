@@ -61,7 +61,7 @@ void Player::respawn(World &w) {
   rest = 0;
 }
 
-void Player::interact(World &w, Action action, Cell p,
+void Player::survivalAction(World &w, Action action, Cell p,
                       const map<string, Player> &people) {
   int b = w.get(p);
   if (action == Action::Use) {
@@ -79,7 +79,7 @@ void Player::interact(World &w, Action action, Cell p,
   if (b != Grass && b != Earth)
     return;
   p[1]++;
-  if (p[1] >= H || w.get(p))
+  if (p[1] >= WorldHeight || w.get(p))
     return;
   if (action == Action::Plant && (creative || (seeds && flask))) {
     if (!creative) {

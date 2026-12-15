@@ -299,7 +299,7 @@ int main(int argc, char **argv) try {
         if (k == SDLK_I || k == SDLK_TAB) {
           effects.cue(Cue::Click);
           tool = Tool::None;
-          menu = menu ? 0 : machine(in.slot) ? in.slot : Generator;
+          menu = menu ? 0 : isMachine(in.slot) ? in.slot : Generator;
           in.action = Action::None;
           continue;
         }
@@ -395,7 +395,7 @@ int main(int argc, char **argv) try {
           if (!(s >> p[0] >> p[1] >> p[2] >> b) || b < 0 || b >= Count)
             throw runtime_error("Invalid edit");
           g.w.put(p, b);
-          g.w.dirty.clear();
+          g.w.pendingEdits.clear();
         }
         if (type == 'M' && !readMachine(s, g.w))
           throw runtime_error("Invalid factory state");
@@ -490,7 +490,7 @@ int main(int argc, char **argv) try {
       // click, and wiring only reacts to clicks.
       if (!menu && in.action == Action::None && tool != Tool::Wiring)
         in.action = buttons & SDL_BUTTON_LMASK ? Action::Primary
-                    : (buttons & SDL_BUTTON_RMASK) && !machine(in.slot)
+                    : (buttons & SDL_BUTTON_RMASK) && !isMachine(in.slot)
                         ? Action::Place
                         : Action::None;
       // The held tool changes what the generic actions mean.

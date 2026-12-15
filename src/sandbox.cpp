@@ -27,7 +27,7 @@ void World::checkSupport(Cell removed) {
           }
           if (checked.insert(q).second)
             island.push_back(q);
-        } else if (j == 2 && (natural(b) || b == Log || machine(b))) {
+        } else if (j == 2 && (isNatural(b) || b == Log || isMachine(b))) {
           supported = true;
           break;
         }
@@ -40,7 +40,7 @@ void World::checkSupport(Cell removed) {
 }
 
 // Creative effects share terrain edits with the sky events.
-void Player::arcade(World &w, Action weapon) {
+void Player::weaponAction(World &w, Action weapon) {
   Cue cue = weapon == Action::FirePulse  ? Cue::Pulse
             : weapon == Action::FireNova ? Cue::Nova
                                          : Cue::Blast;
@@ -69,14 +69,14 @@ void World::blast(Cell hit, int r) {
     for (int y = -r; y <= r; y++)
       for (int z = -r; z <= r; z++) {
         Cell q{hit[0] + x, hit[1] + y, hit[2] + z};
-        if (q[1] < 1 || q[1] >= H || x * x + y * y + z * z > r * r || !w.get(q))
+        if (q[1] < 1 || q[1] >= WorldHeight || x * x + y * y + z * z > r * r || !w.get(q))
           continue;
         w.put(q, Air);
         removed.push_back(q);
       }
   for (auto q : removed) {
     Cell above{q[0], q[1] + 1, q[2]};
-    if (crop(w.get(above)) || w.get(above) == Pump)
+    if (isCrop(w.get(above)) || w.get(above) == Pump)
       w.put(above, Air);
     w.checkSupport(q);
   }

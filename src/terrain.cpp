@@ -22,7 +22,7 @@ struct Sample {
 // Was this cell filled back in with natural terrain by a player?
 static bool filled(World &w, Cell p) {
   auto it = w.edits.find(p);
-  return it != w.edits.end() && natural(it->second);
+  return it != w.edits.end() && isNatural(it->second);
 }
 
 // The field value at the centre of cell p. `level` is World::relief() for
@@ -37,17 +37,17 @@ static bool filled(World &w, Cell p) {
 //    centre and a placed cell is always solid.
 static Sample sample(World &w, Cell p, double level) {
   int b = w.get(p);
-  double sign = natural(b) ? 1. : -1.;
+  double sign = isNatural(b) ? 1. : -1.;
   double d = level + .5 - p[1]; // > 0 when the centre is below the surface
   const bool edited =
-      w.edits.contains(p) && (p[1] <= round(level) || natural(b));
-  if (p[1] > 0 && p[1] < H - 1 && (d >= -.1 || edited)) {
+      w.edits.contains(p) && (p[1] <= round(level) || isNatural(b));
+  if (p[1] > 0 && p[1] < WorldHeight - 1 && (d >= -.1 || edited)) {
     int neighbors = 0;
     for (int axis = 0; axis < 3; axis++)
       for (int offset : {-1, 1}) {
         auto q = p;
         q[axis] += offset;
-        neighbors += natural(w.get(q));
+        neighbors += isNatural(w.get(q));
       }
     if (neighbors >= 2 && neighbors <= 4 &&
         (abs(d) > 2.95 || edited ||
@@ -161,27 +161,27 @@ static void polygonize(const Sample *cube, Cell order, vector<Triangle> &out) {
   }
 }
 
-vector<Triangle> surface(World &w, Key k) {
+vector<Triangle> surface(World &w, ChunkKey k) {
   // Sample the field once per cell centre: the chunk's 16 x 16 columns plus
   // one extra column on the +x and +z sides, so the last cubes are complete.
   // Each cube belongs to the chunk that owns its lowest corner, so
   // neighbouring chunks never draw the same triangle twice.
-  constexpr int S = N + 1;
-  vector<Sample> grid(S * S * (H + 1));
+  constexpr int S = ChunkSize + 1;
+  vector<Sample> grid(S * S * (WorldHeight + 1));
   auto at = [&](int x, int y, int z) -> Sample & {
-    return grid[(x * S + z) * (H + 1) + y];
+    return grid[(x * S + z) * (WorldHeight + 1) + y];
   };
   for (int x = 0; x < S; x++)
     for (int z = 0; z < S; z++) {
-      int X = x + k[0] * N, Z = z + k[1] * N;
+      int X = x + k[0] * ChunkSize, Z = z + k[1] * ChunkSize;
       double level = w.relief(X, Z);
-      for (int y = 0; y <= H; y++)
+      for (int y = 0; y <= WorldHeight; y++)
         at(x, y, z) = sample(w, {X, y, Z}, level);
     }
   vector<Triangle> out;
-  for (int x = 0; x < N; x++)
-    for (int z = 0; z < N; z++)
-      for (int y = 0; y < H; y++) {
+  for (int x = 0; x < ChunkSize; x++)
+    for (int z = 0; z < ChunkSize; z++)
+      for (int y = 0; y < WorldHeight; y++) {
         Sample cube[8];
         int count = 0;
         for (int i = 0; i < 8; i++) {

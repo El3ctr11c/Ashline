@@ -94,7 +94,7 @@ int main() {
   CHECK(guest.blocked(home));
   home.put({2, 19, -2}, Bench);
   guest.energy = 1;
-  guest.operate(home, {2, 19, -2}, Action::Use);
+  guest.operateMachine(home, {2, 19, -2}, Action::Use);
   CHECK(guest.energy == 100);
   World wet;
   Player swimmer;

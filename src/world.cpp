@@ -99,20 +99,20 @@ bool World::swimming(double x, double y, double z) const {
          bank(x, z) < .9;
 }
 bool World::sheltered(Cell p) {
-  for (p[1] += 2; p[1] < H; p[1]++)
+  for (p[1] += 2; p[1] < WorldHeight; p[1]++)
     if (get(p))
       return true;
   return false;
 }
-Chunk World::generate(Key k) const {
+Chunk World::generate(ChunkKey k) const {
   Chunk c{};
-  int X = k[0] * N, Z = k[1] * N;
+  int X = k[0] * ChunkSize, Z = k[1] * ChunkSize;
   auto set = [&](int x, int y, int z, int b) {
-    if (x >= 0 && x < N && z >= 0 && z < N && y >= 0 && y < H)
-      c[(y * N + z) * N + x] = b;
+    if (x >= 0 && x < ChunkSize && z >= 0 && z < ChunkSize && y >= 0 && y < WorldHeight)
+      c[(y * ChunkSize + z) * ChunkSize + x] = b;
   };
-  for (int z = 0; z < N; z++)
-    for (int x = 0; x < N; x++) {
+  for (int z = 0; z < ChunkSize; z++)
+    for (int x = 0; x < ChunkSize; x++) {
       int h = height(X + x, Z + z);
       auto zone = biome(X + x, Z + z);
       bool desert = zone == Biome::Desert;
@@ -135,8 +135,8 @@ Chunk World::generate(Key k) const {
                                                 : Ore);
       }
     }
-  for (int z = -2; z < N + 2; z++)
-    for (int x = -2; x < N + 2; x++) {
+  for (int z = -2; z < ChunkSize + 2; z++)
+    for (int x = -2; x < ChunkSize + 2; x++) {
       int a = X + x, b = Z + z;
       if (!(a == 4 && b == -5) &&
           (hypot(a, b) < 9 || hypot(a + 6, b + 14) < 9 ||
@@ -184,7 +184,7 @@ Chunk World::generate(Key k) const {
       for (int dx = -4; dx <= 4; dx++)
         for (int dz = -5; dz <= 5; dz++) {
           int x = cx + dx - X, z = cz + dz - Z;
-          if (x < 0 || z < 0 || x >= N || z >= N)
+          if (x < 0 || z < 0 || x >= ChunkSize || z >= ChunkSize)
             continue;
           for (int y = height(X + x, Z + z); y <= floorY; y++)
             set(x, y, z, Stone);
@@ -203,10 +203,10 @@ Chunk World::generate(Key k) const {
     }
   }
   // Resources sit above soil. Keep the starting trail clear.
-  for (int z = 0; z < N; z++)
-    for (int x = 0; x < N; x++) {
+  for (int z = 0; z < ChunkSize; z++)
+    for (int x = 0; x < ChunkSize; x++) {
       int a = X + x, b = Z + z, h = height(a, b);
-      if (c[(h * N + z) * N + x] != Grass || c[((h + 1) * N + z) * N + x])
+      if (c[(h * ChunkSize + z) * ChunkSize + x] != Grass || c[((h + 1) * ChunkSize + z) * ChunkSize + x])
         continue;
       unsigned roll = mix2(a, b, seed ^ 8191);
       if (a == -2 && b == -4)
@@ -226,17 +226,20 @@ int World::get(Cell p) {
   auto [x, y, z] = p;
   if (y < 0)
     return Stone;
-  if (y >= H)
+  if (y >= WorldHeight)
     return Air;
   if (auto it = edits.find(p); it != edits.end())
     return it->second;
-  auto k = key(p);
+  auto k = chunkOf(p);
   auto [it, fresh] = chunks.try_emplace(k);
   if (fresh)
     it->second = generate(k);
-  int b = it->second[(y * N + (z & 15)) * N + (x & 15)];
+  // x & (ChunkSize - 1) is x's position inside its chunk (0..15). Unlike
+  // x % ChunkSize it is never negative, because ChunkSize is a power of two.
+  int lx = x & (ChunkSize - 1), lz = z & (ChunkSize - 1);
+  int b = it->second[(y * ChunkSize + lz) * ChunkSize + lx];
   // Keep older excavations clear of newly generated resources.
-  if ((b == Pump || crop(b)) && edits.contains({x, y - 1, z}))
+  if ((b == Pump || isCrop(b)) && edits.contains({x, y - 1, z}))
     return Air;
   return b;
 }
@@ -251,21 +254,21 @@ void World::put(Cell p, int b) {
         machineChanges.insert(other);
       }
   }
-  if (machine(b)) {
+  if (isMachine(b)) {
     machines[p] = Machine{b};
     machineChanges.insert(p);
   } else if (machines.erase(p))
     machineChanges.insert(p);
-  edits[p] = dirty[p] = b;
+  edits[p] = pendingEdits[p] = b;
   if (b == Young || b == Sprout)
     growing.insert(p);
   else
     growing.erase(p);
   for (int i = -2; i <= 2; i++)
     for (int j = -2; j <= 2; j++)
-      changed.insert(key({p[0] + i, p[1], p[2] + j}));
+      staleChunks.insert(chunkOf({p[0] + i, p[1], p[2] + j}));
 }
-void World::trim(Key c, int r) {
+void World::unloadFarChunks(ChunkKey c, int r) {
   erase_if(chunks, [&](auto &e) {
     return abs(e.first[0] - c[0]) > r || abs(e.first[1] - c[1]) > r;
   });
@@ -297,7 +300,7 @@ bool Player::blocked(World &w) const {
         if (block == Ramp || block == Slab) {
           if (y + 1e-6 < j + shapeHeight(w, p, x, z))
             return true;
-        } else if (block && !natural(block) && block != Needle && !crop(block))
+        } else if (block && !isNatural(block) && block != Needle && !isCrop(block))
           return true;
       }
   for (double h : {.00001, .42, .88, 1.32, 1.79})
@@ -323,7 +326,7 @@ bool Player::target(World &w, Cell &hit, Cell &before, double reach) const {
       before = c == prev ? Cell{c[0], c[1] + 1, c[2]} : prev;
       return true;
     }
-    if (b && b != Ramp && b != Slab && !natural(b) && c != prev) {
+    if (b && b != Ramp && b != Slab && !isNatural(b) && c != prev) {
       hit = c;
       before = prev;
       return true;
@@ -340,7 +343,7 @@ bool Player::target(World &w, Cell &hit, Cell &before, double reach) const {
       hit = c;
       before = prev;
       density(w, point(t), &hit, &before);
-      if (!natural(w.get(hit)))
+      if (!isNatural(w.get(hit)))
         return false;
       // Prefer an adjacent free cell on the side facing the player.
       Cell best = before;
@@ -426,7 +429,7 @@ void Player::step(World &w, const map<string, Player> &people) {
   if (creative) {
     double old = y;
     y = clamp(y + .12 * (!!(m & Move::Up) - !!(m & Move::Down)), 1.,
-              double(H + 12));
+              double(WorldHeight + 12));
     if (blocked(w))
       y = old;
     vy = 0;
@@ -475,11 +478,11 @@ void Player::step(World &w, const map<string, Player> &people) {
     return;
   }
   if (a >= Action::WireConnect) { // wiring mode (wiring.cpp)
-    wire(w, a);
+    wiringAction(w, a);
     return;
   }
   if (a >= Action::FirePulse) { // creative weapons (sandbox.cpp)
-    arcade(w, a);
+    weaponAction(w, a);
     return;
   }
   // Mining and building wait out a short cooldown; Use and the rest don't.
@@ -528,7 +531,7 @@ void Player::step(World &w, const map<string, Player> &people) {
     w.checkSupport(p);
     emit(Cue::Break, p);
     Cell above{p[0], p[1] + 1, p[2]};
-    if (crop(w.get(above)) || w.get(above) == Pump)
+    if (isCrop(w.get(above)) || w.get(above) == Pump)
       w.put(above, Air);
     return;
   }
@@ -556,7 +559,7 @@ void Player::step(World &w, const map<string, Player> &people) {
     emit(Cue::Wood, p);
     return;
   }
-  if (machine(b) && (a == Action::Use || a == Action::Take ||
+  if (isMachine(b) && (a == Action::Use || a == Action::Take ||
                      a == Action::Rotate || a == Action::Primary)) {
     if (a == Action::Primary) {
       if (energy < 2)
@@ -564,12 +567,12 @@ void Player::step(World &w, const map<string, Player> &people) {
       energy -= 2;
       rest = 35;
     }
-    operate(w, p, a);
+    operateMachine(w, p, a);
     emit(a == Action::Primary ? Cue::Break : Cue::Click, p);
     return;
   }
   if (a >= Action::Use) { // pumps, berries, planting (survival.cpp)
-    interact(w, a, p, people);
+    survivalAction(w, a, p, people);
     emit(Cue::Click, p);
     return;
   }
@@ -579,7 +582,7 @@ void Player::step(World &w, const map<string, Player> &people) {
     energy -= 2;
     emit(b == Log || b == Board ? Cue::Wood : Cue::Break, p);
     rest = 35;
-    if (crop(b)) {
+    if (isCrop(b)) {
       if (b == Berry)
         berries += 3;
       seeds++;
@@ -593,7 +596,7 @@ void Player::step(World &w, const map<string, Player> &people) {
       return;
     }
     Cell above{p[0], p[1] + 1, p[2]};
-    if (crop(w.get(above)) || w.get(above) == Pump)
+    if (isCrop(w.get(above)) || w.get(above) == Pump)
       w.put(above, Air);
     if (b != Needle)
       bag[b == Grass ? Earth : b]++;
@@ -601,9 +604,9 @@ void Player::step(World &w, const map<string, Player> &people) {
     w.checkSupport(p);
   }
   if (a == Action::Place &&
-      ((material(slot) && slot <= Sand && (creative || bag[slot])) ||
+      ((isMaterial(slot) && slot <= Sand && (creative || bag[slot])) ||
        affordable(slot)) &&
-      q[1] > 0 && q[1] < H && !w.get(q) && !overlaps(q)) {
+      q[1] > 0 && q[1] < WorldHeight && !w.get(q) && !overlaps(q)) {
     for (auto &[id, other] : people)
       if (other.overlaps(q))
         return;
@@ -626,11 +629,11 @@ void Player::step(World &w, const map<string, Player> &people) {
     }
     w.put(q, slot);
     emit(Cue::Place, q);
-    if (machine(slot)) {
-      auto r = plans[slot - Generator];
+    if (isMachine(slot)) {
+      auto r = recipes[slot - Generator];
       if (!creative) {
-        bag[r.first] -= r.n;
-        bag[r.second] -= r.m;
+        bag[r.firstItem] -= r.firstCount;
+        bag[r.secondItem] -= r.secondCount;
       }
       w.machines[q].dir = (int(round(in.yaw / 1.57079632679)) % 4 + 4) % 4;
     } else if (!creative)
@@ -638,13 +641,13 @@ void Player::step(World &w, const map<string, Player> &people) {
   }
 }
 // Sweep each signed normal, merging maximal same-material rectangles.
-vector<Quad> mesh(World &w, Key k) {
+vector<Quad> mesh(World &w, ChunkKey k) {
   vector<Quad> out;
-  Cell base{k[0] * N, 0, k[1] * N}, size{N, H, N};
+  Cell base{k[0] * ChunkSize, 0, k[1] * ChunkSize}, size{ChunkSize, WorldHeight, ChunkSize};
   for (int d = 0; d < 3; d++)
     for (int sign : {1, -1}) {
       int u = (d + 1) % 3, v = (d + 2) % 3, U = size[u], V = size[v];
-      int mask[N * H];
+      int mask[ChunkSize * WorldHeight];
       for (int l = 0; l < size[d]; l++) {
         Cell p = base;
         p[d] += l;
@@ -655,12 +658,12 @@ vector<Quad> mesh(World &w, Key k) {
             auto q = p;
             q[d] += sign;
             int b = w.get(p);
-            if (!b || natural(b) || b == Needle || b == Log || b >= Sprout) {
+            if (!b || isNatural(b) || b == Needle || b == Log || b >= Sprout) {
               mask[j * U + i] = 0;
               continue;
             }
             int neighbor = w.get(q);
-            mask[j * U + i] = !neighbor || natural(neighbor) ||
+            mask[j * U + i] = !neighbor || isNatural(neighbor) ||
                                       neighbor == Log || neighbor == Needle ||
                                       neighbor >= Sprout
                                   ? b
