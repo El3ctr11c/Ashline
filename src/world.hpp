@@ -295,50 +295,84 @@ private:
     }
   } last;
 };
+// A person in the world. Online, the server owns every Player and sends
+// copies to clients; offline the client simulates its own (client.cpp).
+// The functions are spread over several files by system, noted below.
 struct Player {
-  int helm = -1;
+  // --- Body and movement (player.cpp) ------------------------------------
+  double x = .5, y = 0, z = .5; // feet position
+  double vy = 0;                // vertical speed, metres per tick
+  bool sprint = false, creative = false;
+  Input in;          // this tick's keys, look direction and action
+  int cooldown = 0;  // ticks until the next mine/place is allowed
+  int toolDelay = 0; // ticks until the next weapon shot
+  Cell feet() const {
+    return {(int)std::floor(x), (int)std::floor(y), (int)std::floor(z)};
+  }
+  // One simulation tick: move, then perform in.action.
+  void step(World &w, const std::map<std::string, Player> &people);
+  bool overlaps(Cell p) const;  // does the player's box touch cell p?
+  bool blocked(World &w) const; // is the player inside something solid?
+  // The block the player is looking at, and the free cell in front of it.
+  bool target(World &w, Cell &hit, Cell &before, double reach = 5) const;
+
+  // --- Survival (survival.cpp, field.cpp) ---------------------------------
+  double health = 100, food = 78, water = 72, energy = 100;
+  int meat = 0, meals = 0;
+  int berries = 1, seeds = 2, flask = 2, deaths = 0;
+  int rest = 0;                 // ticks before stamina starts to recover
+  int notice = 0;               // ticks left to show a HUD notice
+  std::array<int, Items> bag{}; // how many of each block the player carries
+  void metabolism();
+  void respawn(World &w);
+  void survivalAction(World &w, Action action, Cell hit,
+                      const std::map<std::string, Player> &people);
+  bool findAnimal(World &w, double range, Animal &out) const;
+  void fieldAction(World &w, Action action);
+
+  // --- Machines and wiring (factory.cpp, wiring.cpp) ----------------------
+  Cell lead = noPin; // wire being dragged from this output, or noPin
+  int feedback = 0;  // wiring-mode message code for the HUD
+  bool affordable(int type) const; // can the player pay for machine `type`?
+  void operateMachine(World &w, Cell p, Action action);
+  void wiringAction(World &w, Action action);
+  int gatePin(Cell gate) const;
+
+  // --- Airships (flight.cpp) ----------------------------------------------
+  int helm = -1; // index of the airship being steered, or -1
   int nearbyShip(const World &w) const;
   bool fluxContact(World &w, Cell &hit) const;
   void fly(World &w, const std::map<std::string, Player> &people);
   void disembark(World &w);
-  double x = .5, y = 0, z = .5, vy = 0;
-  std::array<int, Items> bag{};
-  Cell lead = noPin;
-  int feedback = 0;
-  void wiringAction(World &w, Action action);
-  int gatePin(Cell gate) const;
-  bool affordable(int type) const;
-  void operateMachine(World &w, Cell p, Action action);
-  double health = 100, food = 78, water = 72, energy = 100;
-  int meat = 0, meals = 0;
-  bool findAnimal(World &w, double range, Animal &out) const;
-  void fieldAction(World &w, Action action);
-  int berries = 1, seeds = 2, flask = 2, deaths = 0;
-  int rest = 0, notice = 0;
-  bool sprint = false, creative = false;
+
+  // --- Creative weapons (sandbox.cpp) -------------------------------------
+  void weaponAction(World &w, Action weapon);
+
+  // --- Effects ------------------------------------------------------------
   Cue fx = Cue::None; // last effect this player caused...
   int serial = 0;     // ...bumped each time, so clients can spot new ones
-  int toolDelay = 0;
-  Cell impact{}; // ...and where it happened
+  Cell impact{};      // ...and where it happened
   void emit(Cue cue, Cell point) {
     fx = cue;
     impact = point;
     serial = (serial + 1) % 1000000;
   }
-  void weaponAction(World &w, Action weapon);
-  void metabolism();
-  void respawn(World &w);
-  void survivalAction(World &w, Action action, Cell hit,
-                      const std::map<std::string, Player> &people);
-  Input in;
-  int cooldown = 0;
-  Cell feet() const {
-    return {(int)std::floor(x), (int)std::floor(y), (int)std::floor(z)};
-  }
-  bool overlaps(Cell p) const;
-  bool blocked(World &w) const;
-  bool target(World &w, Cell &hit, Cell &before, double reach = 5) const;
-  void step(World &w, const std::map<std::string, Player> &people);
+
+private:
+  // The parts of step(), in the order it runs them (player.cpp).
+  void toggleCreative(World &w);
+  void walk(World &w);
+  void slide(World &w, double &axis, double delta);
+  void flyFreely(World &w);
+  bool fallOrSwim(World &w);
+  void act(World &w, Action a, const std::map<std::string, Player> &people);
+  bool useInventory(Action a);
+  void breakInstantly(World &w, Cell p);
+  void mine(World &w, Cell p, int b);
+  void toggleDoor(World &w, Cell p,
+                  const std::map<std::string, Player> &people);
+  void place(World &w, Cell q, int slot,
+             const std::map<std::string, Player> &people);
 };
 // A rectangle on the side of a box-shaped region: corners are origin,
 // origin + u, origin + u + v and origin + v. `side` is axis * 2 + (facing +).

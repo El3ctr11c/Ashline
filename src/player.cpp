@@ -1,0 +1,485 @@
+// ===========================================================================
+//  player.cpp  —  one simulation tick for one player
+// ===========================================================================
+//  Player::step() is called 60 times a second for every player, by the
+//  server online or by client.cpp offline. It reads the player's Input
+//  (held keys, look direction, and at most one Action) and changes the
+//  player and the world.
+//
+//  The player is a box 0.6 m wide and 1.8 m tall standing at (x, y, z),
+//  where y is the height of the feet. Movement is tested one axis at a time:
+//  move, and if the box now overlaps something solid, undo or adjust.
+//
+//  Other player systems live elsewhere:
+//    survival.cpp  hunger, thirst, crops, pumps    wiring.cpp  signal wires
+//    field.cpp     knife, rockets, cooking         sandbox.cpp creative guns
+//    factory.cpp   machines                        flight.cpp  airships
+#include "terrain.hpp"
+#include <utility>
+using namespace std;
+
+// --- Collision ---------------------------------------------------------------
+
+bool Player::overlaps(Cell p) const {
+  return x + .30 > p[0] && x - .30 < p[0] + 1 && y + 1.8 > p[1] &&
+         y < p[1] + 1 && z + .30 > p[2] && z - .30 < p[2] + 1;
+}
+
+// How high the solid part of a ramp or slab is at position (x, z) inside
+// cell p, from 0 to 1. A ramp rises toward the direction it faces.
+static double shapeHeight(World &w, Cell p, double x, double z) {
+  if (w.get(p) == Slab)
+    return .5;
+  auto it = w.machines.find(p);
+  if (it == w.machines.end())
+    return 1;
+  double u = clamp(x - p[0], 0., 1.), v = clamp(z - p[2], 0., 1.);
+  return array{1 - v, u, v, 1 - u}[it->second.dir];
+}
+
+// Does the player's box overlap anything solid? Two kinds of solid:
+//  * building blocks are tested as cubes (or ramp/slab shapes), and
+//  * natural terrain is smooth, so the terrain density field is sampled at
+//    five heights along the player's centre line.
+bool Player::blocked(World &w) const {
+  auto [a, b, c] = feet();
+  for (int i = a - 1; i <= a + 1; i++)
+    for (int j = b; j <= b + 2; j++)
+      for (int k = c - 1; k <= c + 1; k++) {
+        Cell p{i, j, k};
+        if (!overlaps(p))
+          continue;
+        int block = w.get(p);
+        if (block == Door && w.machines.contains(p) && w.machines.at(p).charge)
+          continue; // an open door
+        if (block == Ramp || block == Slab) {
+          if (y + 1e-6 < j + shapeHeight(w, p, x, z))
+            return true;
+        } else if (block && !isNatural(block) && block != PineLeaves &&
+                   !isCrop(block))
+          return true;
+      }
+  for (double h : {.00001, .42, .88, 1.32, 1.79})
+    if (density(w, {x, y + h, z}) > 0)
+      return true;
+  return abs(x) > 30000 || abs(z) > 30000; // the edge of the world
+}
+
+// What is the player looking at? Marches along the view ray in 5 cm steps.
+// On success `hit` is the cell looked at and `before` the empty cell in
+// front of it (where a placed block would go).
+bool Player::target(World &w, Cell &hit, Cell &before, double reach) const {
+  Point dir{sin(in.yaw) * cos(in.pitch), sin(in.pitch),
+            -cos(in.yaw) * cos(in.pitch)};
+  auto point = [&](double t) { // the ray, t metres from the eye
+    return Point{x + t * dir[0], y + 1.6 + t * dir[1], z + t * dir[2]};
+  };
+  Cell prev{int(floor(x)), int(floor(y + 1.6)), int(floor(z))};
+  for (int n = 1; n <= reach * 20; n++) {
+    double t = n * .05;
+    Point p = point(t);
+    Cell c{int(floor(p[0])), int(floor(p[1])), int(floor(p[2]))};
+    int b = w.get(c);
+    if ((b == Ramp || b == Slab) &&
+        p[1] < c[1] + shapeHeight(w, c, p[0], p[2])) {
+      hit = c;
+      before = c == prev ? Cell{c[0], c[1] + 1, c[2]} : prev;
+      return true;
+    }
+    if (b && b != Ramp && b != Slab && !isNatural(b) && c != prev) {
+      hit = c;
+      before = prev;
+      return true;
+    }
+    if (density(w, p) > 0) {
+      // Entered the smooth terrain somewhere in the last step: binary search
+      // for the exact surface point, then ask density() which cells it
+      // blends there.
+      double lo = t - .05;
+      for (int i = 0; i < 10; i++) {
+        auto mid = (lo + t) / 2;
+        if (density(w, point(mid)) > 0)
+          t = mid;
+        else
+          lo = mid;
+      }
+      hit = c;
+      before = prev;
+      density(w, point(t), &hit, &before);
+      if (!isNatural(w.get(hit)))
+        return false;
+      // Prefer an adjacent free cell on the side facing the player.
+      Cell best = before;
+      double cost = 1e9;
+      for (int d = 0; d < 3; d++)
+        for (int sign : {-1, 1}) {
+          Cell q = hit;
+          q[d] += sign;
+          if (w.get(q))
+            continue;
+          double dist = 0;
+          for (int j = 0; j < 3; j++)
+            dist += pow(q[j] + .5 - point(t)[j] + dir[j] * .22, 2);
+          if (dist < cost) {
+            cost = dist;
+            best = q;
+          }
+        }
+      before = best;
+      return true;
+    }
+    prev = c;
+  }
+  return false;
+}
+
+// --- The tick
+// ------------------------------------------------------------------
+
+void Player::step(World &w, const map<string, Player> &people) {
+  if (toolDelay)
+    toolDelay--;
+  if (helm >= 0 || in.action == Action::Helm) {
+    fly(w, people); // steering an airship replaces everything below
+    return;
+  }
+  if (in.action == Action::ToggleCreative) {
+    in.action = Action::None;
+    toggleCreative(w);
+  }
+  if (!creative)
+    metabolism(); // hunger, thirst, stamina (survival.cpp)
+  else
+    sprint = in.keys & Move::Sprint;
+  if (health <= 0) {
+    respawn(w);
+    return;
+  }
+  walk(w);
+  if (creative)
+    flyFreely(w);
+  else if (!fallOrSwim(w))
+    return; // died on landing
+  // Take this tick's action and clear it so it runs only once.
+  act(w, exchange(in.action, Action::None), people);
+}
+
+void Player::toggleCreative(World &w) {
+  if (!w.allowCreative)
+    return;
+  creative = !creative;
+  vy = 0;
+  emit(Cue::Creative, feet());
+}
+
+// --- Movement
+// ------------------------------------------------------------------
+
+void Player::walk(World &w) {
+  int keys = in.keys;
+  // forward = forward/back and strafe = right/left, each -1, 0 or 1.
+  double forward = !!(keys & Move::Forward) - !!(keys & Move::Back),
+         strafe = !!(keys & Move::Right) - !!(keys & Move::Left);
+  // Metres per tick; dividing by the length keeps diagonals the same speed.
+  double speed = (sprint ? .124 : .078) / max(1., hypot(forward, strafe));
+  if (!creative && w.swimming(x, y, z))
+    speed *= .65;
+  // Turn "forward/strafe" into world x/z using the look direction (yaw).
+  slide(w, x, speed * (forward * sin(in.yaw) + strafe * cos(in.yaw)));
+  slide(w, z, speed * (-forward * cos(in.yaw) + strafe * sin(in.yaw)));
+}
+
+// Move `delta` along one axis (`axis` is x or z of this player). If that
+// bumps into something, try stepping up to 0.16 m: enough to walk up gentle
+// slopes of the smooth terrain, but not onto a 1 m building block, so walls
+// still work as walls.
+void Player::slide(World &w, double &axis, double delta) {
+  if (!delta)
+    return;
+  double old = axis, base = y;
+  axis += delta;
+  if (!blocked(w))
+    return;
+  y = base + .16;
+  if (vy != 0 || blocked(w)) { // in the air, or too steep: stop
+    axis = old;
+    y = base;
+    return;
+  }
+  // Binary search for the lowest free height between base and base + 0.16.
+  double lo = base, hi = y;
+  for (int i = 0; i < 14; i++) {
+    y = (hi + lo) * .5;
+    if (blocked(w))
+      lo = y;
+    else
+      hi = y;
+  }
+  y = hi;
+}
+
+// Creative mode: no gravity; Up and Down keys fly.
+void Player::flyFreely(World &w) {
+  double old = y;
+  y = clamp(y + .12 * (!!(in.keys & Move::Up) - !!(in.keys & Move::Down)), 1.,
+            double(WorldHeight + 12));
+  if (blocked(w))
+    y = old;
+  vy = 0;
+}
+
+// Survival mode: gravity, swimming, jumping and fall damage. `vy` is the
+// vertical speed in metres per tick; 0 means standing on the ground.
+// Returns false if the player died.
+bool Player::fallOrSwim(World &w) {
+  int keys = in.keys;
+  bool afloat = w.swimming(x, y, z);
+  bool grounded = vy == 0;
+  if (afloat) // swim up/down, or bob toward the water surface
+    vy = (keys & Move::Up)     ? .095
+         : (keys & Move::Down) ? -.07
+                               : clamp((15.7 - y) * .13, -.04, .055);
+  else
+    vy = max(-.4, vy - .006); // gravity, capped at a terminal speed
+  double base = y;
+  // Walking on the ground: press down 0.18 m to follow downhill slopes.
+  y += !afloat && grounded && (keys & Move::Walking) ? -.18 : vy;
+  if (!blocked(w)) {
+    if (!afloat && grounded)
+      y = base + vy; // no ground within reach below: start falling
+    return true;
+  }
+  // Landed (or hit the ceiling): binary search for the highest free y.
+  double freeY = base, bad = y;
+  for (int i = 0; i < 18; i++) {
+    y = (freeY + bad) * .5;
+    if (blocked(w))
+      bad = y;
+    else
+      freeY = y;
+  }
+  y = freeY;
+  if (abs(y - round(y)) < .00002)
+    y = round(y); // snap tiny rounding errors so flat floors stay flat
+  if (vy < -.25)
+    health -= (-vy - .25) * 400; // fall damage
+  if (health <= 0) {
+    respawn(w);
+    return false;
+  }
+  if (vy < 0 && (keys & Move::Up) && energy >= 8) { // jump
+    vy = .14;
+    energy -= 8;
+    rest = 45;
+  } else
+    vy = 0;
+  return true;
+}
+
+// --- Actions
+// -------------------------------------------------------------------
+
+void Player::act(World &w, Action a, const map<string, Player> &people) {
+  // Hand the specialised actions to their own systems. These checks rely
+  // on the numbering in input.hpp: each group occupies a contiguous range.
+  if (a >= Action::Knife) { // knife, rockets, cooking (field.cpp)
+    fieldAction(w, a);
+    return;
+  }
+  if (a >= Action::WireConnect) { // wiring mode (wiring.cpp)
+    wiringAction(w, a);
+    return;
+  }
+  if (a >= Action::FirePulse) { // creative weapons (sandbox.cpp)
+    weaponAction(w, a);
+    return;
+  }
+  // Mining and building wait out a short cooldown; Use and the rest don't.
+  if (cooldown > 0) {
+    --cooldown;
+    if (a < Action::Use)
+      return;
+  }
+  if (a == Action::None)
+    return;
+  cooldown = 8;
+  if (useInventory(a))
+    return;
+
+  // Everything below acts on the block the player is looking at.
+  Cell p, q; // p: the block looked at; q: the free cell in front of it
+  if (!target(w, p, q))
+    return;
+  int b = w.get(p);
+  if (a == Action::Primary && creative && p[1] > 0) {
+    breakInstantly(w, p);
+    return;
+  }
+  if (b == Door && a == Action::Use) {
+    toggleDoor(w, p, people);
+    return;
+  }
+  if (isMachine(b) && (a == Action::Use || a == Action::Take ||
+                       a == Action::Rotate || a == Action::Primary)) {
+    if (a == Action::Primary) { // dismantling costs stamina
+      if (energy < 2)
+        return;
+      energy -= 2;
+      rest = 35;
+    }
+    operateMachine(w, p, a); // factory.cpp
+    emit(a == Action::Primary ? Cue::Break : Cue::Click, p);
+    return;
+  }
+  if (a >= Action::Use) { // pumps, berries, planting (survival.cpp)
+    survivalAction(w, a, p, people);
+    emit(Cue::Click, p);
+    return;
+  }
+  if (a == Action::Primary && p[1] > 0) // never dig through the floor
+    mine(w, p, b);
+  if (a == Action::Place)
+    place(w, q, in.slot, people);
+}
+
+// Eating, drinking and hand crafting: no block involved. Returns true if
+// `a` was one of these.
+bool Player::useInventory(Action a) {
+  switch (a) {
+  case Action::EatBerries:
+    if (berries > 0 && food < 99.9) {
+      berries--;
+      food = min(100., food + 30);
+    }
+    return true;
+  case Action::Drink:
+    if (flask > 0 && water < 99.9) {
+      flask--;
+      water = min(100., water + 35);
+    }
+    return true;
+  case Action::CraftPlanks: // 1 log -> 4 planks
+    if (bag[Log]) {
+      bag[Log]--;
+      bag[Plank] += 4;
+    }
+    return true;
+  case Action::CraftBricks: // 2 rock -> 2 bricks
+    if (bag[Rock] >= 2) {
+      bag[Rock] -= 2;
+      bag[Brick] += 2;
+    }
+    return true;
+  default:
+    return false;
+  }
+}
+
+// Crops and pumps stand on a block; they go when it does.
+static void clearAbove(World &w, Cell p) {
+  Cell above{p[0], p[1] + 1, p[2]};
+  if (isCrop(w.get(above)) || w.get(above) == Pump)
+    w.put(above, Air);
+}
+
+// Creative mode: remove the block at once and collect nothing.
+void Player::breakInstantly(World &w, Cell p) {
+  w.put(p, Air);
+  w.checkSupport(p);
+  emit(Cue::Break, p);
+  clearAbove(w, p);
+}
+
+// Survival mode: dig up block `b` at p and put it in the bag.
+void Player::mine(World &w, Cell p, int b) {
+  if (energy < 2)
+    return; // too tired
+  energy -= 2;
+  emit(b == Log || b == Plank ? Cue::Wood : Cue::Break, p);
+  rest = 35;
+  if (isCrop(b)) {
+    if (b == Berry)
+      berries += 3;
+    seeds++;
+    w.put(p, Air);
+    return;
+  }
+  if (b == Pump) { // gives back part of its cost
+    bag[Rock] += 2;
+    bag[IronOre]++;
+    w.put(p, Air);
+    return;
+  }
+  clearAbove(w, p);
+  if (b != PineLeaves)
+    bag[b == Grass ? Soil : b]++;
+  w.put(p, Air);
+  w.checkSupport(p); // trees and blocks left floating may fall
+}
+
+// A door is a column of Door blocks that open and close together. The
+// machine `charge` of each block stores whether it is open.
+void Player::toggleDoor(World &w, Cell p, const map<string, Player> &people) {
+  int first = p[1], last = first;
+  while (w.get({p[0], first - 1, p[2]}) == Door)
+    --first;
+  while (w.get({p[0], last + 1, p[2]}) == Door)
+    ++last;
+  bool opening = !w.machines.at(p).charge;
+  if (!opening) // don't close a door on anybody
+    for (int j = first; j <= last; j++) {
+      Cell panel{p[0], j, p[2]};
+      if (overlaps(panel))
+        return;
+      for (auto &[id, other] : people)
+        if (other.overlaps(panel))
+          return;
+    }
+  for (int j = first; j <= last; j++) {
+    Cell panel{p[0], j, p[2]};
+    w.machines.at(panel).charge = opening;
+    w.machineChanges.insert(panel);
+  }
+  emit(Cue::Wood, p);
+}
+
+// Place block `slot` into the empty cell q, if the player has it (or can
+// afford the machine) and nobody is standing there.
+void Player::place(World &w, Cell q, int slot,
+                   const map<string, Player> &people) {
+  bool haveBlock = isMaterial(slot) && slot <= Sand && (creative || bag[slot]);
+  if (!(haveBlock || affordable(slot)) || q[1] <= 0 || q[1] >= WorldHeight ||
+      w.get(q) || overlaps(q))
+    return;
+  for (auto &[id, other] : people)
+    if (other.overlaps(q))
+      return;
+  // The smooth terrain around a new block reshapes slightly, which could
+  // push into someone nearby. Try the edit first, and take it back if it
+  // would trap anybody, before telling clients about it with put().
+  bool wasEdited = w.isEdited(q);
+  w.setEdit(q, slot);
+  bool unsafe = blocked(w);
+  for (const auto &[id, other] : people)
+    if (abs(other.x - q[0]) < 3 && abs(other.z - q[2]) < 3 && other.blocked(w))
+      unsafe = true;
+  if (unsafe) {
+    if (wasEdited)
+      w.setEdit(q, Air);
+    else
+      w.clearEdit(q);
+    return;
+  }
+  w.put(q, slot);
+  emit(Cue::Place, q);
+  if (isMachine(slot)) {
+    auto r = recipes[slot - Generator];
+    if (!creative) {
+      bag[r.firstItem] -= r.firstCount;
+      bag[r.secondItem] -= r.secondCount;
+    }
+    // Face the way the player is looking: 0..3 for north, east, south, west.
+    w.machines[q].dir = (int(round(in.yaw / 1.57079632679)) % 4 + 4) % 4;
+  } else if (!creative)
+    bag[slot]--;
+}
