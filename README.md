@@ -2,7 +2,7 @@
 
 A C++20 voxel sandbox prototype for solo play and small trusted LAN experiments. See [the development prompt](PROMPT.md) and [architecture decisions](DESIGN.md).
 
-![World selection](title.png)
+![World selection](screenshots/title.png)
 
 ## Build
 
@@ -25,7 +25,7 @@ Launch `./build/ashline` and use Up, Down and Enter to pick a world. The five pr
 
 Launch **Relay Yard** with `./build/ashline --relay`. The first visit creates `relay.db` in Creative with a working two-switch AND circuit. Wiring mode starts open.
 
-![Relay yard](relay.png)
+![Relay yard](screenshots/relay.png)
 
 1. Aim at either orange switch and tap **E**. Within one second the lamp should go dark. **AND** requires both connected inputs to be high.
 2. Leave one switch on. Aim at the gate in the middle and tap **Q** to change AND to OR. The lamp should light again. Q cycles AND, OR and NOT. NOT is high when all connected inputs are low.
@@ -40,7 +40,7 @@ Logic wires carry a control signal. The indicator lamp needs only the signal. Ge
 
 Choose **River Valley** or run `./build/ashline --river` for a separate exploration world. It starts in Creative above a winding river. Land before pressing F2 to enter Survival. In water, hold Space to surface or left Ctrl to dive. Walk west to look for the abandoned depot at approximately X -32, Z -24. Rivers and depots generate in new worlds. Old worlds keep their original terrain.
 
-![Storm near the river](rain.png)
+![Storm near the river](screenshots/rain.png)
 
 The world clock drives rain, fog, lightning and delayed thunder. **F3** reduces weather effects and turns off flashes. Roofs muffle rain. Deer and circling birds follow predetermined routes. The water surface follows generated river valleys and wider lake basins. It does not spread into newly dug channels.
 
@@ -50,11 +50,11 @@ On the Home inventory page, stack two door panels for a walk-through opening. E 
 
 A full day lasts 20 minutes of simulation. Look north around midnight for the moon. Cloud layers move across the sky and three weather fronts pass each day. The HUD shows local time and weather.
 
-![Moon over the valley](moon.png)
+![Moon over the valley](screenshots/moon.png)
 
 Press **K** for the field knife in Survival or Creative. Approach a deer and follow the hunt prompt. Aim lower at fallen wildlife and left-click to harvest once. Deer yield three meat and birds yield one. Animals return after three minutes of simulation. **I** shows meat and meals. **Y** cooks one meat using one log, free of fuel in Creative. **U** eats a meal for up to 48 food when hungry.
 
-![Deer in the woods](stag.png)
+![Deer in the woods](screenshots/stag.png)
 
 ## Atlas and biomes
 
@@ -71,7 +71,7 @@ The HUD identifies the current biome. Explore from the forest near X 0, Z 0 in t
 
 Beyond these starter regions the world seed determines the biome layout. Snow is a surface finish. Mining still yields the underlying material.
 
-![Northern snowfields](snow.png)
+![Northern snowfields](screenshots/snow.png)
 
 ## Player-controlled airships
 
@@ -83,15 +83,15 @@ Two airships start near X 0, Z -8 and X -42, Z -19. Press **H** to see current c
 - The mouse turns your view independently. The cockpit displays heading, view bearing and position.
 - **F4** lowers you to the surface. Leaving the helm or disconnecting parks the ship and releases the seat. Returning players start on the surface. Ship positions and headings persist.
 
-![Third-person airship view](chase.png)
+![Third-person airship view](screenshots/chase.png)
 
 Creative pilots have a fictional Flux Cannon on each airship. A turquoise marker shows selected scenery. Left-click triggers a glowing pulse. Its terrain changes persist. This effect does not damage players or other airships. The server enforces Creative access and cooldowns.
 
-![Airship cockpit](helm.png)
+![Airship cockpit](screenshots/helm.png)
 
 Choose **Sky Front** or run `./build/ashline --front` for a solo Creative save in **front.db**. Only this scenario enables the pilot's **F6** terrain event. It permanently changes the landscape. There are no automatic flyovers or drops.
 
-![Sky Front](airship.png)
+![Sky Front](screenshots/airship.png)
 
 Creative includes two fictional terrain effects, Comet and Ember. **0** cycles between them. Left-click terrain for a delayed impact. Number keys **1–7** return to building. Terrain edits persist. These effects do not damage players.
 
@@ -99,7 +99,7 @@ Creative includes two fictional terrain effects, Comet and Ember. **0** cycles b
 
 Run `./build/ashline --lab` to start in flight above a renewable-powered production line. This command uses a separate `lab.db` and resumes it on subsequent runs. Survival and workshop saves are separate. **World edits are permanent in every mode.** Back up your database before experimenting in an existing world.
 
-![Creative engineering lab](lab.png)
+![Creative engineering lab](screenshots/lab.png)
 
 - **F2** toggles Creative and Survival. In Creative, Space ascends, left Ctrl descends, Shift accelerates and collision stays on. Survival needs pause. Building, planting and loading inputs are free. Dismantling in Creative deletes contents. Land before returning to Survival because normal gravity and fall damage resume. Players retain their inventory and world changes.
 - **Z**, **X** and **V** equip the fictional Pulse, Nova and Blast Orb effects in Creative. Left-click affects scenery. Number keys restore normal building controls. These arcade effects leave permanent holes and can erase machines, stored items and supports. They do not target characters.
@@ -107,7 +107,7 @@ Run `./build/ashline --lab` to start in flight above a renewable-powered product
 - **J** mutes generated effects. **M** mutes music. **N** advances the playlist. The game synthesizes stereo wind, machine and water ambience, material-dependent footsteps, building impacts, menu cues and arcade sounds. [Listen to the effects preview](effects-preview.mp3).
 - Dedicated servers default to Survival. Run `./build/ash-server lab-server.db 4177 73 --creative` to allow **every connected player** to toggle Creative. Only enable this in a trusted sandbox. Use matching client and server versions. Creative permissions are enforced by the server.
 
-![Utility plans](power.png)
+![Utility plans](screenshots/power.png)
 
 ### Utilities and building
 
@@ -123,13 +123,13 @@ Ramps rise in the placement direction. **Q** rotates a ramp. Slabs provide a hal
 
 Run `./build/ashline --workshop` from the project directory. The first launch creates a separate `workshop.db` with a stocked generator, a finite ore pocket, machines and building materials. Later launches resume this world. The normal game still uses `solo.db`. Use the same build on all peers. Back up existing saves before upgrading.
 
-![Operating factory](factory.png)
+![Operating factory](screenshots/factory.png)
 
 The line runs left to right. Aim at the last crate and press **T** to collect plates. Aim at the generator behind the drill and press **E** to load another log. Remove the cable to disconnect the production line. Replace it using the inventory. The drill stops extracting when nearby deposits run out. **OFF** means no power on the last tick, **GRID** means connected to available power, and **RUN** means work was performed.
 
 ### Inventory and controls
 
-![Field inventory](inventory.png)
+![Field inventory](screenshots/inventory.png)
 
 - **I** or **Tab** opens the inventory. Use **Up / Down** and **Enter** to equip a machine plan. Right-click an empty face to spend the ingredients and build. Each kit count shows how many of that plan the current materials can fund independently. Escape closes the menu. Survival and machines keep running.
 - **1–7** select building materials. **8** selects ingots and **9** selects plates for storage. Press **E** on a crate to deposit one selected material. A crate holds 64 units of a single material.
@@ -196,6 +196,6 @@ CTest covers movement, inventory, placement safety, greedy seam handling, crafti
 
 Natural ground now uses a continuous marching tetrahedra surface. Mining and refilling change one material sample per action. Soil, sand, ore and rock blend into slopes, including rock placed in older saves. Use planks and brick for square construction. Trunks and pine boughs have separate tapered geometry. Use the updated client and server together. Tests check shared chunk edges, slope walking and agreement between triangle interiors and the collision field.
 
-![Excavation test](excavation.png)
+![Excavation test](screenshots/excavation.png)
 
 Reproduce the test scene with `SDL_VIDEO_DRIVER=offscreen ./build/ashline capture 73 pit`. This creates a temporary excavation with ordinary cell edits and leaves saved games untouched.
