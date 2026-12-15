@@ -24,6 +24,11 @@ void Options::save() const {
                           << " " << low << " " << fullscreen << " " << pixels
                           << " " << creativeSpeed << "\n";
 }
+static vector<SavedWorld> availableMaps() {
+  const char *base = SDL_GetBasePath();
+  return savedMaps("maps",
+                   filesystem::path(base ? base : ".") / "bundled-maps");
+}
 void Frontend::open(Page p) {
   draggingSpeed = false;
   page = p;
@@ -37,7 +42,7 @@ void Frontend::open(Page p) {
   if (p == Library)
     saves = savedWorlds("worlds");
   if (p == Maps)
-    saves = savedMaps("maps");
+    saves = availableMaps();
 }
 int Frontend::count() const {
   switch (page) {
@@ -98,7 +103,8 @@ void Frontend::event(SDL_Event &e, SDL_Window *win) {
     direction = x < 322 ? -1 : 1;
     key = SDLK_RETURN;
     // My Worlds / Custom Maps: the X at the right end of a row deletes it.
-    if (listing() && x >= 392 && row < count() - 2)
+    if (listing() && x >= 392 && row < count() - 2 &&
+        !saves[offset + row].bundled)
       key = SDLK_DELETE;
   } else if (e.type == SDL_EVENT_KEY_DOWN) {
     key = e.key.key;
@@ -133,7 +139,7 @@ void Frontend::event(SDL_Event &e, SDL_Window *win) {
   // My Worlds / Custom Maps: Delete (or the X) asks first; Enter or
   // Delete again on the same one confirms, and anything else cancels.
   if (listing()) {
-    bool world = row < count() - 2;
+    bool world = row < count() - 2 && !saves[offset + row].bundled;
     int index = offset + row;
     bool del = key == SDLK_DELETE || key == SDLK_BACKSPACE || key == SDLK_X;
     bool confirm = world && confirmDelete == index &&
@@ -141,7 +147,7 @@ void Frontend::event(SDL_Event &e, SDL_Window *win) {
     if (confirm) {
       string name = saves[index].name;
       bool gone = deleteWorld(saves[index].file);
-      saves = page == Maps ? savedMaps("maps") : savedWorlds("worlds");
+      saves = page == Maps ? availableMaps() : savedWorlds("worlds");
       confirmDelete = -1;
       int pages = max(1, (int(saves.size()) + 4) / 5);
       offset = min(offset, 5 * (pages - 1));
@@ -397,7 +403,8 @@ void Frontend::draw(int w, int h) const {
     if (asking)
       rect(24, y, 402, rowHeight() - 3, 0x6b2a24);
     label(41, y + 12, rows[i], asking ? paper : i == row ? gold : paper);
-    if (listing() && i < count() - 2 && !asking) // the delete button
+    if (listing() && i < count() - 2 && !asking &&
+        !saves[offset + i].bundled) // the delete button
       label(400, y + 12, "X", i == row ? 0xff6a55 : 0x8a6a62);
     if (page == Settings && i == 6) {
       int speed = options.creativeSpeed;
@@ -424,7 +431,7 @@ void Frontend::draw(int w, int h) const {
                 : page == Create   ? "TYPE SEED   R RANDOM   ESC BACK"
                 : page == Settings ? "LEFT/RIGHT ADJUST   ESC BACK"
                 : page == Library  ? "ENTER LOAD   DEL DELETE"
-                : page == Maps     ? "ENTER PLAY   DEL DELETE"
+                : page == Maps     ? "ENTER PLAY   ESC BACK"
                                    : "UP/DOWN   ENTER   ESC";
   if (listing() && confirmDelete >= 0)
     hint = "ENTER TO DELETE   UP/DOWN KEEP";

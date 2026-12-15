@@ -23,7 +23,7 @@ Launch `./build/ashline` and use Up, Down and Enter to pick a world. The five pr
 
 ### Cinderbridge
 
-Launch the game from the project directory and choose **Custom Maps → Cinderbridge**. Each playthrough starts in a fresh save. Return to it through **My Worlds**.
+Choose **Custom Maps → Cinderbridge** on the title screen. The build places Cinderbridge in `bundled-maps/` beside the executable. Keep that folder with the game if you move it. Your own maps still load from `maps/` in the launch directory. Each playthrough starts in a fresh save. Return to it through **My Worlds**.
 
 You start just south of the clock tower. The restored district includes eight multi-storey buildings, a bridge across the western avenue, and a workshop with a bench, forge and scrap crate. Leave the district to the north to reach the burnt forest. Look for a downed airship near X 28, Z 2257.
 

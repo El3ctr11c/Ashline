@@ -351,7 +351,15 @@ int main() {
     auto listed = savedMaps(maps);
     CHECK(listed.size() == 1 && listed[0].name == "CASTLE RUN" &&
           listed[0].seed == 4343);
-    string started = worldFromMap(listed[0].file, worlds);
+    auto personal = root / "personal";
+    auto bundled = savedMaps(personal, maps);
+    CHECK(bundled.size() == 1 && bundled[0].bundled);
+    std::filesystem::create_directories(personal);
+    std::filesystem::copy_file(listed[0].file, personal / "castle_run.ashmap");
+    std::filesystem::copy_file(listed[0].file, personal / "other.ashmap");
+    auto merged = savedMaps(personal, maps);
+    CHECK(merged.size() == 2 && merged[0].bundled && !merged[1].bundled);
+    string started = worldFromMap(bundled[0].file, worlds);
     CHECK(std::filesystem::exists(listed[0].file)); // the map stays
     {
       Game g;

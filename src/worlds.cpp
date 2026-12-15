@@ -70,7 +70,8 @@ static string mapName(const filesystem::path &path) {
   }
   return name.substr(0, 24);
 }
-vector<SavedWorld> savedMaps(const filesystem::path &root) {
+vector<SavedWorld> savedMaps(const filesystem::path &root,
+                             const filesystem::path &bundled) {
   vector<SavedWorld> maps;
   error_code ec;
   for (auto &entry : filesystem::directory_iterator(root, ec)) {
@@ -82,6 +83,20 @@ vector<SavedWorld> savedMaps(const filesystem::path &root) {
   }
   sort(maps.begin(), maps.end(),
        [](auto &a, auto &b) { return a.name < b.name; });
+  if (!bundled.empty()) {
+    auto included = savedMaps(bundled);
+    for (auto &entry : included)
+      entry.bundled = true;
+    // The project directory also contains the source copy of each map.
+    erase_if(maps, [&](const SavedWorld &local) {
+      return ranges::any_of(included, [&](const SavedWorld &entry) {
+        return filesystem::path(local.file).filename() ==
+                   filesystem::path(entry.file).filename() &&
+               local.seed == entry.seed;
+      });
+    });
+    maps.insert(maps.begin(), included.begin(), included.end());
+  }
   return maps;
 }
 string nextMapFile(const filesystem::path &root) {

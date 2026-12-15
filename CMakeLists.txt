@@ -27,6 +27,14 @@ if(CLIENT)
  find_package(OpenGL REQUIRED)
  find_package(SndFile CONFIG REQUIRED)
  add_executable(ashline src/menu.cpp src/creatures.cpp src/sky.cpp src/effects.cpp src/ambience.cpp src/client.cpp src/scenarios.cpp src/controls.cpp src/remote.cpp src/render.cpp src/gfx.cpp src/chunks.cpp src/scene.cpp src/particles.cpp src/hud.cpp src/minimap.cpp src/robot.cpp src/retro.cpp src/textures.cpp src/music.cpp)
+ # Keep bundled maps separate from player exports, including multi-config builds.
+ add_custom_target(ashline-maps
+   COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:ashline>/bundled-maps"
+   COMMAND ${CMAKE_COMMAND} -E copy_if_different
+           "${CMAKE_CURRENT_SOURCE_DIR}/maps/Cinderbridge.ashmap"
+           "$<TARGET_FILE_DIR:ashline>/bundled-maps/Cinderbridge.ashmap"
+   VERBATIM)
+ add_dependencies(ashline ashline-maps)
  target_link_libraries(ashline PRIVATE core SndFile::sndfile SDL3::SDL3 OpenGL::GL)
 endif()
 enable_testing()
