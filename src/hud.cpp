@@ -246,6 +246,66 @@ static void inventory(const Player &p, int selected, int width, int height) {
   glPopMatrix();
 }
 
+// --- Status icons
+// ------------------------------------------------------------- Little
+// pixel-art pictures, one string per row: '#' is the main colour,
+// '+' a highlight, 'b' bone, '.' empty. Each pixel is drawn 3x3.
+const char *heartIcon[] = {".##.##.", "#+#####", "#######",
+                           ".#####.", "..###..", "...#..."};
+const char *foodIcon[] = {"...###.", "..#+###", "..#####", "..####.",
+                          ".b###..", "b.b....", ".b....."};
+const char *waterIcon[] = {"...#...", "..###..", "..#+#..", ".##+##.",
+                           ".#####.", ".#####.", "..###.."};
+constexpr int IconPixel = 3, IconSize = 7 * IconPixel;
+
+// Draw one icon at (x, y), filled `fill` of the way (0, .5 or 1) from the
+// left; the rest is drawn in `empty`. A dark outline goes round it all.
+template <size_t Rows>
+static void icon(const char *(&rows)[Rows], int x, int y, double fill, int full,
+                 int empty) {
+  for (int pass : {0, 1}) // 0: outline, 1: colour
+    for (size_t r = 0; r < Rows; r++)
+      for (int c = 0; rows[r][c]; c++) {
+        char ch = rows[r][c];
+        if (ch == '.')
+          continue;
+        int px = x + c * IconPixel, py = y + r * IconPixel;
+        if (pass == 0) {
+          rect(px - 1, py - 1, IconPixel + 2, IconPixel + 2, 0x0b0f10, .85);
+          continue;
+        }
+        bool lit = c < fill * 7 + .01;
+        int tint = !lit ? empty : ch == 'b' ? 0xeee3cf : full;
+        if (ch == '+' && lit)
+          tint = 0xffffff;
+        rect(px, py, IconPixel, IconPixel, tint);
+      }
+}
+
+// A row of ten icons for a 0..100 stat: each icon is 10 points. Rows on
+// the right of the hotbar fill from right to left, as in Minecraft.
+template <size_t Rows>
+static void statRow(const char *(&rows)[Rows], int x, int y, double value,
+                    int full, int empty, bool fromRight, double shake) {
+  for (int i = 0; i < 10; i++) {
+    double left = value - i * 10, fill = left >= 9.5 ? 1 : left >= 4.5 ? .5 : 0;
+    int slot = fromRight ? 9 - i : i;
+    // Low stats shake, so they catch your eye.
+    int dy = shake > 0 ? int(round(2 * sin(shake * 13 + i * 1.7))) : 0;
+    if (fromRight && fill == .5) { // a half icon is filled on its right
+      icon(rows, x + slot * (IconSize + 3), y + dy, 1, empty, empty);
+      for (size_t r = 0; r < Rows; r++)
+        for (int c = 4; rows[r][c]; c++)
+          if (rows[r][c] != '.')
+            rect(x + slot * (IconSize + 3) + c * IconPixel,
+                 y + dy + r * IconPixel, IconPixel, IconPixel,
+                 rows[r][c] == 'b' ? 0xeee3cf : full);
+      continue;
+    }
+    icon(rows, x + slot * (IconSize + 3), y + dy, fill, full, empty);
+  }
+}
+
 void drawHud(const HudView &v) {
   // Unpack the view so the code below can use short local names.
   Game &g = v.g;
@@ -344,31 +404,60 @@ void drawHud(const HudView &v) {
     wirePanel(w, p, cx, cy, height, hit, found);
     return;
   }
-  rect(20, 20, 236, 59, ink, .88);
-  rect(20, 20, 5, 59, gold);
-  label(36, 29, "ASHLINE", cream, 3);
-  auto [x, y, z] = p.feet();
-  label(36, 57, to_string(x) + " / " + to_string(y) + " / " + to_string(z),
-        gold);
+  // Top left: where and when. Everything else is at the bottom, or in
+  // the H field guide.
   const int compact = height < 550;
-  int row = compact ? 15 : 21;
-  rect(20, 79, 236, 4 * row + 14, ink, .8);
-  auto meter = [&](int i, string name, double value, int tint) {
-    int t = 88 + i * row;
-    label(34, t, name, cream, compact ? 1 : 2);
-    rect(101, t + 2, 100, 8, 0x354345);
-    rect(101, t + 2, clamp(value, 0., 100.), 8, value < 20 ? 0xff5036 : tint);
-    label(210, t, to_string(int(ceil(value))), cream, compact ? 1 : 2);
-  };
-  meter(0, "HP", p.health, 0xf27352);
-  meter(1, "FOOD", p.food, 0xe4b750);
-  meter(2, "WATER", p.water, 0x69cee3);
-  meter(3, "STA", p.energy, 0x94bd72);
-  int strip = height - 127;
-  rect(cx - 252, strip, 501, 29, ink, .88);
-  label(cx - 238, strip + 7, "F EAT " + to_string(p.berries), 0xff9773);
-  label(cx - 95, strip + 7, "R DRINK " + to_string(p.flask) + "/3", 0x82def0);
-  label(cx + 93, strip + 7, "G SEEDS " + to_string(p.seeds), 0xc7dd85);
+  {
+    int min = (720 + g.clock / 50) % 1440;
+    auto num = [](int v) { return (v < 10 ? "0" : "") + to_string(v); };
+    auto [x, y, z] = p.feet();
+    rect(20, 20, 220, 74, ink, .8);
+    rect(20, 20, 4, 74, gold);
+    label(34, 29,
+          num(min / 60) + "." + num(min % 60) + "  " +
+              (snow && rain > .06 ? "SNOW" : weatherName(g.clock)),
+          cream);
+    label(34, 52, region, 0xa6efd8);
+    label(34, 75,
+          to_string(x) + " / " + to_string(y) + " / " + to_string(z) +
+              (p.creative ? "   CREATIVE" : ""),
+          p.creative ? 0x76eaca : 0x9aa7a2, 1);
+  }
+
+  // Bottom: hearts (health) on the left over the hotbar, food on the
+  // right with water above it, and a stamina bar while it is not full.
+  const int barLeft = cx - 252, barRight = cx + 249, barTop = height - 92;
+  const int rowWidth = 10 * IconSize + 9 * 3;
+  double shake = g.clock / 60.;
+  statRow(heartIcon, barLeft, barTop - 30, p.health, 0xe8402f, 0x3a2423, false,
+          p.health < 25 ? shake : 0);
+  statRow(foodIcon, barRight - rowWidth, barTop - 30, p.food, 0xb8743a,
+          0x3a3026, true, p.food < 20 ? shake : 0);
+  statRow(waterIcon, barRight - rowWidth, barTop - 56, p.water, 0x4fb4e8,
+          0x243238, true, p.water < 20 ? shake : 0);
+  if (p.energy < 99.5) {
+    rect(barLeft, barTop - 6, 501, 4, 0x1c2526, .9);
+    rect(barLeft, barTop - 6, 501 * clamp(p.energy, 0., 100.) / 100, 4,
+         p.energy < 15 ? 0xff7a4a : 0x9ad36e);
+  }
+  // Supplies beside the hotbar.
+  {
+    int l = barRight + 14, t = barTop + 4;
+    vector<pair<string, int>> supplies{
+        {"F BERRY " + to_string(p.berries), 0xff9773},
+        {"R FLASK " + to_string(p.flask) + "/3", 0x82def0},
+        {"G SEEDS " + to_string(p.seeds), 0xc7dd85}};
+    if (p.meat)
+      supplies.push_back({"Y COOK " + to_string(p.meat) + " MEAT", gold});
+    if (p.meals)
+      supplies.push_back({"U EAT " + to_string(p.meals) + " MEAL", gold});
+    rect(l - 6, t - 6, 140, 4 + 21 * supplies.size() - 1, ink, .8);
+    for (auto &[text, tint] : supplies) {
+      label(l, t, text, tint);
+      t += 21;
+    }
+  }
+  int strip = barTop - 64;
   string warning = p.notice       ? "RESPAWNED / HALF SUPPLIES LOST"
                    : p.water < 20 ? "LOW WATER / FIND BLUE PUMP"
                    : p.food < 20  ? "LOW FOOD / FIND RED BERRIES"
@@ -456,12 +545,17 @@ void drawHud(const HudView &v) {
     int b = i == 7 ? Sand : i;
     int l = cx - 252 + (i - 1) * 72, t = height - 92;
     bool active = p.in.slot == b;
-    rect(l, t, 69, 70, ink, .89);
-    rect(l, t, 69, 3, active ? gold : 0x61716b);
+    rect(l, t, 69, 70, ink, .85);
+    if (active) { // a bright frame round the selected slot
+      rect(l - 2, t - 2, 73, 3, gold);
+      rect(l - 2, t + 69, 73, 3, gold);
+      rect(l - 2, t, 3, 70, gold);
+      rect(l + 68, t, 3, 70, gold);
+    }
     rect(l + 8, t + 11, 18, 18, palette[b]);
     label(l + 35, t + 13, to_string(p.bag[b]), cream);
     label(l + 6, t + 41, blockNames[b], active ? gold : cream);
-    label(l + 6, t + 59, to_string(i), cream, 1);
+    label(l + 6, t + 59, to_string(i), 0x9aa7a2, 1);
   }
   if (tool != Tool::None) {
     rect(cx - 155, strip - 36, 310, 28, ink, .91);
@@ -486,41 +580,6 @@ void drawHud(const HudView &v) {
     rect(cx - half - 10, strip - 35, half * 2 + 20, 28, ink, .95);
     label(cx - half, strip - 28, n, gold);
   }
-  rect(20, 92 + 4 * row, 236, 29, ink, .88);
-  label(34, 99 + 4 * row, "I  INVENTORY", gold);
-  rect(20, 121 + 4 * row, 236, 26, ink, .89);
-  label(34, 127 + 4 * row,
-        p.creative        ? "F2  CREATIVE ON"
-        : w.allowCreative ? "F2  SURVIVAL"
-                          : "SURVIVAL LOCKED",
-        p.creative ? 0x76eaca : cream);
-  if (p.creative && height > 480) {
-    rect(20, 147 + 4 * row, 236, 56, ink, .89);
-    label(34, 155 + 4 * row, "SPACE/CTRL FLY", cream);
-    label(34, 178 + 4 * row, "Z X V  0 ROCKET", gold);
-  }
-  if (height > 580) {
-    int min = (720 + g.clock / 50) % 1440;
-    auto num = [](int v) { return (v < 10 ? "0" : "") + to_string(v); };
-    rect(20, 233 + 4 * row, 236, 27, ink, .9);
-    label(34, 240 + 4 * row,
-          num(min / 60) + "." + num(min % 60) + "  " +
-              (snow && rain > .06 ? "SNOW" : weatherName(g.clock)),
-          cream);
-  }
-  if (height > 650) {
-    rect(20, 288 + 4 * row, 236, 28, ink, .9);
-    label(34, 295 + 4 * row, region, 0xa6efd8);
-  }
-  if (height > 630) {
-    rect(20, 260 + 4 * row, 236, 28, ink, .9);
-    label(34, 267 + 4 * row, p.meals ? "Y COOK  U EAT" : "K KNIFE  Y COOK",
-          gold);
-  }
-  if (height > 535) {
-    rect(20, 204 + 4 * row, 236, 28, ink, .9);
-    label(34, 211 + 4 * row, "L   WIRING", 0x60e2ec);
-  }
   if (help) {
     int l = width - 310;
     rect(l, 20, 290, compact ? 166 : 279, ink, .86);
@@ -528,9 +587,12 @@ void drawHud(const HudView &v) {
     int t = compact ? 54 : 62;
     for (auto line :
          {"WASD MOVE  SPACE JUMP", "LMB MINE   RMB BUILD",
-          "1-7 SELECT  ESC MENU", "C  1 LOG  / 4 PLANK", "B  2 ROCK / 2 BRICK",
-          "SHIFT SPRINT", "E  HARVEST OR REFILL", "G  SEED + WATER",
-          "P  4 ROCK + 2 IRON", "K KNIFE  Y COOK", "U EAT MEAL"}) {
+          "1-7 SELECT  ESC MENU", "I INVENTORY  L WIRING", "SHIFT SPRINT",
+          "E  HARVEST OR REFILL", "G  SEED + WATER", "K KNIFE  Y COOK",
+          p.creative        ? "F2 SURVIVAL  Z X V 0"
+          : w.allowCreative ? "F2 CREATIVE  U MEAL"
+                            : "U EAT MEAL",
+          "C 1 LOG / 4 PLANK", "B 2 ROCK / 2 BRICK"}) {
       label(l + 14, t, line, cream, compact ? 1 : 2);
       t += compact ? 11 : 21;
     }
