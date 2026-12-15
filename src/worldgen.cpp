@@ -1216,10 +1216,13 @@ static void ruinedCity(const World &w, ChunkBuilder &chunk) {
         int block = Air;
         if (wall) {
           block = Concrete;
-          // Window openings: two rows on each floor, two cells in three.
+          // Window openings: two rows on each floor, two cells in three,
+          // the glass long gone (a few patched with concrete). Never a
+          // Window block: that is a machine, and machines need state in
+          // World::machines that worldgen does not make.
           if (!corner && (floorY == 1 || floorY == 2) && along % 3) {
             unsigned glass = positionHash(a * 3 + y, b, w.seed ^ 0x91);
-            block = glass % 10 < 6 ? Air : glass % 10 < 8 ? Window : Concrete;
+            block = glass % 10 < 8 ? Air : Concrete;
           }
         } else if (floorY == 0 && y > Base && y < top - 3 &&
                    positionHash(a / 2 + y * 31, b / 2, w.seed ^ 0xf1) % 5)

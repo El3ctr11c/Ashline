@@ -38,7 +38,7 @@ int main() {
   CHECK(w.get({x0 + 3, int(CityLevel), z0 + 15}) == Asphalt);
   CHECK(w.get({x0 + 15, int(CityLevel), z0 + 3}) == Asphalt);
   // Around it: tall broken buildings, and cobble in the streets.
-  int tall = 0, cobble = 0, street = 0;
+  int tall = 0, cobble = 0, street = 0, machines = 0;
   for (int i = li - 3; i <= li + 3; i++)
     for (int j = lj - 3; j <= lj + 3; j++)
       for (int u = 0; u < CityBlock; u++)
@@ -47,6 +47,10 @@ int main() {
           if (!w.paved(x, z))
             continue;
           tall += w.get({x, int(CityLevel) + 25, z}) == Concrete;
+          // Generated terrain never holds machine blocks: they need state
+          // in World::machines (the HUD and others look it up).
+          for (int y = 1; y < WorldHeight; y++)
+            machines += isMachine(w.get({x, y, z}));
           if (u < CityStreet || v < CityStreet) {
             street++;
             cobble += w.get({x, int(CityLevel) + 1, z}) == Cobble;
@@ -55,6 +59,7 @@ int main() {
   cout << "city: " << tall << " tower cells at 25 m, " << cobble << "/"
        << street << " street cells with rubble\n";
   CHECK(tall > 50);
+  CHECK(machines == 0);
   CHECK(cobble > street / 20 && cobble < street / 2);
   // The tank's spot is kept clear of rubble.
   for (int dx = -2; dx <= 2; dx++)
