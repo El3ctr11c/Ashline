@@ -2,6 +2,12 @@ cmake_minimum_required(VERSION 3.20)
 project(Ashline LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+# Default to an optimised build. A Debug build of the client is ~30x slower
+# at building terrain and stutters badly; pass -DCMAKE_BUILD_TYPE=Debug when
+# you want to step through code in a debugger.
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+ set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
 find_package(SQLite3 REQUIRED)
 add_library(core src/worlds.cpp src/flight.cpp src/field.cpp src/wiring.cpp src/sandbox.cpp src/factory.cpp src/survival.cpp src/terrain.cpp src/world.cpp src/store.cpp src/net.cpp)
 target_include_directories(core PUBLIC src)

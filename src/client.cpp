@@ -6,11 +6,20 @@
 //  frame adds the real elapsed time to an accumulator and runs as many
 //  ticks as fit. Same ticks in, same world out, which is what lets the
 //  server and every client agree on what happened.
+//
+//  Monitors often refresh faster than 60 Hz (144, 165, 180 Hz...). Drawing
+//  the latest tick on every frame would then show each position for two or
+//  three frames before jumping: the motion looks like it stutters. So when
+//  drawing we *interpolate*: show moving things part-way between the
+//  previous tick and the latest one, by how far time has run into the next
+//  tick. (Gaffer On Games, "Fix Your Timestep!", explains this well.)
 #include "client.hpp"
 #include "effects.hpp"
 #include "music.hpp"
+#include "profile.hpp"
 #include "render.hpp"
 #include <SDL3/SDL_opengl.h>
+#include <cmath>
 #include <fstream>
 #include <iostream>
 using namespace std;
@@ -112,6 +121,58 @@ static void followHelmChanges(ClientState &c, const Player &player,
   c.lastHelm = player.helm;
 }
 
+// --- Interpolation ----------------------------------------------------------
+// Positions of the things the camera follows (players and airships). Other
+// moving things (animals, projectiles) are not blended: they are small, and
+// a slight step in them is hard to notice.
+struct Motion {
+  std::map<string, array<double, 3>> people;
+  array<Airship, 2> ships{};
+};
+static Motion recordMotion(const Game &g) {
+  Motion m;
+  for (auto &[name, p] : g.people)
+    m.people[name] = {p.x, p.y, p.z};
+  m.ships = g.w.ships;
+  return m;
+}
+// Put positions blended `t` of the way from `before` to `after` (0 <= t < 1)
+// into the game. A jump of several blocks in one tick is a teleport (respawn,
+// boarding): it is shown at once, not slid across.
+static void blendMotion(Game &g, const Motion &before, const Motion &after,
+                        double t) {
+  auto mix = [&](double a, double b) {
+    return abs(b - a) > 4 ? b : a + (b - a) * t;
+  };
+  for (auto &[name, p] : g.people) {
+    auto old = before.people.find(name), now = after.people.find(name);
+    if (old == before.people.end() || now == after.people.end())
+      continue; // joined this tick
+    p.x = mix(old->second[0], now->second[0]);
+    p.y = mix(old->second[1], now->second[1]);
+    p.z = mix(old->second[2], now->second[2]);
+  }
+  for (size_t i = 0; i < g.w.ships.size(); i++) {
+    auto &a = before.ships[i], &b = after.ships[i];
+    auto &s = g.w.ships[i];
+    s.x = mix(a.x, b.x);
+    s.y = mix(a.y, b.y);
+    s.z = mix(a.z, b.z);
+    // Blend angles the short way round: from 350 to 10 degrees is +20.
+    double turn = remainder(b.yaw - a.yaw, 2 * M_PI);
+    s.yaw = b.yaw - turn * (1 - t);
+  }
+}
+static void restoreMotion(Game &g, const Motion &m) {
+  for (auto &[name, pos] : m.people)
+    if (auto it = g.people.find(name); it != g.people.end())
+      tie(it->second.x, it->second.y, it->second.z) =
+          tuple(pos[0], pos[1], pos[2]);
+  g.w.ships = m.ships;
+}
+
+static double secondsNow() { return SDL_GetTicksNS() / 1e9; }
+
 // One step of the local (offline) simulation.
 static void simulateTick(Game &g, Player &player, Store &db) {
   player.step(g.w, g.people);
@@ -166,9 +227,11 @@ int main(int argc, char **argv) try {
   g.w.chase = launch.scene == "chase";
 
   // --- Game loop: one iteration per drawn frame -----------------------------
-  double previous = SDL_GetTicks() / 1000., accumulator = 0;
+  double previous = secondsNow(), accumulator = 0;
+  Motion beforeLastTick = recordMotion(g);
   int frames = 0;
   while (c.running) {
+    PROFILE("FRAME");
     music.update();
     SDL_Event e;
     while (SDL_PollEvent(&e))
@@ -190,17 +253,20 @@ int main(int argc, char **argv) try {
     // Run as many fixed ticks as the elapsed time covers. Capping the step
     // at 0.15 s stops a long pause (e.g. dragging the window) from causing
     // a burst of catch-up ticks.
-    double now = SDL_GetTicks() / 1000.;
+    double now = secondsNow();
     accumulator += min(.15, now - previous);
     previous = now;
     while (accumulator >= 1. / TicksPerSecond) {
       accumulator -= 1. / TicksPerSecond;
+      PROFILE("simulation tick");
       prepareTickAction(c, buttons);
       player.in = c.in;
       if (launch.online)
         sendInput(remote, c.in);
-      else
+      else {
+        beforeLastTick = recordMotion(g);
         simulateTick(g, player, *db);
+      }
       c.in.action = Action::None; // each action is sent once
     }
     player.in = c.in; // look direction for drawing, even between ticks
@@ -211,15 +277,33 @@ int main(int argc, char **argv) try {
       SDL_Delay(20);
       continue;
     }
-    effects.update(g, c.id);
-    draw(g, c.id, width, height, c.help, c.menu, c.tool,
-         launch.scene == "title", nullptr);
+    {
+      PROFILE("audio update");
+      effects.update(g, c.id);
+    }
+    {
+      PROFILE("draw()");
+      // Online, the server decides positions, so there is nothing to blend.
+      bool blend = !launch.online;
+      Motion latest = recordMotion(g);
+      if (blend)
+        blendMotion(g, beforeLastTick, latest,
+                    accumulator * TicksPerSecond); // fraction of a tick
+      draw(g, c.id, width, height, c.help, c.menu, c.tool,
+           launch.scene == "title", nullptr);
+      if (blend)
+        restoreMotion(g, latest); // the simulation continues from here
+    }
     if (launch.capture && ++frames == 32) {
       saveScreenshot(width, height);
       c.running = false;
     }
-    SDL_GL_SwapWindow(platform.window);
+    {
+      PROFILE("swap (GPU + vsync)");
+      SDL_GL_SwapWindow(platform.window);
+    }
     SDL_Delay(1);
+    Profiler::get().frameDone();
   }
   if (db)
     db->save(g);

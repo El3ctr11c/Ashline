@@ -242,7 +242,6 @@ struct World {
   // whatever generate() produced from the seed. Only edits are saved, so a
   // save file stays small no matter how far players explore.
   int seed = 73;
-  std::map<ChunkKey, Chunk> chunks; // generated chunks currently in memory
   std::map<Cell, int> edits;        // every player change since the world began
   std::map<Cell, int> pendingEdits; // edits not yet saved / sent to clients
   std::set<ChunkKey> staleChunks;   // chunks whose mesh must be rebuilt
@@ -251,7 +250,50 @@ struct World {
   Chunk generate(ChunkKey k) const;  // the seed's original blocks
   int get(Cell p);                   // block at p (generates chunk if needed)
   void put(Cell p, int b);           // change a block and record the edit
-  void unloadFarChunks(ChunkKey center, int radius);
+
+  // Same value as relief(), but read from the loaded chunk. relief() runs
+  // several noise functions; terrain code asks for it constantly.
+  double groundLevel(int x, int z);
+  // Has a player edited cell p? Fast for the common unedited case.
+  bool isEdited(Cell p);
+
+  // Every write to `edits` must use these, so that loaded chunks know
+  // whether they contain any edits (see LoadedChunk::editCount).
+  void setEdit(Cell p, int b);
+  void clearEdit(Cell p);
+
+  // Free chunks more than `radius` chunks from every one of `centers`.
+  void unloadFarChunks(const std::vector<ChunkKey> &centers, int radius);
+  void unloadFarChunks(ChunkKey center, int radius) {
+    unloadFarChunks(std::vector{center}, radius);
+  }
+  int loadedChunks() const { return chunks.size(); }
+
+private:
+  // A generated chunk kept in memory.
+  struct LoadedChunk {
+    Chunk blocks;
+    std::array<double, ChunkSize * ChunkSize> relief; // per column, [z][x]
+    int editCount = 0; // entries of `edits` inside this chunk
+  };
+  std::map<ChunkKey, LoadedChunk> chunks;
+  LoadedChunk &load(ChunkKey k); // find or generate
+
+  // get() is called hundreds of thousands of times per chunk mesh, nearly
+  // always for a cell in the same chunk as the call before. Remembering that
+  // chunk skips the map search. The pointer stays valid because std::map
+  // never moves its elements; it is reset when chunks are freed.
+  struct LastChunk {
+    ChunkKey key{};
+    LoadedChunk *chunk = nullptr;
+    LastChunk() = default;
+    // A copied World has its own map, so a copy must not keep this pointer.
+    LastChunk(const LastChunk &) {}
+    LastChunk &operator=(const LastChunk &) {
+      chunk = nullptr;
+      return *this;
+    }
+  } last;
 };
 struct Player {
   int helm = -1;

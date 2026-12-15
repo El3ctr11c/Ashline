@@ -9,6 +9,7 @@
 //    4. switches to 2D and draws the HUD or a menu      (hud.cpp)
 #include "render.hpp"
 #include "menu.hpp"
+#include "profile.hpp"
 #include "render_parts.hpp"
 #include "sky.hpp"
 using namespace std;
@@ -22,7 +23,10 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
   auto &p = g.people.at(id);
   // Leaving the title view: rebuild every chunk for the new world.
   static bool wasTitle = false;
-  updateChunks(w, chunkOf(p.feet()), wasTitle && !titleView);
+  {
+    PROFILE("chunks: update");
+    updateChunks(w, chunkOf(p.feet()), wasTitle && !titleView);
+  }
   wasTitle = titleView;
 
   bool under = w.swimming(p.x, p.y, p.z) && p.y + 1.6 < 17;
@@ -77,19 +81,32 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
   float ambient[] = {light, light, light, 1};
   glLightModelfv(GL_LIGHT_MODEL_AMBIENT, ambient);
   glEnable(GL_COLOR_MATERIAL);
-  drawChunks();
+  {
+    PROFILE("chunks: draw");
+    drawChunks();
+  }
   glDisable(GL_TEXTURE_2D);
-  if (!under)
+  if (!under) {
+    PROFILE("airships");
     skyTraffic(g, p, g.clock);
+  }
   glFogf(GL_FOG_START, under ? 0 : 14 - 9 * rain);
   glFogf(GL_FOG_END, under ? 9 : (chase ? 95 : 62) - 28 * rain);
-  wildlife(w, p, g.clock);
-  if (w.rivers)
+  {
+    PROFILE("wildlife");
+    wildlife(w, p, g.clock);
+  }
+  if (w.rivers) {
+    PROFILE("river");
     riverSurface(w, p, g.clock);
+  }
   glDisable(GL_LIGHTING);
   glDisable(GL_COLOR_MATERIAL);
-  machinery(w, p, g.clock);
-  wires(w, p, g.clock, tool == Tool::Wiring);
+  {
+    PROFILE("machines + wires");
+    machinery(w, p, g.clock);
+    wires(w, p, g.clock, tool == Tool::Wiring);
+  }
   for (auto &[name, b] : g.people)
     if (name != id && b.helm < 0)
       survivor(name, b, g.clock);
@@ -99,6 +116,7 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
   if (!titleView && tool != Tool::Wiring)
     arcadeView(p, g.clock, tool);
   Cell hit, q;
+  PROFILE("target + hud");
   bool found = p.helm < 0 && p.target(w, hit, q,
                                       tool == Tool::Wiring              ? 9
                                       : tool != Tool::None || titleView ? 32

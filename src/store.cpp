@@ -91,8 +91,8 @@ Store::Store(string file, Game &g, int seed) {
       sqlite3_exec(
           db, "SELECT * FROM edits",
           [](void *d, int, char **v, char **) {
-            ((World *)d)->edits[{stoi(v[0]), stoi(v[1]), stoi(v[2])}] =
-                stoi(v[3]);
+            ((World *)d)
+                ->setEdit({stoi(v[0]), stoi(v[1]), stoi(v[2])}, stoi(v[3]));
             return 0;
           },
           &g.w, nullptr))

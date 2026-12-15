@@ -10,8 +10,10 @@
 //    * buildings: grid-snapped cubes from mesh()          (world.cpp)
 //    * terrain:   smooth triangles from surface()         (terrain.cpp)
 //    * plants:    trees, crops, pumps and grass tufts     (below)
+#include "profile.hpp"
 #include "render_parts.hpp"
 #include "terrain.hpp"
+#include <SDL3/SDL_timer.h>
 #include <random>
 using namespace std;
 
@@ -51,7 +53,10 @@ static void textures() {
   }
 }
 static void landscape(World &w, ChunkKey k) {
-  auto faces = surface(w, k);
+  auto faces = [&] {
+    PROFILE("    surface() triangles");
+    return surface(w, k);
+  }();
   if (w.biomes)
     for (auto &t : faces) {
       if (t.material != Grass && t.material != Rock && t.material != Soil)
@@ -255,7 +260,11 @@ static void vegetation(World &w, ChunkKey k) {
 }
 
 static GLuint compileChunk(World &w, ChunkKey k) {
-  auto quads = mesh(w, k);
+  PROFILE("chunk compile (total)");
+  auto quads = [&] {
+    PROFILE("  mesh() blocks");
+    return mesh(w, k);
+  }();
   sort(quads.begin(), quads.end(),
        [](auto &a, auto &b) { return a.block < b.block; });
   GLuint id = glGenLists(1);
@@ -282,8 +291,14 @@ static GLuint compileChunk(World &w, ChunkKey k) {
   }
   if (prev)
     glEnd();
-  landscape(w, k);
-  vegetation(w, k);
+  {
+    PROFILE("  landscape (terrain)");
+    landscape(w, k);
+  }
+  {
+    PROFILE("  vegetation");
+    vegetation(w, k);
+  }
   glEndList();
   return id;
 }
@@ -291,6 +306,17 @@ static GLuint compileChunk(World &w, ChunkKey k) {
 // --- The chunk cache ---------------------------------------------------------
 
 static map<ChunkKey, GLuint> lists; // compiled display list per chunk
+
+// Building one chunk's model takes a few milliseconds, and a frame at 60 fps
+// has under 17 ms in total. So chunks are built a few per frame until this
+// much time is used, instead of all at once (which causes a visible hitch
+// whenever the player crosses into a new chunk and a whole row appears).
+constexpr double ChunkBuildBudgetMs = 4;
+
+static double millisecondsSince(Uint64 start) {
+  return (SDL_GetPerformanceCounter() - start) * 1000. /
+         SDL_GetPerformanceFrequency();
+}
 
 void updateChunks(World &w, ChunkKey center, bool reset) {
   if (!tex[1])
@@ -300,28 +326,42 @@ void updateChunks(World &w, ChunkKey center, bool reset) {
       glDeleteLists(list, 1);
     lists.clear();
   }
-  // Forget chunks that changed or are now out of range...
+  auto inView = [&](ChunkKey k) {
+    return abs(k[0] - center[0]) <= ViewChunks &&
+           abs(k[1] - center[1]) <= ViewChunks;
+  };
+  // Forget chunks that are now out of range.
   erase_if(lists, [&](auto &e) {
-    auto k = e.first;
-    if (w.staleChunks.contains(k) || abs(k[0] - center[0]) > ViewChunks ||
-        abs(k[1] - center[1]) > ViewChunks) {
-      glDeleteLists(e.second, 1);
-      return true;
-    }
-    return false;
+    if (inView(e.first))
+      return false;
+    glDeleteLists(e.second, 1);
+    return true;
   });
+  Uint64 start = SDL_GetPerformanceCounter();
+  // Rebuild chunks the player just changed right away, replacing the old
+  // model in place, so a placed or mined block never leaves a gap.
+  for (ChunkKey k : w.staleChunks)
+    if (auto it = lists.find(k); it != lists.end()) {
+      glDeleteLists(it->second, 1);
+      it->second = compileChunk(w, k);
+    }
   w.staleChunks.clear();
   w.unloadFarChunks(center, ViewChunks + 1);
-  // ...then compile missing ones, nearest rings first, a few per frame.
-  int budget = 3;
-  for (int r = 0; r <= ViewChunks && budget; r++)
-    for (int i = -r; i <= r && budget; i++)
-      for (int j = -r; j <= r && budget; j++) {
+  // Then build missing chunks, nearest rings first, until the budget is
+  // spent. At least one is built per frame so the world always fills in.
+  bool builtOne = false;
+  for (int r = 0; r <= ViewChunks; r++)
+    for (int i = -r; i <= r; i++)
+      for (int j = -r; j <= r; j++) {
+        if (max(abs(i), abs(j)) != r)
+          continue; // only this ring's edge; inner rings were done already
         ChunkKey k{center[0] + i, center[1] + j};
-        if (!lists.contains(k)) {
-          lists[k] = compileChunk(w, k);
-          budget--;
-        }
+        if (lists.contains(k))
+          continue;
+        if (builtOne && millisecondsSince(start) > ChunkBuildBudgetMs)
+          return;
+        lists[k] = compileChunk(w, k);
+        builtOne = true;
       }
 }
 

@@ -175,15 +175,12 @@ int main(int argc, char **argv) try {
     for (auto &c : peers)
       if (!c.id.empty())
         c.output += msg;
-    if (g.clock % 600 == 0)
-      erase_if(g.w.chunks, [&](auto &e) {
-        for (auto &[id, p] : g.people) {
-          auto k = chunkOf(p.feet());
-          if (abs(k[0] - e.first[0]) <= 2 && abs(k[1] - e.first[1]) <= 2)
-            return false;
-        }
-        return true;
-      });
+    if (g.clock % 600 == 0) {
+      vector<ChunkKey> near;
+      for (auto &[id, p] : g.people)
+        near.push_back(chunkOf(p.feet()));
+      g.w.unloadFarChunks(near, 2); // keep chunks near any player
+    }
     this_thread::sleep_until(next);
   }
   db.save(g);

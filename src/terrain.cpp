@@ -22,8 +22,9 @@ struct Sample {
 
 // Was this cell filled back in with natural terrain by a player?
 static bool filled(World &w, Cell p) {
-  auto it = w.edits.find(p);
-  return it != w.edits.end() && isNatural(it->second);
+  if (!w.isEdited(p))
+    return false;
+  return isNatural(w.edits.at(p));
 }
 
 // The field value at the centre of cell p. `level` is World::relief() for
@@ -40,8 +41,7 @@ static Sample sample(World &w, Cell p, double level) {
   int b = w.get(p);
   double sign = isNatural(b) ? 1. : -1.;
   double d = level + .5 - p[1]; // > 0 when the centre is below the surface
-  const bool edited =
-      w.edits.contains(p) && (p[1] <= round(level) || isNatural(b));
+  const bool edited = w.isEdited(p) && (p[1] <= round(level) || isNatural(b));
   if (p[1] > 0 && p[1] < WorldHeight - 1 && (d >= -.1 || edited)) {
     int neighbors = 0;
     for (int axis = 0; axis < 3; axis++)
@@ -52,12 +52,12 @@ static Sample sample(World &w, Cell p, double level) {
       }
     if (neighbors >= 2 && neighbors <= 4 &&
         (abs(d) > 2.95 || edited ||
-         w.edits.contains({p[0], int(round(level)), p[2]})))
+         w.isEdited({p[0], int(round(level)), p[2]})))
       return {sign * .5 + (neighbors - 3) * .29, b, p};
   }
   if (abs(d) < 2.95 && sign * d >= 0 && !edited) {
     int h = round(level);
-    if (!w.edits.contains({p[0], h, p[2]}) && !filled(w, {p[0], h + 1, p[2]}))
+    if (!w.isEdited({p[0], h, p[2]}) && !filled(w, {p[0], h + 1, p[2]}))
       return {sign * max(.025, abs(d)), b, p};
   }
   return {sign * .5, b, p};
@@ -82,7 +82,7 @@ double density(World &w, Point p, Cell *solid, Cell *empty) {
   double last = 1, sum = 0, bestIn = -1, bestOut = -1;
   for (int i = 0; i < 4; i++) {
     double next = i == 3 ? 0 : p[order[i]], weight = last - next;
-    auto s = sample(w, c, w.relief(c[0], c[2]));
+    auto s = sample(w, c, w.groundLevel(c[0], c[2]));
     sum += weight * s.value;
     if (s.value > 0 && solid && weight > bestIn) {
       *solid = c;
@@ -175,7 +175,7 @@ vector<Triangle> surface(World &w, ChunkKey k) {
   for (int x = 0; x < S; x++)
     for (int z = 0; z < S; z++) {
       int X = x + k[0] * ChunkSize, Z = z + k[1] * ChunkSize;
-      double level = w.relief(X, Z);
+      double level = w.groundLevel(X, Z);
       for (int y = 0; y <= WorldHeight; y++)
         at(x, y, z) = sample(w, {X, y, Z}, level);
     }
