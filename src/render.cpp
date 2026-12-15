@@ -17,8 +17,10 @@ using namespace std;
 static bool reduced = false; // F3: fewer weather effects
 void setWeather(bool low) { reduced = low; }
 
-void draw(Game &g, string id, int width, int height, bool help, int menu,
-          Tool tool, bool titleView, const Frontend *panel) {
+void draw(Game &g, string id, int width, int height, const ViewOptions &view,
+          const Frontend *panel) {
+  const Tool tool = view.tool;
+  const bool titleView = view.titleView;
   auto &w = g.w;
   auto &p = g.people.at(id);
   // Leaving the title view: rebuild every chunk for the new world.
@@ -145,7 +147,8 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
   if (panel)
     panel->draw(width, height);
   else
-    drawHud({g, p, width, height, help, menu, tool, titleView, eye, yaw, pitch,
-             chase, region, snow, rain, found, hit});
+    drawHud({g, p, width, height, view.help, view.minimap, view.menu, tool,
+             titleView, eye, yaw, pitch, chase, region, snow, rain, found,
+             hit});
   glDisable(GL_BLEND);
 }

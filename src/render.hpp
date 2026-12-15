@@ -7,6 +7,7 @@
 //    chunks.cpp        terrain/building/plant meshes, cached per chunk
 //    scene.cpp         moving 3D objects: airships, machines, wires, players
 //    particles.cpp     debris, smoke, sparks, pollen, fireflies
+//    minimap.cpp       the map in the corner
 //    hud.cpp           2D overlay: meters, hotbar, inventory, wiring panel
 //    gfx.cpp           shared helpers: colours, boxes, rectangles, text
 //    creatures.cpp     deer and birds
@@ -15,14 +16,19 @@
 
 struct Frontend;
 
-// Draws one frame for player `id` into a width x height window.
-//   help      show the controls panel
-//   menu      0, or the machine selected in the open inventory
-//   tool      what the player holds (changes HUD and view model)
-//   titleView the title screen backdrop: no HUD, no view model
-//   panel     if not null, a menu drawn instead of the HUD
-void draw(Game &g, std::string id, int width, int height, bool help, int menu,
-          Tool tool, bool titleView, const Frontend *panel);
+// What to show besides the world itself.
+struct ViewOptions {
+  bool help = false;      // the controls panel (H)
+  bool minimap = false;   // the map in the corner (O)
+  int menu = 0;           // 0, or the machine selected in the open inventory
+  Tool tool = Tool::None; // what the player holds (changes HUD and view model)
+  bool titleView = false; // the title screen backdrop: no HUD, no view model
+};
+
+// Draws one frame for player `id` into a width x height window. `panel`,
+// if not null, is a menu drawn instead of the HUD.
+void draw(Game &g, std::string id, int width, int height,
+          const ViewOptions &view, const Frontend *panel);
 
 // Everything the player can build, in the inventory's tabs (hud.cpp).
 struct BuildPage {

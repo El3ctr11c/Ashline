@@ -170,6 +170,8 @@ void handleEvent(const SDL_Event &e, ClientState &c, Game &g, Music &music,
     c.pauseRequested = true;
   if (k == SDLK_H)
     c.help = !c.help;
+  if (k == SDLK_O)
+    c.minimap = !c.minimap;
   if (k == SDLK_F5 && db)
     db->save(g);
 }

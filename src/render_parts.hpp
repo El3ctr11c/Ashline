@@ -35,6 +35,7 @@ struct HudView {
   const Player &player;
   int width, height;
   bool help;
+  bool minimap;
   int menu;
   Tool tool;
   bool titleView;
@@ -48,6 +49,13 @@ struct HudView {
   Cell hit;   // ...and if so, which one
 };
 void drawHud(const HudView &view);
+
+// --- minimap.cpp
+// -------------------------------------------------------------- The map in the
+// corner: size x size pixels with its top-left at (left, top), centred on the
+// player and pointing north up.
+void drawMinimap(Game &g, const Player &p, double yaw, int left, int top,
+                 int size);
 
 // --- particles.cpp
 // ------------------------------------------------------------ Debris, campfire

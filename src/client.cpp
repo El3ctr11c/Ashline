@@ -136,7 +136,8 @@ static optional<TitleChoice> titleMenu(Platform &platform, Music &music,
     music.update();
     effects.update(backdrop, "view");
     if (width > 0 && height > 0)
-      draw(backdrop, "view", width, height, false, 0, Tool::None, true, &menu);
+      draw(backdrop, "view", width, height, ViewOptions{.titleView = true},
+           &menu);
     SDL_GL_SwapWindow(platform.window);
     SDL_Delay(8);
   }
@@ -368,8 +369,9 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
       if (blend)
         blendMotion(g, beforeLastTick, latest,
                     accumulator * TicksPerSecond); // fraction of a tick
-      draw(g, c.id, width, height, c.help, c.menu, c.tool,
-           launch.scene == "title", paused ? &menu : nullptr);
+      ViewOptions view{c.help, c.minimap, c.menu, c.tool,
+                       launch.scene == "title"};
+      draw(g, c.id, width, height, view, paused ? &menu : nullptr);
       if (blend)
         restoreMotion(g, latest); // the simulation continues from here
     }

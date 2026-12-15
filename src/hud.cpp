@@ -312,8 +312,8 @@ void drawHud(const HudView &v) {
   World &w = g.w;
   const Player &p = v.player, &eye = v.eye;
   const int width = v.width, height = v.height, menu = v.menu;
-  const bool help = v.help, titleView = v.titleView, chase = v.chase,
-             snow = v.snow, found = v.found;
+  const bool help = v.help, minimap = v.minimap, titleView = v.titleView,
+             chase = v.chase, snow = v.snow, found = v.found;
   const double yaw = v.yaw, pitch = v.pitch, rain = v.rain;
   const string &region = v.region;
   const Tool tool = v.tool;
@@ -580,11 +580,18 @@ void drawHud(const HudView &v) {
     rect(cx - half - 10, strip - 35, half * 2 + 20, 28, ink, .95);
     label(cx - half, strip - 28, n, gold);
   }
+  // The map sits in the top-right corner; the field guide goes under it.
+  const int mapSize = compact ? 120 : 180;
+  int guideTop = 20;
+  if (minimap && !titleView) {
+    drawMinimap(g, p, yaw, width - mapSize - 24, 24, mapSize);
+    guideTop += mapSize + 16;
+  }
   if (help) {
     int l = width - 310;
-    rect(l, 20, 290, compact ? 166 : 279, ink, .86);
-    label(l + 14, 34, "FIELD GUIDE     H HIDE", gold);
-    int t = compact ? 54 : 62;
+    rect(l, guideTop, 290, compact ? 166 : 279, ink, .86);
+    label(l + 14, guideTop + 14, "FIELD GUIDE     H HIDE", gold);
+    int t = guideTop + (compact ? 34 : 42);
     for (auto line :
          {"WASD MOVE  SPACE JUMP", "LMB MINE   RMB BUILD",
           "1-7 SELECT  ESC MENU", "I INVENTORY  L WIRING", "SHIFT SPRINT",
@@ -592,13 +599,13 @@ void drawHud(const HudView &v) {
           p.creative        ? "F2 SURVIVAL  Z X V 0"
           : w.allowCreative ? "F2 CREATIVE  U MEAL"
                             : "U EAT MEAL",
-          "C 1 LOG / 4 PLANK", "B 2 ROCK / 2 BRICK"}) {
+          "C 1 LOG / 4 PLANK", "O MAP"}) {
       label(l + 14, t, line, cream, compact ? 1 : 2);
       t += compact ? 11 : 21;
     }
   }
   if (help && height > 480) {
-    int top = compact ? 189 : 302;
+    int top = guideTop + (compact ? 169 : 282);
     rect(width - 310, top, 290, 76, ink, .89);
     label(width - 296, top + 7, "AIRSHIPS   X / Z", gold);
     for (int i = 0; i < int(w.ships.size()); ++i) {
