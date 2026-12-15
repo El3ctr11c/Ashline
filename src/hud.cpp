@@ -483,7 +483,7 @@ void drawHud(const HudView &v) {
     int t = compact ? 54 : 62;
     for (auto line :
          {"WASD MOVE  SPACE JUMP", "LMB MINE   RMB BUILD",
-          "1-7 SELECT  ESC EXIT", "C  1 LOG  / 4 PLANK", "B  2 ROCK / 2 BRICK",
+          "1-7 SELECT  ESC MENU", "C  1 LOG  / 4 PLANK", "B  2 ROCK / 2 BRICK",
           "SHIFT SPRINT", "E  HARVEST OR REFILL", "G  SEED + WATER",
           "P  4 ROCK + 2 IRON", "K KNIFE  Y COOK", "U EAT MEAL"}) {
       label(l + 14, t, line, cream, compact ? 1 : 2);

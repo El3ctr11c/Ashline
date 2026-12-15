@@ -14,11 +14,6 @@
 #include "render.hpp"
 using namespace std;
 
-void toggleReducedWeather() {
-  static bool low = false;
-  setWeather(low = !low);
-}
-
 // Arrow keys inside the inventory: move through the three machine pages
 // (Generator..Crate, Solar..Lamp, Door..Bench).
 static int moveInventoryCursor(int menu, SDL_Keycode k) {
@@ -42,8 +37,9 @@ void handleEvent(const SDL_Event &e, ClientState &c, Game &g, Music &music,
     c.running = false;
   // Mouse look and clicks are ignored while the inventory is open.
   if (!menu && e.type == SDL_EVENT_MOUSE_MOTION) {
-    in.yaw = remainder(in.yaw + e.motion.xrel * .0028, 6.283185);
-    in.pitch = clamp(in.pitch - e.motion.yrel * .0028, -1.55, 1.55);
+    double turn = .0028 * c.mouseSpeed; // radians per pixel of movement
+    in.yaw = remainder(in.yaw + e.motion.xrel * turn, 6.283185);
+    in.pitch = clamp(in.pitch - e.motion.yrel * turn, -1.55, 1.55);
   }
   if (!menu && e.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
     in.action = e.button.button == SDL_BUTTON_LEFT    ? Action::Primary
@@ -75,8 +71,6 @@ void handleEvent(const SDL_Event &e, ClientState &c, Game &g, Music &music,
   }
 
   // --- Client-only settings -------------------------------------------------
-  if (k == SDLK_F3)
-    toggleReducedWeather();
   if (k == SDLK_J)
     effects.toggle();
   if (k == SDLK_F2 && !menu) {
@@ -157,8 +151,8 @@ void handleEvent(const SDL_Event &e, ClientState &c, Game &g, Music &music,
     in.action = Action::BuildPump;
 
   // --- Session --------------------------------------------------------------
-  if (k == SDLK_ESCAPE)
-    c.running = false; // save and quit
+  if (k == SDLK_ESCAPE || k == SDLK_F10)
+    c.pauseRequested = true;
   if (k == SDLK_H)
     c.help = !c.help;
   if (k == SDLK_F5 && db)

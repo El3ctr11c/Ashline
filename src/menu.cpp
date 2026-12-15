@@ -34,6 +34,8 @@ int Frontend::count() const {
     return min(5, int(saves.size()) - offset) + 2;
   case Scenarios:
     return 7;
+  case Paused:
+    return 4;
   default:
     return 6;
   }
@@ -68,10 +70,12 @@ void Frontend::event(SDL_Event &e, SDL_Window *win) {
     return;
   message.clear();
   if (key == SDLK_ESCAPE || key == SDLK_F10) {
-    if (playing)
-      closed = true;
-    else if (key == SDLK_F10 && page != Settings)
+    if (key == SDLK_F10 && page != Settings)
       open(Settings);
+    else if (playing && page == Paused)
+      closed = true; // Esc again resumes
+    else if (playing)
+      open(Paused);
     else if (page == Home)
       quit = true;
     else
@@ -143,6 +147,15 @@ void Frontend::event(SDL_Event &e, SDL_Window *win) {
       open(Settings);
     else
       quit = true;
+  } else if (page == Paused && !adjust) {
+    if (row == 0)
+      closed = true;
+    else if (row == 1)
+      open(Settings);
+    else if (row == 2)
+      toTitle = true;
+    else
+      quit = true;
   } else if (page == Scenarios && !adjust) {
     if (row == 6)
       open(Home);
@@ -193,12 +206,8 @@ void Frontend::event(SDL_Event &e, SDL_Window *win) {
       options.low = !options.low;
     if (row == 4)
       options.fullscreen = !options.fullscreen;
-    if (row == 5 && !adjust) {
-      if (playing)
-        closed = true;
-      else
-        open(Home);
-    }
+    if (row == 5 && !adjust)
+      open(playing ? Paused : Home);
   }
 }
 static void preview(int seed) {
@@ -242,18 +251,21 @@ void Frontend::draw(int w, int h) const {
   glTranslated(-400, -240, 0);
   rect(0, 0, 450, 480, ink, .95);
   rect(0, 0, 450, 4, gold);
-  label(
-      29, 24,
-      array{"ASHLINE", "NEW WORLD", "MY WORLDS", "SCENARIOS", "SETTINGS"}[page],
-      paper, 6);
+  label(29, 24,
+        array{"ASHLINE", "NEW WORLD", "MY WORLDS", "SCENARIOS", "SETTINGS",
+              "PAUSED"}[page],
+        paper, 6);
   label(30, 84,
         array{"LOCAL PLAY", "TERRAIN SEED / 32 BIT", "LOCAL SAVES",
-              "PRACTICE WORLDS", "AUDIO / INPUT / VIDEO"}[page],
+              "PRACTICE WORLDS", "AUDIO / INPUT / VIDEO",
+              "PROGRESS SAVES WHEN YOU QUIT"}[page],
         mint);
   vector<string> rows;
   if (page == Home)
     rows = {"NEW WORLD", "MY WORLDS", "SURVIVAL / MAIN SAVE",
             "SCENARIOS", "SETTINGS",  "QUIT"};
+  if (page == Paused)
+    rows = {"RESUME", "SETTINGS", "QUIT TO TITLE", "QUIT GAME"};
   if (page == Scenarios)
     rows = {"RELAY YARD", "RIVER VALLEY", "CREATIVE LAB", "WORKSHOP",
             "SKY FRONT",  "ATLAS",        "BACK"};
@@ -275,7 +287,7 @@ void Frontend::draw(int w, int h) const {
             "MOUSE SPEED",
             options.low ? "WEATHER   REDUCED" : "WEATHER   FULL",
             options.fullscreen ? "DISPLAY   FULLSCREEN" : "DISPLAY   WINDOWED",
-            playing ? "RESUME" : "BACK"};
+            "BACK"};
   for (int i = 0; i < count(); i++) {
     int y = 115 + i * 42;
     if (i == row) {
@@ -293,7 +305,8 @@ void Frontend::draw(int w, int h) const {
     }
   }
   rect(28, 417, 392, 1, 0x49615e);
-  string hint = page == Create     ? "TYPE SEED   R RANDOM   ESC BACK"
+  string hint = page == Paused     ? "UP/DOWN   ENTER   ESC RESUME"
+                : page == Create   ? "TYPE SEED   R RANDOM   ESC BACK"
                 : page == Settings ? "LEFT/RIGHT ADJUST   ESC BACK"
                 : page == Library  ? "LEFT/RIGHT PAGE   ENTER LOAD"
                                    : "UP/DOWN   ENTER   ESC";

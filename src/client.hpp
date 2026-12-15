@@ -3,7 +3,8 @@
 //  client.hpp  —  state shared by the graphical client's source files
 // ===========================================================================
 //  Client files:
-//    client.cpp     main(): window, title screen and the game loop
+//    client.cpp     main(): window, title menu, pause menu, game loop
+//    menu.cpp       the menu panels themselves (Frontend)
 //    scenarios.cpp  which save to open and how preset/test worlds start
 //    controls.cpp   keyboard and mouse -> Input for the simulation
 //    remote.cpp     playing on a server: reading its messages
@@ -41,8 +42,10 @@ struct ClientState {
   int menu = 0;        // 0, or the machine highlighted in the open inventory
   bool help = true;    // show the controls panel
   bool running = true; // false ends the game loop
-  bool ready = true;   // online: false until the first snapshot arrives
-  int lastHelm = -1;   // airship we steered last frame (-1: none)
+  bool pauseRequested = false; // Esc was pressed: open the pause menu
+  double mouseSpeed = 1;       // mouse look sensitivity, from Settings
+  bool ready = true;           // online: false until the first snapshot arrives
+  int lastHelm = -1;           // airship we steered last frame (-1: none)
 };
 
 // --- scenarios.cpp ----------------------------------------------------------
@@ -69,8 +72,6 @@ void startLocalGame(Game &g, std::unique_ptr<Store> &db, const Launch &launch,
 // Reacts to one SDL event (key press, mouse click or movement).
 void handleEvent(const SDL_Event &e, ClientState &c, Game &g, Music &music,
                  Effects &effects, Store *db);
-// F3: toggle reduced rain and lightning effects.
-void toggleReducedWeather();
 // Reads keys that are held down (movement) into c.in.keys.
 void sampleHeldKeys(ClientState &c, const Player &player);
 // Fills in c.in.action for one tick from held mouse buttons and the tool.

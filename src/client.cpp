@@ -15,6 +15,7 @@
 //  tick. (Gaffer On Games, "Fix Your Timestep!", explains this well.)
 #include "client.hpp"
 #include "effects.hpp"
+#include "menu.hpp"
 #include "music.hpp"
 #include "profile.hpp"
 #include "render.hpp"
@@ -38,7 +39,7 @@ struct Platform {
     if (!SDL_Init(SDL_INIT_VIDEO))
       throw runtime_error(SDL_GetError());
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
-    window = SDL_CreateWindow("ASHLINE  /  ESC save and quit", 1280, 720,
+    window = SDL_CreateWindow("ASHLINE", 1280, 720,
                               SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
     if (!window)
       throw runtime_error(SDL_GetError());
@@ -60,37 +61,75 @@ struct Platform {
   Platform &operator=(const Platform &) = delete;
 };
 
-// The title screen: a slowly panning view of the default world behind a
-// list of worlds. Returns the chosen world, or "" to quit.
-static string titleScreen(Platform &platform, Music &music, Effects &effects) {
+// --- Menus -------------------------------------------------------------------
+
+// Applies the player's settings to the window, audio and renderer.
+static void applyOptions(const Options &o, Platform &platform, Music &music,
+                         Effects &effects) {
+  music.gain(o.music / 100.f);
+  effects.gain(o.effects / 100.f);
+  setWeather(o.low);
+  bool fullscreen = SDL_GetWindowFlags(platform.window) & SDL_WINDOW_FULLSCREEN;
+  if (fullscreen != o.fullscreen)
+    SDL_SetWindowFullscreen(platform.window, o.fullscreen);
+}
+
+// Passes one event to the menu. Plays a click when the highlight moves, and
+// applies and saves any setting that changed.
+static void menuEvent(Frontend &menu, SDL_Event &e, Platform &platform,
+                      Music &music, Effects &effects) {
+  Options before = menu.options;
+  int row = menu.row;
+  auto page = menu.page;
+  menu.event(e, platform.window);
+  if (menu.row != row || menu.page != page)
+    effects.cue(Cue::Click);
+  if (menu.options != before) {
+    menu.options.save();
+    applyOptions(menu.options, platform, music, effects);
+  }
+}
+
+// What the player picked on the title menu.
+struct TitleChoice {
+  std::string file;      // save file or preset flag, e.g. "solo.db", "--relay"
+  int seed = 73;         // seed for a world that doesn't exist yet
+  bool creative = false; // a new world from NEW WORLD, started in creative
+};
+
+// The title menu, drawn over a slowly panning view of the default world.
+// Returns what to play, or nothing to quit.
+static optional<TitleChoice> titleMenu(Platform &platform, Music &music,
+                                       Effects &effects, Frontend &menu) {
+  SDL_SetWindowRelativeMouseMode(platform.window, false); // show the cursor
+  string message = menu.message; // e.g. why the last game ended
+  menu.playing = false;
+  menu.open(Frontend::Home);
+  menu.message = message;
   Game backdrop;
   auto &observer = backdrop.people["view"];
   observer.x = 19;
   observer.z = -6;
   observer.y = 21;
   observer.in.pitch = -.24;
-  const array<const char *, 7> choices{"solo.db", "--relay",    "--river",
-                                       "--lab",   "--workshop", "--front",
-                                       "--atlas"};
-  int cursor = 0;
   while (true) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) {
-      if (e.type == SDL_EVENT_QUIT ||
-          (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_ESCAPE))
-        return "";
-      if (e.type != SDL_EVENT_KEY_DOWN)
-        continue;
-      auto k = e.key.key;
-      if (k == SDLK_F3)
-        toggleReducedWeather();
-      if (k == SDLK_UP || k == SDLK_DOWN) {
-        int n = choices.size();
-        cursor = (cursor + (k == SDLK_UP ? n - 1 : 1)) % n;
-        effects.cue(Cue::Click);
+      if (e.type == SDL_EVENT_QUIT)
+        return nullopt;
+      menuEvent(menu, e, platform, music, effects);
+    }
+    if (menu.quit)
+      return nullopt;
+    if (!menu.choice.empty()) {
+      TitleChoice pick{menu.choice};
+      if (menu.creating) {
+        pick.seed = *parseSeed(menu.seed); // checked by the menu
+        pick.creative = menu.creative;
       }
-      if (k == SDLK_RETURN)
-        return choices[cursor];
+      menu.choice.clear();
+      menu.creating = false;
+      return pick;
     }
     int width, height;
     SDL_GetWindowSizeInPixels(platform.window, &width, &height);
@@ -99,8 +138,7 @@ static string titleScreen(Platform &platform, Music &music, Effects &effects) {
     music.update();
     effects.update(backdrop, "view");
     if (width > 0 && height > 0)
-      draw(backdrop, "view", width, height, false, cursor, Tool::None, true,
-           nullptr);
+      draw(backdrop, "view", width, height, false, 0, Tool::None, true, &menu);
     SDL_GL_SwapWindow(platform.window);
     SDL_Delay(8);
   }
@@ -198,20 +236,18 @@ static void saveScreenshot(int width, int height) {
     out.write(rgb.data() + 3 * i * width, width * 3);
 }
 
-int main(int argc, char **argv) try {
-  Platform platform;
-  Music music;
-  Effects effects;
+// --- A game session
+// --------------------------------------------------------------
 
-  Launch launch = parseLaunch(argc, argv);
-  if (launch.choice.empty() || launch.choice == "--menu") {
-    launch.choice = titleScreen(platform, music, effects);
-    if (launch.choice.empty())
-      return 0; // quit from the title screen
-  }
+enum class SessionEnd { ToTitle, QuitGame };
+
+// Plays one world (or server) until the player quits. The world is saved
+// on the way out, whichever way that is.
+static SessionEnd playSession(const Launch &launch, bool startCreative,
+                              Platform &platform, Music &music,
+                              Effects &effects, Frontend &menu) {
   SDL_SetWindowRelativeMouseMode(platform.window, true); // hide and capture
 
-  // --- Start the session ----------------------------------------------------
   Game g;
   unique_ptr<Store> db; // local save; stays empty when playing online
   RemoteSession remote;
@@ -221,10 +257,17 @@ int main(int argc, char **argv) try {
     connectToServer(remote, launch);
   else {
     startLocalGame(g, db, launch, scenario, c.id);
+    if (startCreative)
+      g.people[c.id].creative = true;
     c.in = g.people[c.id].in;
   }
   g.w.time = g.clock;
   g.w.chase = launch.scene == "chase";
+
+  // The pause menu. Offline the world stops while it is open; online the
+  // server keeps going, so we keep sending (empty) input.
+  bool paused = false;
+  SessionEnd end = SessionEnd::QuitGame;
 
   // --- Game loop: one iteration per drawn frame -----------------------------
   double previous = secondsNow(), accumulator = 0;
@@ -233,9 +276,39 @@ int main(int argc, char **argv) try {
   while (c.running) {
     PROFILE("FRAME");
     music.update();
+    c.mouseSpeed = menu.options.sensitivity / 100.;
     SDL_Event e;
-    while (SDL_PollEvent(&e))
-      handleEvent(e, c, g, music, effects, db.get());
+    while (SDL_PollEvent(&e)) {
+      if (e.type == SDL_EVENT_KEY_DOWN && e.key.key == SDLK_F3 &&
+          !e.key.repeat && !paused) { // quick toggle for reduced weather
+        menu.options.low = !menu.options.low;
+        menu.options.save();
+        applyOptions(menu.options, platform, music, effects);
+      } else if (paused) {
+        if (e.type == SDL_EVENT_QUIT)
+          c.running = false;
+        menuEvent(menu, e, platform, music, effects);
+      } else
+        handleEvent(e, c, g, music, effects, db.get());
+    }
+    if (c.pauseRequested && !launch.capture) {
+      c.pauseRequested = false;
+      paused = true;
+      menu.playing = true;
+      menu.activeSeed = g.w.seed;
+      menu.open(Frontend::Paused);
+      SDL_SetWindowRelativeMouseMode(platform.window, false);
+    }
+    if (paused && menu.closed) { // resume
+      paused = false;
+      menu.closed = false;
+      SDL_SetWindowRelativeMouseMode(platform.window, true);
+    }
+    if (menu.toTitle || menu.quit) {
+      end = menu.toTitle ? SessionEnd::ToTitle : SessionEnd::QuitGame;
+      menu.toTitle = menu.quit = false;
+      break;
+    }
     if (launch.online) {
       receiveFromServer(remote, g, c);
       if (!c.ready) { // still joining
@@ -247,14 +320,21 @@ int main(int argc, char **argv) try {
     followHelmChanges(c, player, g, launch);
     if (player.helm >= 0)
       c.tool = Tool::None; // hands are on the controls
-    sampleHeldKeys(c, player);
-    auto buttons = SDL_GetMouseState(nullptr, nullptr);
+    SDL_MouseButtonFlags buttons = 0;
+    if (paused) {
+      c.in.keys = 0; // the menu has the keyboard and mouse
+      c.in.action = Action::None;
+    } else {
+      sampleHeldKeys(c, player);
+      buttons = SDL_GetMouseState(nullptr, nullptr);
+    }
 
     // Run as many fixed ticks as the elapsed time covers. Capping the step
     // at 0.15 s stops a long pause (e.g. dragging the window) from causing
     // a burst of catch-up ticks.
     double now = secondsNow();
-    accumulator += min(.15, now - previous);
+    if (!paused || launch.online)
+      accumulator += min(.15, now - previous);
     previous = now;
     while (accumulator >= 1. / TicksPerSecond) {
       accumulator -= 1. / TicksPerSecond;
@@ -290,7 +370,7 @@ int main(int argc, char **argv) try {
         blendMotion(g, beforeLastTick, latest,
                     accumulator * TicksPerSecond); // fraction of a tick
       draw(g, c.id, width, height, c.help, c.menu, c.tool,
-           launch.scene == "title", nullptr);
+           launch.scene == "title", paused ? &menu : nullptr);
       if (blend)
         restoreMotion(g, latest); // the simulation continues from here
     }
@@ -309,7 +389,50 @@ int main(int argc, char **argv) try {
     db->save(g);
   else
     remote.link.closeLink();
-  return 0;
+  return end;
+}
+
+// Messages from errors are shown in the menu's font, which has capitals only.
+static string forMenu(string text) {
+  for (char &ch : text)
+    ch = toupper(ch);
+  return text.size() > 40 ? text.substr(0, 37) + "..." : text;
+}
+
+int main(int argc, char **argv) try {
+  Platform platform;
+  Music music;
+  Effects effects;
+  Frontend menu;
+  menu.options.load();
+  applyOptions(menu.options, platform, music, effects);
+
+  Launch launch = parseLaunch(argc, argv);
+  bool showTitle = launch.choice.empty() || launch.choice == "--menu";
+  bool startCreative = false;
+  while (true) {
+    if (showTitle) {
+      auto pick = titleMenu(platform, music, effects, menu);
+      if (!pick)
+        return 0; // quit from the title menu
+      launch = Launch{};
+      launch.choice = pick->file;
+      launch.seed = pick->seed;
+      startCreative = pick->creative;
+    }
+    SessionEnd end;
+    try {
+      end = playSession(launch, startCreative, platform, music, effects, menu);
+    } catch (const exception &e) {
+      if (!showTitle)
+        throw; // started from the command line: report it and stop
+      menu.message = forMenu(e.what()); // e.g. a lost server connection
+      continue;
+    }
+    if (end == SessionEnd::QuitGame || launch.capture)
+      return 0;
+    showTitle = true;
+  }
 } catch (exception &e) {
   cerr << e.what() << endl;
   return 1;

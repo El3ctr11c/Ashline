@@ -1,19 +1,30 @@
 #pragma once
 #include "worlds.hpp"
 #include <SDL3/SDL.h>
+// ===========================================================================
+//  menu.hpp  —  the title menu and the in-game pause menu
+// ===========================================================================
+// Player preferences, kept in ashline.cfg.
 struct Options {
   int music = 35, effects = 100, sensitivity = 100;
   bool low = false, fullscreen = false;
   void load();
   void save() const;
+  bool operator==(const Options &) const = default;
 };
+// The menu panel. client.cpp feeds it SDL events and reads back what the
+// player chose: `choice` (a save file or preset flag) on the title menu, or
+// `closed` / `toTitle` / `quit` from the pause menu.
 struct Frontend {
-  enum Page { Home, Create, Library, Scenarios, Settings };
+  enum Page { Home, Create, Library, Scenarios, Settings, Paused };
   Page page = Home;
   Options options;
   int row = 0, offset = 0, activeSeed = 0;
-  bool playing = false, closed = false, quit = false, creative = false,
-       creating = false, replace = true;
+  bool playing = false; // true: this is the pause menu of a running game
+  bool closed = false;  // pause menu: resume the game
+  bool toTitle = false; // pause menu: save and go back to the title menu
+  bool quit = false;    // close the program (after saving)
+  bool creative = false, creating = false, replace = true;
   std::string seed = std::to_string(rollSeed()), choice, message;
   std::vector<SavedWorld> saves;
   void open(Page p);
