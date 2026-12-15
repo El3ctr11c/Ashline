@@ -139,10 +139,16 @@ bool Player::target(World &w, Cell &hit, Cell &before, double reach) const {
 void Player::step(World &w, const map<string, Player> &people) {
   if (toolDelay)
     toolDelay--;
-  if (helm >= 0 || in.action == Action::Helm) {
-    fly(w, people); // steering an airship replaces everything below
+  // Explosions that went off last tick hurt anyone close (cannonballs).
+  for (auto &b : w.bursts)
+    if (b.start == w.time && b.damage && !creative) {
+      double d = hypot(b.center[0] + .5 - x, b.center[1] + .5 - (y + 1),
+                       b.center[2] + .5 - z);
+      health -= b.damage * max(0., 1 - d / 3.5);
+    }
+  // Aboard an airship (or boarding one), the deck replaces all below.
+  if ((aboard >= 0 || in.action == Action::Helm) && crew(w, people))
     return;
-  }
   if (in.action == Action::ToggleCreative) {
     in.action = Action::None;
     toggleCreative(w);

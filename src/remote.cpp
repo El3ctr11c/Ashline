@@ -57,6 +57,9 @@ void receiveFromServer(RemoteSession &r, Game &g, ClientState &c) {
       if (!(s >> f.birth >> kind >> f.start[0] >> f.start[1] >> f.start[2] >>
             f.end[0] >> f.end[1] >> f.end[2]))
         throw runtime_error("Invalid effect");
+      if (s >> f.travel >> f.ship &&
+          (f.travel < 0 || f.travel > 600 || f.ship < -1 || f.ship >= 2))
+        throw runtime_error("Invalid effect");
       f.kind = Projectile(kind);
       g.w.flights.push_back(f);
     }
@@ -69,7 +72,7 @@ void receiveFromServer(RemoteSession &r, Game &g, ClientState &c) {
       // Projectiles that have landed turn into explosions (visual only;
       // the server already applied their block edits).
       erase_if(g.w.flights, [&](auto &f) {
-        if (age(g.clock, f.birth) < 36)
+        if (age(g.clock, f.birth) < flightTicks(f))
           return false;
         g.w.bursts.push_back({f.end, g.clock});
         return true;

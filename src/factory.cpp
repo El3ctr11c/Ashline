@@ -1,3 +1,4 @@
+#include "airship.hpp"
 #include "player.hpp"
 #include <utility>
 using namespace std;
@@ -80,7 +81,7 @@ bool Player::affordable(int type) const {
 }
 bool Player::facingBench(World &w) const {
   Cell hit, before;
-  return helm < 0 && target(w, hit, before) && w.get(hit) == Bench;
+  return aboard < 0 && target(w, hit, before) && w.get(hit) == Bench;
 }
 bool Player::craft(World &w, int id) {
   // Check the target and materials again on the simulation tick. The bench
@@ -376,6 +377,18 @@ void World::runFactory(int clock) {
       if (m.type == Shipyard && m.charge >= PlatesPerAirship &&
           launchAirship(p))
         m.charge = 0;
+      // A powered shipyard also charges ships moored over it, from the
+      // grid's spare power (its generators burn fuel for it).
+      if (m.type == Shipyard)
+        for (auto &s : ships) {
+          int room = int(Deck::capacity(s) - s.power);
+          if (s.built && room > 0 &&
+              hypot(s.x - p[0] - .5, s.z - p[2] - .5) < 24 && s.y - p[1] < 34 &&
+              use(min(12, room))) {
+            s.power += min(12, room);
+            m.active = 1;
+          }
+        }
       if (m.type == Press && m.input >= 2 && use(3)) {
         m.input -= 2;
         m.item = Plate;

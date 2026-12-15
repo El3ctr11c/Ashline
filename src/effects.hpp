@@ -16,6 +16,7 @@ class Effects {
   SDL_AudioStream *stream = nullptr;
   std::mt19937 rng{1701};
   int lastBurst = -1;
+  std::array<bool, 2> afloat{}; // which airships were built last update
   int lastStorm = -1;
   double time = 0, wind = 0, noise = 0, px = 0, pz = 0, stride = 0;
   bool started = false, muted = false;

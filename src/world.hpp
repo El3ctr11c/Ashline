@@ -87,7 +87,8 @@ struct Fallen { // a hunted animal lying on the ground
 };
 struct Burst { // an explosion, drawn for one second
   Cell center;
-  int start; // tick it started
+  int start;      // tick it started
+  int damage = 0; // health taken from players right at its centre
 };
 // Things that fly through the air and act when they land. They travel in
 // "R" network messages as their number, so values are fixed.
@@ -95,14 +96,21 @@ enum class Projectile : int {
   CometRocket = 22, // creative rocket, radius-2 blast
   EmberRocket = 23, // creative rocket, radius-4 blast
   SupplyDrop = 27,  // Sky Front drop from an airship, radius-3 blast
-  FluxCannon = 28,  // creative airship cannon, radius-4 blast
+  FluxCannon = 28,  // creative airship cannon, radius-4 blast (retired)
+  Cannonball = 44,  // an airship's deck cannon: arcs, hurts hulls and people
 };
 struct Flight {
   Point start;
   Cell end;
   int birth; // world tick when it was launched
   Projectile kind;
+  int travel = 0; // ticks in the air; 0 means the kind's usual time
+  int ship = -1;  // the airship a cannonball will hit, or -1
 };
+// How long a flight takes to land (World::advance, and clients drawing it).
+inline int flightTicks(const Flight &f) {
+  return f.travel ? f.travel : f.kind == Projectile::SupplyDrop ? 165 : 36;
+}
 
 // Short sound + visual events. When something happens, the simulation calls
 // Player::emit(cue, where); clients notice the player's `serial` changed and
@@ -133,14 +141,30 @@ enum class Cue : int {
   Oink = 41,
   Baa = 42,
   Chitter = 43,
+  // Airships.
+  Cannon = 44, // a deck cannon fires
+  Clank = 45,  // taking a station, loading fuel, fitting a battery
+  Wreck = 46,  // an airship's hull gives out
 };
-// --- Airships (flight.cpp) ------------------------------------------------
+// --- Airships (flight.cpp, airship.hpp) ----------------------------------
 constexpr int PlatesPerAirship = 24; // plates a shipyard needs per ship
 struct Airship {
   double x, y, z, yaw; // centre of the hull, and heading in radians
   bool built = true;   // false until a shipyard makes it (flight.cpp)
+  // Condition, saved with the fleet. Numbers are in airship.hpp.
+  double hull = 300;  // 0 wrecks the ship
+  double power = 400; // charge in the battery bank
+  int cells = 0;      // extra batteries fitted, each adding capacity
+  int fuel = 0;       // ticks the biofuel generator can still burn
+  int wreck = 0;      // ticks until a wrecked ship of an older world returns
+  // How the pilot is working the controls, -1 to 1: drawn as the wheel
+  // and levers in the cockpit, and as the propellers spinning.
+  double rudder = 0, throttle = 0;
   bool operator==(const Airship &) const = default;
 };
+// Where the airships of older worlds start, and return to when wrecked.
+inline const std::array<Airship, 2> airshipHomes{
+    {{.5, 39, -8, 1.57079632679}, {-42, 43, -19, 1.57079632679}}};
 // Scrambles (x, z, seed) into a number that looks random but is always
 // the same for the same inputs (worldgen.cpp). All "randomness" in world
 // generation and wildlife comes from it.
@@ -314,12 +338,14 @@ struct World {
   int fellTree(Cell cut);
 
   // --- Airships (flight.cpp) ----------------------------------------------
-  std::array<Airship, 2> ships{
-      {{.5, 39, -8, 1.57079632679}, {-42, 43, -19, 1.57079632679}}};
+  std::array<Airship, 2> ships = airshipHomes;
   int dropDelay = 0; // ticks until the next supply drop
   // A finished shipyard at `yard` turns the next unbuilt airship into a
   // real one above it. False if every ship exists or there is no room.
   bool launchAirship(Cell yard);
+  void advanceFleet();       // each tick: generators, wrecks
+  void wreckShip(int index); // its hull is gone
+  void landCannonball(const Flight &f);
 
 private:
   // A generated chunk kept in memory.

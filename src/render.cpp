@@ -50,11 +50,13 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
   glFrustum(-dx, dx, -.065, .065, .09, 100);
   glMatrixMode(GL_MODELVIEW);
   glLoadIdentity();
-  const bool chase = p.helm >= 0 && w.chase;
+  const bool chase = p.piloting() && w.chase;
   auto zone = w.biome(floor(p.x), floor(p.z));
   bool snow = w.snowy(floor(p.x), floor(p.z), w.height(floor(p.x), floor(p.z)));
   string region = w.biomes ? regionNames[int(zone)] : "VALLEY";
-  double yaw = p.in.yaw + (p.helm >= 0 ? w.ships[p.helm].yaw : 0);
+  // Aboard an airship the look direction is relative to the ship.
+  double heading = p.aboard >= 0 ? w.ships[p.aboard].yaw : 0;
+  double yaw = p.in.yaw + heading;
   double pitch = chase ? clamp(p.in.pitch - .39, -1.48, -.15) : p.in.pitch;
   Player eye = p;
   if (chase) {
@@ -68,7 +70,7 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
     pitch = atan2(p.y + 5 - eye.y, hypot(eye.x - p.x, eye.z - p.z)) - .065;
   }
   bool external =
-      view.camera != CameraView::FirstPerson && p.helm < 0 && !titleView;
+      view.camera != CameraView::FirstPerson && !chase && !titleView;
   const bool front = external && view.camera == CameraView::Front;
   if (external) {
     if (front) {
@@ -92,10 +94,12 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
     }
     if (back < distance)
       back = max(0., back - .18);
+    if (p.aboard >= 0) // under the balloon: keep the camera off its skin
+      back = min(back, front ? 1.05 : 3.2);
     if (front && back < .55) {
       // There is no space between the face and a wall.
       external = false;
-      yaw = p.in.yaw;
+      yaw = p.in.yaw + heading;
       pitch = p.in.pitch;
     } else {
       eye.x = head[0] - dir[0] * back;
@@ -165,8 +169,9 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
     wires(w, p, g.clock, tool == Tool::Wiring && p.hasTool(tool));
   }
   for (auto &[name, b] : g.people)
-    if ((name != id || external) && b.helm < 0)
-      survivor(name, b, g.clock, name == id ? tool : Tool::None, name == id);
+    if (name != id || external || chase)
+      survivor(name, b, g.clock, name == id ? tool : Tool::None, name == id,
+               b.aboard >= 0 ? w.ships[b.aboard].yaw : 0);
   {
     PROFILE("particles");
     updateParticles(g, eye);
@@ -175,11 +180,14 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
   if (!reduced && rain && !under && !w.sheltered(p.feet()))
     rainLines(eye, g.clock, rain, snow);
   glDisable(GL_FOG);
-  if (!titleView && p.helm < 0 && !external && !front)
-    arcadeView(p, g.clock, tool); // what you hold, in first person
+  if (!titleView && p.station < 0 && !external && !front) {
+    Player view = p; // drawn in camera space: give it the world look
+    view.in.yaw = yaw;
+    arcadeView(view, g.clock, tool); // what you hold, in first person
+  }
   Cell hit{}, q;
   PROFILE("target + hud");
-  bool found = !front && p.helm < 0 &&
+  bool found = !front && p.aboard < 0 &&
                p.target(w, hit, q,
                         tool == Tool::Spear               ? SpearRange
                         : tool == Tool::Wiring            ? 9

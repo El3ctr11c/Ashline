@@ -96,8 +96,12 @@ with tempfile.TemporaryDirectory() as root:
                     a.sendall(b"0 0 -1.55 2 1\n")
                     until(b,b"E 0 18 0 1\n")
                     a.sendall(b"0 0 0 26 1\n")
-                    until(b,b"D1 0\n")
-                    a.sendall(b"1 0 0 0 1\n")
+                    until(b,b"D1 0 B2 0 T1 0 A1 0 F1 -1 ")  # aboard ship 0, on the deck
+                    a.sendall(b"1 0 0 0 1\n")  # walk forward to the helm
+                    time.sleep(1.6)
+                    a.sendall(b"0 0 0 5 1\n")  # E: take it
+                    until(b,b"F1 0 ")
+                    a.sendall(b"1 0 0 0 1\n")  # and fly ahead
                     for sock in (a,b):
                         until(sock,b"D 1.")
                     a.sendall(b"0 0 0 26 1\n")

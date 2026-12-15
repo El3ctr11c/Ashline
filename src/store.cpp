@@ -1,3 +1,4 @@
+#include "airship.hpp"
 #include "flight.hpp"
 #include "game.hpp"
 using namespace std;
@@ -14,22 +15,27 @@ string state(const string &id, const Player &p) {
     << int(p.fx) << " " << p.impact[0] << " " << p.impact[1] << " "
     << p.impact[2] << " " << p.lead[0] << " " << p.lead[1] << " " << p.lead[2]
     << " " << p.feedback << " H1 " << p.meat << " " << p.meals << " D1 "
-    << p.helm;
+    << p.aboard;
   // B2: the rest of the bag, as "count id amount id amount ...".
   vector<int> more;
   for (int b = Generator; b < Count; b++)
     if (b != Ingot && b != Plate && p.bag[b])
       more.push_back(b);
-  // Written only when needed, so older lines stay the same.
-  if (!more.empty() || p.tools || p.in.avatar) {
+  // Written only when needed, so older lines stay the same. Each later tag
+  // needs the ones before it.
+  bool aboard = p.aboard >= 0;
+  if (!more.empty() || p.tools || p.in.avatar || aboard) {
     s << " B2 " << more.size();
     for (int b : more)
       s << " " << b << " " << p.bag[b];
   }
-  if (p.tools || p.in.avatar)
+  if (p.tools || p.in.avatar || aboard)
     s << " T1 " << p.tools;
-  if (p.in.avatar)
+  if (p.in.avatar || aboard)
     s << " A1 " << p.in.avatar;
+  if (aboard) // F1: the station and where on the deck
+    s << " F1 " << p.station << " " << p.deck[0] << " " << p.deck[1] << " "
+      << p.deck[2];
   return s.str();
 }
 bool readState(istream &s, string &id, Player &p) {
@@ -66,8 +72,8 @@ bool readState(istream &s, string &id, Player &p) {
     return false;
   if (s.eof())
     return true;
-  if (!(s >> version >> p.helm) || version != "D1" || p.helm < -1 ||
-      p.helm >= 2)
+  if (!(s >> version >> p.aboard) || version != "D1" || p.aboard < -1 ||
+      p.aboard >= 2)
     return false;
   if (s.eof())
     return true;
@@ -84,6 +90,14 @@ bool readState(istream &s, string &id, Player &p) {
     return false;
   if (!s.eof() && (!(s >> version >> p.in.avatar) || version != "A1"))
     return false;
+  if (!s.eof() &&
+      (!(s >> version >> p.station >> p.deck[0] >> p.deck[1] >> p.deck[2]) ||
+       version != "F1" || p.station < -1 || p.station > Deck::Cannons ||
+       abs(p.deck[0]) > Deck::HalfBeam || abs(p.deck[2]) > Deck::HalfLength ||
+       p.deck[1] < Deck::Floor || p.deck[1] > 0))
+    return false;
+  if (p.aboard < 0)
+    p.station = -1;
   return true;
 }
 void Store::sql(string query) {

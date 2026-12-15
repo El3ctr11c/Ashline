@@ -475,16 +475,23 @@ void World::advance(int tick) {
       }))
     faunaChanged = true;
   erase_if(bursts, [&](auto &b) { return age(tick, b.start) > 60; });
+  advanceFleet(); // flight.cpp
+  vector<Flight> landed;
   erase_if(flights, [&](auto &f) {
-    // Supply drops fall slowly (165 ticks); everything else lands in 36.
-    bool drop = f.kind == Projectile::SupplyDrop;
-    if (age(tick, f.birth) < (drop ? 165 : 36))
+    if (age(tick, f.birth) < flightTicks(f))
       return false;
-    int r = drop ? 3 : f.kind == Projectile::CometRocket ? 2 : 4;
-    blast(f.end, r);
-    bursts.push_back({f.end, tick});
+    landed.push_back(f);
     return true;
   });
+  for (auto &f : landed) {
+    if (f.kind == Projectile::Cannonball) {
+      landCannonball(f); // flight.cpp
+      continue;
+    }
+    bool drop = f.kind == Projectile::SupplyDrop;
+    blast(f.end, drop ? 3 : f.kind == Projectile::CometRocket ? 2 : 4);
+    bursts.push_back({f.end, tick});
+  }
   if (dropDelay > 0)
     --dropDelay;
 }

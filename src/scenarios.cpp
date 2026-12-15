@@ -5,6 +5,7 @@
 //  lab, ...) additionally build a demo the first time they are opened, and
 //  "capture" scenes put the camera somewhere specific for screenshots and
 //  smoke tests (see README for the list).
+#include "airship.hpp"
 #include "client.hpp"
 #include <filesystem>
 using namespace std;
@@ -75,7 +76,7 @@ ClientState initialClientState(const Launch &l, const Scenario &s) {
   c.help = !s.tutorial && !s.startLab && l.choice != "--lab" &&
            l.choice != "--workshop" && l.choice != "--front" && !l.capture &&
            l.scene != "factory";
-  if (l.scene == "self" || l.scene == "self-spear")
+  if (l.scene == "self" || l.scene == "self-spear" || l.scene == "crew")
     c.camera = CameraView::Behind;
   if (l.scene == "face")
     c.camera = CameraView::Front;
@@ -264,23 +265,38 @@ static void placeCamera(Game &g, Player &p, const Launch &l,
   // Sky Front and Atlas start beside the airships.
   bool newFleet =
       (l.choice == "--front" || l.choice == "--atlas") && s.firstVisit;
-  bool airshipScene = scene == "airship" || scene == "helm" || scene == "chase";
+  bool airshipScene = scene == "airship" || scene == "helm" ||
+                      scene == "chase" || scene == "deck" ||
+                      scene == "cannon" || scene == "crew";
   if (newFleet || airshipScene)
     for (auto &ship : g.w.ships)
       ship.built = true; // these presets and scenes are about airships
-  if (newFleet || scene == "airship" || scene == "helm" || scene == "chase") {
+  if (newFleet || airshipScene) {
     p.creative = true;
     p.x = .5;
     p.z = newFleet ? 5 : 20;
     p.y = newFleet ? 25 : 32;
     p.in.pitch = newFleet ? .55 : .16;
     g.clock = 2150;
-    if (scene == "helm" || scene == "chase") {
+    if (scene != "airship" && !newFleet) {
       p.z = 5;
       p.in.action = Action::Helm; // board the airship right away
       p.step(g.w, g.people);
-      p.in.yaw = 0;
-      p.in.pitch = -.25;
+      // helm/chase: at the wheel. cannon: at a starboard gun. deck and
+      // crew: walking aft of the cockpit (crew: seen from behind).
+      p.station = scene == "cannon"                     ? 2
+                  : scene == "helm" || scene == "chase" ? Deck::Helm
+                                                        : -1;
+      p.deck = p.station >= 0
+                   ? Point{Deck::posts[p.station].x, Deck::Floor,
+                           Deck::posts[p.station].z}
+                   : Point{.4, Deck::Floor, scene == "crew" ? -.5 : 4};
+      p.in.yaw = scene == "chase"    ? .67
+                 : scene == "cannon" ? 1.75
+                 : scene == "crew"   ? 2.6
+                                     : 0;
+      p.in.pitch = scene == "cannon" ? -.18 : scene == "crew" ? -.2 : -.12;
+      p.placeAboard(g.w);
     }
   }
   if (scene == "snow" || scene == "desert" || scene == "mountains" ||
@@ -342,7 +358,7 @@ void startLocalGame(Game &g, unique_ptr<Store> &db, const Launch &l,
   db = make_unique<Store>(s.file, g, l.seed, true);
   auto &p = g.people[id];
   p = db->load(id);
-  if (p.helm >= 0)
+  if (p.aboard >= 0)
     p.disembark(g.w); // never resume mid-flight
   if (s.tutorial && (l.choice != "--relay" || s.firstVisit)) {
     setupRelayYard(g, p, l);

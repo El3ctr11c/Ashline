@@ -3,6 +3,7 @@
 // ===========================================================================
 //  Drawn after the 3D scene with an orthographic projection in which one
 //  unit is one pixel and (0, 0) is the top-left corner of the window.
+#include "airship.hpp"
 #include "render_parts.hpp"
 #include <SDL3/SDL_timer.h>
 using namespace std;
@@ -534,6 +535,129 @@ static void inventory(const Player &p, const Hotbar &bar,
   glPopMatrix();
 }
 
+// --- Aboard an airship
+// --------------------------------------------------------
+static string bearing(double a) {
+  int deg = (int(round(a * 57.29578)) % 360 + 360) % 360;
+  return to_string(deg + 1000).substr(1);
+}
+// A labelled bar for the ship panel.
+static void shipBar(int x, int y, const string &name, double fill, int c,
+                    const string &value) {
+  label(x, y, name, 0xfff4d8);
+  rect(x + 66, y + 1, 120, 10, 0x2a3538);
+  rect(x + 66, y + 1, 120 * clamp(fill, 0., 1.), 10, c);
+  label(x + 196, y, value, 0xfff4d8);
+}
+// What E would do at the spot the player stands, as a prompt.
+static string deckPrompt(const Game &g, const Player &p) {
+  auto &s = g.w.ships[p.aboard];
+  int use = p.deckUse();
+  if (use >= 0) {
+    for (auto &[name, other] : g.people)
+      if (&other != &p && other.aboard == p.aboard && other.station == use)
+        return use ? "CANNON " + to_string(use) + " IS MANNED"
+                   : "SOMEONE HAS THE HELM";
+    return use ? "E MAN CANNON " + to_string(use) : "E TAKE THE HELM";
+  }
+  switch (Deck::Fitting(-2 - use)) {
+  case Deck::Fitting::Generator:
+    for (int item :
+         {Log, Redwood, Plank, Thatch, Sticks, PineLeaves, SequoiaLeaves})
+      if (p.bag[item] || p.creative)
+        return s.fuel + Deck::biofuel(item) > Deck::MaxFuel
+                   ? string("GENERATOR FULL")
+                   : "E BURN " + string(blockNames[item]) + " FOR POWER";
+    return "BIOFUEL: LOGS PLANKS STICKS LEAVES";
+  case Deck::Fitting::Batteries:
+    if (s.cells >= Deck::MaxCells)
+      return "BATTERY BANK FULL";
+    return p.bag[Battery] || p.creative ? "E FIT A BATTERY"
+                                        : "CRAFT A BATTERY TO FIT HERE";
+  case Deck::Fitting::Repairs:
+    if (s.hull >= Deck::MaxHull)
+      return "HULL IS SOUND";
+    return p.bag[Plate] || p.creative ? "E REPAIR HULL  1 PLATE"
+                                      : "REPAIRS NEED PLATES";
+  default:
+    return "";
+  }
+}
+// The ship's condition at the top, and the controls for the station the
+// player holds. Returns true at a station (the usual HUD is left out).
+static bool shipHud(const HudView &v) {
+  const Player &p = v.player;
+  auto &s = v.g.w.ships[p.aboard];
+  int width = v.width, height = v.height, cx = width / 2, cy = height / 2;
+  int ink = 0x111b1d, cream = 0xfff4d8, gold = 0xffb64e, mint = 0x87e4ca;
+  double cap = Deck::capacity(s);
+  rect(cx - 170, 8, 340, 72, ink, .9);
+  rect(cx - 170, 8, 340, 3, 0xb59259);
+  label(cx - 156, 18,
+        "AIRSHIP 0" + to_string(p.aboard + 1) + "   HDG " + bearing(s.yaw) +
+            "   ALT " + to_string(int(s.y)),
+        gold);
+  shipBar(cx - 156, 40, "HULL", s.hull / Deck::MaxHull,
+          s.hull > Deck::MaxHull * .35 ? 0x8ee05a : 0xff5a3c,
+          to_string(int(s.hull)));
+  int seconds = s.fuel / TicksPerSecond;
+  shipBar(cx - 156, 58, "POWER", s.power / cap,
+          s.power > 1 ? 0x52f2dc : 0xff5a3c,
+          to_string(int(s.power)) +
+              (s.fuel ? "  +" + to_string(seconds / 60) + ":" +
+                            to_string(seconds % 60 + 100).substr(1)
+                      : ""));
+  if (s.power < 1 && !p.creative) {
+    rect(cx - 170, 84, 340, 26, 0x5a1f1a, .9);
+    label(cx - 156, 91, "NO POWER: FEED THE GENERATOR", cream);
+  }
+  if (p.station < 0) { // walking about: say what E would do here
+    string prompt = deckPrompt(v.g, p);
+    if (!prompt.empty()) {
+      int w = int(prompt.size()) * 12 + 28;
+      rect(cx - w / 2, cy + 40, w, 30, ink, .9);
+      label(cx - w / 2 + 14, cy + 48, prompt, gold);
+    }
+    label(20, height - 120, "F4 CLIMB DOWN", cream);
+    return false;
+  }
+  rect(0, height - 66, width, 66, ink, .92);
+  rect(0, height - 70, width, 4, 0xb59259);
+  if (p.piloting()) {
+    label(34, height - 54,
+          "W/S DRIVE   A/D TURN   SPACE/CTRL LIFT   HP " +
+              to_string(int(p.health)),
+          mint);
+    string status = string(v.chase ? "F1 COCKPIT" : "F1 CHASE") +
+                    "   E LEAVE HELM   F4 CLIMB DOWN";
+    if (v.g.w.raids)
+      status += v.g.w.dropDelay
+                    ? "   RECHARGE " + to_string((v.g.w.dropDelay + 59) / 60)
+                    : "   F6 DROP";
+    label(34, height - 30, status, gold);
+    return true;
+  }
+  // At a cannon: a gunsight, and whether it is ready.
+  bool ready = !p.toolDelay && (p.creative || s.power >= Deck::ShotCost);
+  int c = ready ? 0xffd27a : 0x7d908d;
+  rect(cx - 22, cy - 1, 16, 2, c);
+  rect(cx + 6, cy - 1, 16, 2, c);
+  rect(cx - 1, cy - 22, 2, 16, c);
+  rect(cx - 1, cy + 6, 2, 16, c);
+  rect(cx - 2, cy - 2, 4, 4, c);
+  label(34, height - 54,
+        "CANNON " + to_string(p.station) + "   MOUSE AIM   LMB FIRE   HP " +
+            to_string(int(p.health)),
+        mint);
+  label(34, height - 30,
+        string(ready         ? "READY"
+               : p.toolDelay ? "LOADING"
+                             : "NO POWER") +
+            "   E LEAVE CANNON   F4 CLIMB DOWN",
+        gold);
+  return true;
+}
+
 void drawHud(const HudView &v) {
   // Unpack the view so the code below can use short local names.
   Game &g = v.g;
@@ -559,75 +683,13 @@ void drawHud(const HudView &v) {
     hotbar(p, v.bar, width, height);
     return;
   }
-  if (p.helm >= 0) {
-    auto &s = w.ships[p.helm];
-    // Project the simulated terrain selection through either camera.
-    if (p.creative && !menu) {
-      Cell contact;
-      if (p.fluxContact(w, contact)) {
-        double x = contact[0] + .5 - eye.x, y = contact[1] + .5 - eye.y - 1.6,
-               z = contact[2] + .5 - eye.z;
-        double f = x * sin(yaw) - z * cos(yaw),
-               depth = f * cos(pitch) + y * sin(pitch);
-        if (depth > .1) {
-          double scale = height * .045 / (.065 * depth);
-          int u = cx + scale * (x * cos(yaw) + z * sin(yaw)),
-              v = cy - scale * (y * cos(pitch) - f * sin(pitch));
-          for (int d : {-1, 1}) {
-            rect(u - 5, v + 9 * d, 11, 2, 0x52ffdc);
-            rect(u + 9 * d, v - 5, 2, 11, 0x52ffdc);
-          }
-        }
-      }
-    }
-    auto bearing = [](double a) {
-      int deg = (int(round(a * 57.29578)) % 360 + 360) % 360;
-      return to_string(deg + 1000).substr(1);
-    };
-    // Riveted windscreen frame with separate course and view bearings.
-    if (!chase)
-      for (int x : {0, width - 18}) {
-        rect(x, 0, 18, height, 0x302f29);
-        rect(x + 4, 0, 10, height, 0x5b5141);
-        for (int j = 23; j < height; j += 58)
-          rect(x + 7, j, 4, 4, 0xb8a57e);
-      }
-    if (!chase)
-      rect(0, 0, width, 8, 0x3b392e);
-    rect(cx - 197, 8, 394, 46, ink, .93);
-    label(cx - 181, 23,
-          "HELM 0" + to_string(p.helm + 1) + "  HDG " + bearing(s.yaw) +
-              "  LOOK " + bearing(s.yaw + p.in.yaw),
-          gold);
-    rect(0, height - 90, width, 90, ink, .94);
-    rect(0, height - 94, width, 4, 0xb59259);
-    label(34, height - 76,
-          "X " + to_string(int(floor(s.x))) + "   Z " +
-              to_string(int(floor(s.z))) + "   ALT " + to_string(int(s.y)) +
-              "   HP " + to_string(int(p.health)) + "   " + region,
-          0x87e4ca);
-    label(34, height - 51,
-          "W/S DRIVE   A/D TURN   SPACE/CTRL LIFT   MOUSE LOOK", cream);
-    string status = chase ? "F1 COCKPIT  F4 EXIT" : "F1 CHASE  F4 EXIT";
-    if (p.creative)
-      status += "  LMB FLUX CANNON";
-    if (w.raids)
-      status += w.dropDelay
-                    ? "    RECHARGE " + to_string((w.dropDelay + 59) / 60)
-                    : "    F6 DROP";
-    label(34, height - 26, status, gold);
-    return;
-  }
-  int dock = p.nearbyShip(w);
-  if (dock >= 0 && tool == Tool::None && !titleView && !menu &&
-      (width > 840 || !help)) {
-    bool busy = any_of(g.people.begin(), g.people.end(),
-                       [&](auto &kv) { return kv.second.helm == dock; });
+  if (p.aboard >= 0) {
+    if (shipHud(v))
+      return; // at a station: the controls replace the usual HUD
+  } else if (int dock = p.nearbyShip(w); dock >= 0 && tool == Tool::None &&
+                                         !titleView && (width > 840 || !help)) {
     rect(cx - 136, 18, 272, 32, ink, .92);
-    label(cx - 124, 27,
-          (busy ? "AIRSHIP IN USE  0" : "F4 BOARD AIRSHIP 0") +
-              to_string(dock + 1),
-          gold);
+    label(cx - 124, 27, "F4 BOARD AIRSHIP 0" + to_string(dock + 1), gold);
   }
   if (tool == Tool::Wiring && p.hasTool(tool) &&
       !(found && w.get(hit) == Bench)) {

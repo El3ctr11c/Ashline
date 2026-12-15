@@ -64,7 +64,8 @@ struct ClientState {
   bool pauseRequested = false; // Esc was pressed: open the pause menu
   double mouseSpeed = 1;       // mouse look sensitivity, from Settings
   bool ready = true;           // online: false until the first snapshot arrives
-  int lastHelm = -1;           // airship we steered last frame (-1: none)
+  int lastAboard = -1;         // airship we were on last frame (-1: none)
+  int lastStation = -1;        // ...and the station we held there
 };
 
 // --- scenarios.cpp ----------------------------------------------------------

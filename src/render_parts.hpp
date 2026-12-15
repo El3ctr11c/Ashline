@@ -25,8 +25,9 @@ void rainLines(const Player &p, int clock, double rain, bool snow);
 void machinery(World &w, Player &p, int clock);
 void wires(World &w, const Player &p, int clock, bool editing);
 void arcadeView(const Player &p, int clock, Tool tool); // held tool
+// `heading` turns players aboard an airship with the ship.
 void survivor(const std::string &name, const Player &b, int clock, Tool tool,
-              bool local);
+              bool local, double heading = 0);
 // Where a machine's signal socket is drawn (wires attach there).
 Point socketPoint(Cell p, bool output, int pin = -1);
 

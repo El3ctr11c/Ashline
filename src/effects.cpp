@@ -46,14 +46,28 @@ void Effects::update(Game &g, string id) {
     river =
         max(river, min(1., shore * 3) *
                        (.45 + .4 * pow(.5 + .5 * sin(g.clock / 60. * 1.1), 3)));
-  double cs = cos(p.in.yaw), sn = sin(p.in.yaw);
+  double look = p.in.yaw + (p.aboard >= 0 ? g.w.ships[p.aboard].yaw : 0);
+  double cs = cos(look), sn = sin(look);
   auto spatial = [&](Cell q) {
     double x = q[0] + .5 - p.x, z = q[2] + .5 - p.z,
            d = hypot(hypot(x, z), q[1] - p.y);
     return pair{(x * cs + z * sn) / (1 + d), 1 / (1 + .055 * d * d)};
   };
+  // A ship whose hull gave out: one long tearing roar, not every blast.
+  bool wreck = false;
+  for (size_t i = 0; i < g.w.ships.size(); i++) {
+    auto &s = g.w.ships[i];
+    if (afloat[i] && !s.built && s.hull == 0) {
+      auto [pan, gain] = spatial(cellAt({s.x, s.y, s.z}));
+      cue(Cue::Wreck, pan, sqrt(gain) * 2);
+      wreck = true;
+    }
+    afloat[i] = s.built;
+  }
   if (g.w.bursts.empty())
     lastBurst = -1;
+  else if (wreck)
+    lastBurst = g.w.bursts.back().start;
   else if (g.w.bursts.back().start != lastBurst) {
     lastBurst = g.w.bursts.back().start;
     for (auto &b : g.w.bursts)
@@ -64,8 +78,8 @@ void Effects::update(Game &g, string id) {
   }
   double drone = 0;
   for (auto &[name, pilot] : g.people)
-    if (pilot.helm >= 0)
-      drone += .023 *
+    if (pilot.piloting())
+      drone += (.012 + .016 * abs(g.w.ships[pilot.aboard].throttle)) *
                max(0., 1. - hypot(pilot.x - p.x, pilot.z - p.z, pilot.y - p.y) /
                                 72.);
   for (auto &[name, player] : g.people) {
@@ -77,15 +91,19 @@ void Effects::update(Game &g, string id) {
       it->second = player.serial;
     }
   }
+  // Aboard, only steps taken on the deck count, not the ship's flight.
+  bool onDeck = p.aboard >= 0;
+  if (onDeck && (p.station >= 0 || !(p.in.keys & Move::Walking)))
+    px = p.x, pz = p.z;
   if (started && !p.creative && abs(p.vy) < .001) {
-    stride += hypot(p.x - px, p.z - pz);
+    stride += min(.2, hypot(p.x - px, p.z - pz));
     if (stride > 1.8) {
       auto q = p.feet();
       q[1]--;
       int b = g.w.get(q);
-      cue(b == Plank || b == Log    ? Cue::Wood
-          : b == Grass || b == Soil ? Cue::Footstep
-                                    : Cue::Break,
+      cue(onDeck || b == Plank || b == Log ? Cue::Wood
+          : b == Grass || b == Soil        ? Cue::Footstep
+                                           : Cue::Break,
           0, .35);
       stride = 0;
     }
@@ -237,6 +255,23 @@ void Effects::update(Game &g, string id) {
           a = (wind * 1.12 + .08 * sin(6.28 * (39 * t + 6 * sin(t * 2)))) *
               (.63 + .37 * cos(t * 11)) * exp(-1.32 * t);
           break;
+        case Cue::Cannon: // a crack, then a deep thump rolling away
+          a = .5 * white * exp(-90 * t) +
+              (.42 * sin(tau * (38 * t + 3 * (1 - exp(-30 * t)))) +
+               .45 * wind) *
+                  exp(-5.5 * t);
+          break;
+        case Cue::Clank: // struck iron: partials that don't line up
+          a = (.16 * sin(tau * 523 * t) + .11 * sin(tau * 1371 * t) +
+               .07 * sin(tau * 2213 * t)) *
+                  exp(-14 * t) +
+              .2 * noise * exp(-60 * t);
+          break;
+        case Cue::Wreck: // the blast, then the frame groaning as it goes
+          a = (.6 * wind + .25 * noise) * exp(-1.6 * t) +
+              .12 * sin(tau * (70 + 25 * sin(t * 3)) * t) * exp(-1.2 * t) *
+                  min(1., t * 3);
+          break;
         case Cue::Blast:
           a = (.55 * wind + .23 * noise +
                .3 * sin(tau * (45 * t + 4 * (1 - exp(-25 * t))))) *
@@ -302,8 +337,8 @@ void Effects::update(Game &g, string id) {
         data[2 * i + ch] = tanh(mix[ch]);
     }
     erase_if(voices, [](auto &v) {
-      return v.frame > (v.type == Cue::Thunder ? 135000
-                        : v.type == Cue::Moo   ? 72000
+      return v.frame > (v.type == Cue::Thunder                       ? 135000
+                        : v.type == Cue::Moo || v.type == Cue::Wreck ? 72000
                         : v.type == Cue::Blast || v.type == Cue::Baa ||
                                 v.type == Cue::Chitter
                             ? 48000

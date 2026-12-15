@@ -12,6 +12,9 @@ struct Game {
   // animals off (World::threats). Uses only positions, which every
   // client knows, so all of them see the animals in the same places.
   void watchPlayers();
+  // After every player's tick: put each player aboard an airship back on
+  // its deck, wherever the pilot took the ship this tick (flight.cpp).
+  void carryCrew();
   std::map<std::string, Threat> alarm; // per player, fades when still
   std::map<std::string, Point> lastSeen;
 };

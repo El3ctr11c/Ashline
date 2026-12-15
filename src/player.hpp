@@ -42,8 +42,8 @@ struct Player {
   void fieldAction(World &w, Action action);
 
   // --- Machines and wiring (factory.cpp, wiring.cpp) ----------------------
-  Cell lead = noPin; // wire being dragged from this output, or noPin
-  int feedback = 0;  // wiring-mode message code for the HUD
+  Cell lead = noPin;  // wire being dragged from this output, or noPin
+  int feedback = 0;   // wiring-mode message code for the HUD
   unsigned tools = 0; // permanent Survival unlocks, one bit per crafted tool
   bool hasTool(Tool t) const {
     return creative || !benchTool(item(t)) || (tools & (1u << int(t)));
@@ -55,12 +55,22 @@ struct Player {
   void wiringAction(World &w, Action action);
   int gatePin(Cell gate) const;
 
-  // --- Airships (flight.cpp) ----------------------------------------------
-  int helm = -1; // index of the airship being steered, or -1
-  int nearbyShip(const World &w) const;
-  bool fluxContact(World &w, Cell &hit) const;
-  void fly(World &w, const std::map<std::string, Player> &people);
+  // --- Airships (flight.cpp, airship.hpp) --------------------------------
+  // Aboard, `deck` is where the player stands in the ship's own coordinates
+  // and in.yaw is relative to the ship's heading; x, y, z follow from them
+  // (placeAboard). station is -1 while walking about the deck, 0 at the
+  // helm, 1 to 4 at a cannon.
+  int aboard = -1; // index of the airship the player is on, or -1
+  int station = -1;
+  Point deck{};
+  bool piloting() const { return aboard >= 0 && station == 0; }
+  bool gunning() const { return aboard >= 0 && station > 0; }
+  int nearbyShip(const World &w) const; // one to board from below, or -1
+  void placeAboard(const World &w);     // x, y, z from the ship and deck
   void disembark(World &w);
+  // What E would do aboard, for the HUD: a station number (0 to 4), or
+  // -2 - a Deck::Fitting (generator, batteries, repairs), or -1 for nothing.
+  int deckUse() const;
 
   // --- Creative weapons (sandbox.cpp) -------------------------------------
   void weaponAction(World &w, Action weapon);
@@ -90,4 +100,10 @@ private:
                   const std::map<std::string, Player> &people);
   void place(World &w, Cell q, int slot,
              const std::map<std::string, Player> &people);
+  // Aboard an airship (flight.cpp).
+  bool crew(World &w, const std::map<std::string, Player> &people);
+  void walkDeck();
+  void steer(World &w);
+  void fireCannon(World &w, const std::map<std::string, Player> &people);
+  void useDeck(World &w, const std::map<std::string, Player> &people);
 };

@@ -14,6 +14,7 @@
 //  previous tick and the latest one, by how far time has run into the next
 //  tick. (Gaffer On Games, "Fix Your Timestep!", explains this well.)
 #include "client.hpp"
+#include "airship.hpp"
 #include "effects.hpp"
 #include "menu.hpp"
 #include "music.hpp"
@@ -144,19 +145,32 @@ static optional<TitleChoice> titleMenu(Platform &platform, Music &music,
   }
 }
 
-// Boarding or leaving an airship changes what "forward" means for the
-// camera, so reset the look direction when that happens.
-static void followHelmChanges(ClientState &c, const Player &player,
-                              const Game &g, const Launch &launch) {
-  if (player.helm == c.lastHelm)
-    return;
-  if (player.helm >= 0) {
-    c.in.yaw = launch.scene == "chase" ? .67 : 0; // look relative to the hull
-    c.in.pitch = -.26;
-    c.help = false;
-  } else if (c.lastHelm >= 0)
-    c.in.yaw += g.w.ships[c.lastHelm].yaw; // back to world-relative
-  c.lastHelm = player.helm;
+// Aboard an airship the look direction is relative to the ship (so it
+// turns with the ship), so convert it when boarding or leaving. Taking a
+// station turns you to face its controls, and a cannon can only aim
+// within its arc.
+static void followShipChanges(ClientState &c, const Player &player,
+                              const Game &g) {
+  if (player.aboard != c.lastAboard) {
+    if (c.lastAboard >= 0)
+      c.in.yaw += g.w.ships[c.lastAboard].yaw; // back to world-relative
+    if (player.aboard >= 0) {
+      c.in.yaw -= g.w.ships[player.aboard].yaw;
+      c.help = false;
+    }
+    c.in.yaw = remainder(c.in.yaw, 2 * M_PI);
+    c.lastAboard = player.aboard;
+    c.lastStation = -1;
+  }
+  if (player.aboard >= 0 && player.station != c.lastStation) {
+    if (player.station >= 0) {
+      c.in.yaw = Deck::posts[player.station].facing;
+      c.in.pitch = player.station == Deck::Helm ? -.22 : -.08;
+    }
+    c.lastStation = player.station;
+  }
+  if (player.gunning())
+    Deck::aimCannon(player.station, c.in.yaw, c.in.pitch);
 }
 
 // --- Interpolation ----------------------------------------------------------
@@ -200,6 +214,11 @@ static void blendMotion(Game &g, const Motion &before, const Motion &after,
     double turn = remainder(b.yaw - a.yaw, 2 * M_PI);
     s.yaw = b.yaw - turn * (1 - t);
   }
+  // People aboard ride the blended ship, so the deck never slides under them.
+  for (auto &[name, p] : g.people)
+    if (p.aboard >= 0 && g.w.ships[p.aboard].built &&
+        before.people.contains(name))
+      p.placeAboard(g.w);
 }
 static void restoreMotion(Game &g, const Motion &m) {
   for (auto &[name, pos] : m.people)
@@ -214,6 +233,7 @@ static double secondsNow() { return SDL_GetTicksNS() / 1e9; }
 // One step of the local (offline) simulation.
 static void simulateTick(Game &g, Player &player, Store &db) {
   player.step(g.w, g.people);
+  g.carryCrew();
   g.clock = (g.clock + 1) % dayTicks;
   g.w.advance(g.clock);
   g.watchPlayers();
@@ -261,8 +281,11 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
     startLocalGame(g, db, launch, scenario, c.id);
     if (startCreative)
       g.people[c.id].creative = true;
-    c.in = g.people[c.id].in;
-    c.syncBar(g.people[c.id].creative);
+    auto &me = g.people[c.id];
+    c.in = me.in;
+    c.lastAboard = me.aboard; // a capture scene may start aboard
+    c.lastStation = me.station;
+    c.syncBar(me.creative);
   }
   g.w.time = g.clock;
   g.w.chase = launch.scene == "chase";
@@ -355,11 +378,11 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
     c.in.creativeSpeed = menu.options.creativeSpeed;
     c.in.avatar = c.avatar;
     c.syncBar(player.creative);
-    followHelmChanges(c, player, g, launch);
-    if (player.helm < 0 && c.tool != toolFor(c.bar.selected()))
+    followShipChanges(c, player, g);
+    if (player.aboard < 0 && c.tool != toolFor(c.bar.selected()))
       c.selectSlot(c.bar.active);
-    if (player.helm >= 0)
-      c.tool = Tool::None; // hands are on the controls
+    if (player.aboard >= 0)
+      c.tool = Tool::None; // aboard, hands are for the ship
     SDL_MouseButtonFlags buttons = 0;
     if (paused) {
       c.in.keys = 0; // the menu has the keyboard and mouse

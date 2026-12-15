@@ -7,6 +7,7 @@
     if (!(x))                                                                  \
       throw runtime_error(#x);                                                 \
   } while (false)
+#include "airship.hpp"
 #include "flight.hpp"
 using namespace std;
 int main() {
@@ -51,21 +52,75 @@ int main() {
     p = db.load("Ada");
     auto &q = g.people["Bo"];
     q = db.load("Bo");
-    auto step = [&](Player &pilot, Action action, int keys = 0) {
-      pilot.in.action = action;
-      pilot.in.keys = keys;
-      pilot.step(w, g.people);
+    auto step = [&](Player &who, Action action, int keys = 0) {
+      who.in.action = action;
+      who.in.keys = keys;
+      who.step(w, g.people);
+      g.carryCrew();
     };
-    auto initial = w.ships;
+    auto standAt = [](Player &who, double x, double z) {
+      who.deck = {x, Deck::Floor, z};
+    };
+    // Boarding: both climb aboard ship 0 and stand on its deck.
     step(p, Action::Helm);
-    CHECK(p.helm == 0);
     step(q, Action::Helm);
-    CHECK(q.helm == -1);
+    CHECK(p.aboard == 0 && q.aboard == 0 && p.station == -1);
+    CHECK(p.deck == Deck::boarding);
+    auto onDeck = [&](const Player &who) {
+      auto at = Deck::toWorld(w.ships[who.aboard], who.deck);
+      return abs(who.x - at[0]) < 1e-9 && abs(who.y - at[1]) < 1e-9 &&
+             abs(who.z - at[2]) < 1e-9;
+    };
+    CHECK(onDeck(p) && p.y < w.ships[0].y - 6);
+    // Walking: forward (look 0 is toward the bow) is -z on the deck, and
+    // the rails keep everyone aboard.
+    p.in.yaw = 0;
+    for (int i = 0; i < 20; i++)
+      step(p, Action::None, Move::Forward);
+    CHECK(p.deck[2] < Deck::boarding[2] - 1 && onDeck(p));
+    p.in.yaw = 1.5708; // to starboard, for a long walk
+    for (int i = 0; i < 200; i++)
+      step(p, Action::None, Move::Forward);
+    CHECK(p.deck[0] < Deck::HalfBeam && p.deck[0] > 1.4); // at a cannon mount
+    // The helm: E at its post takes it; nobody else can while it's held.
+    standAt(p, 0, -4.4);
+    p.in.yaw = 0; // facing the bow, and the wheel
+    step(p, Action::Use);
+    CHECK(p.piloting() && p.deck[2] == Deck::posts[0].z);
+    standAt(q, .3, -4.3);
+    q.in.yaw = 0;
+    step(q, Action::Use);
+    CHECK(q.station == -1);
+    // Flying uses power and carries the crew along.
+    auto initial = w.ships;
+    double charge = w.ships[0].power;
+    p.in.yaw = 0;
     step(p, Action::None, Move::Forward | Move::Right | Move::Up);
     CHECK(w.ships[0].x > initial[0].x && w.ships[0].yaw > initial[0].yaw &&
-          w.ships[0].y > initial[0].y);
-    CHECK(w.ships[1] == initial[1]);
-    auto parked = w.ships;
+          w.ships[0].y > initial[0].y && w.ships[0].power < charge);
+    CHECK(w.ships[1] == initial[1] && onDeck(q) && onDeck(p));
+    // With no power the ship just hangs there.
+    w.ships[0].power = 0;
+    auto stuck = w.ships[0];
+    step(p, Action::None, Move::Forward);
+    CHECK(w.ships[0].x == stuck.x);
+    // The biofuel generator burns a log into charge over time.
+    standAt(q, -.2, 5.8);
+    q.in.yaw = -1.3; // looking to port, at the generator
+    q.bag[Log] = 2;
+    step(q, Action::Use);
+    CHECK(q.bag[Log] == 1 && w.ships[0].fuel == Deck::biofuel(Log));
+    for (int t = 1; t <= 600; t++)
+      w.advance(t);
+    CHECK(abs(w.ships[0].power - 600 * Deck::Charging) < 1e-6 &&
+          w.ships[0].fuel == Deck::biofuel(Log) - 600);
+    // Fitting a battery makes the bank bigger.
+    standAt(q, .2, 5.8);
+    q.in.yaw = 1.3; // and to starboard, at the battery bank
+    q.bag[Battery] = 1;
+    step(q, Action::Use);
+    CHECK(w.ships[0].cells == 1 && q.bag[Battery] == 0);
+    // Supply drops still fall from the helm in Sky Front.
     step(p, Action::DropBomb);
     CHECK(w.flights.empty());
     w.raids = true;
@@ -73,20 +128,93 @@ int main() {
     CHECK(w.flights.empty());
     step(p, Action::DropBomb);
     CHECK(w.flights.size() == 1);
-    step(p, Action::DropBomb);
-    CHECK(w.flights.size() == 1);
     w.advance(165);
-    CHECK(w.bursts.size() == 1);
+    CHECK(w.flights.empty() && w.bursts.size() == 1);
+    w.raids = false;
+    // Gunnery: q mans starboard cannon 2 and aims at ship 1, moored 40 m
+    // off the starboard side. Ship 1 has a passenger, r.
+    auto &r = g.people["Cy"];
+    r = db.load("Cy");
+    r.aboard = 1;
+    standAt(r, 0, 3);
+    w.ships[0].power = 300;
+    auto &target = w.ships[1];
+    Point side = Deck::toWorld(w.ships[0], {40, 0, 0});
+    target.x = side[0], target.y = w.ships[0].y, target.z = side[2];
+    target.yaw = w.ships[0].yaw;
+    g.carryCrew();
+    standAt(q, 1.2, -1.6);
+    q.in.yaw = 1.5;
+    step(q, Action::Use);
+    CHECK(q.gunning() && q.station == 2);
+    Flight shot{};
+    for (double aim = -.3; aim < .5 && shot.ship != 1; aim += .02) {
+      w.flights.clear();
+      q.toolDelay = 0;
+      q.in.yaw = Deck::posts[2].facing;
+      q.in.pitch = aim;
+      step(q, Action::Primary);
+      CHECK(w.flights.size() == 1 && q.fx == Cue::Cannon);
+      shot = w.flights.back();
+    }
+    CHECK(shot.kind == Projectile::Cannonball && shot.ship == 1 &&
+          shot.travel > 10 && shot.travel < 40);
+    CHECK(w.ships[0].power < 300 && q.toolDelay > 0);
+    // Out of arc: aiming forward still fires out to starboard.
+    double yawNow = 0, pitchNow = 2;
+    Deck::aimCannon(2, yawNow, pitchNow);
+    CHECK(yawNow > .4 && pitchNow == Deck::CannonHigh);
+    int fired = shot.birth;
+    for (int t = fired + 1; t <= fired + shot.travel; t++)
+      w.advance(t);
+    CHECK(w.ships[1].hull == Deck::MaxHull - Deck::CannonDamage &&
+          !w.bursts.empty() && w.bursts.back().damage > 0);
+    // Enough hits wreck it: r falls, and it comes back home in time.
+    w.ships[1].hull = 1;
+    w.flights = {shot};
+    w.flights[0].birth = w.time;
+    for (int t = w.time + 1; !w.flights.empty(); t++)
+      w.advance(t);
+    CHECK(!w.ships[1].built && w.ships[1].wreck == Deck::WreckReturn);
+    double height = r.y;
+    step(r, Action::None);
+    CHECK(r.aboard == -1 && r.y < height);
+    for (int t = w.time + 1, n = 0; n < Deck::WreckReturn; t++, n++)
+      w.advance(t);
+    CHECK(w.ships[1] == airshipHomes[1]);
+    g.people.erase("Cy");
+    // Repairs take plates; leaving a station is E again.
+    step(q, Action::Use);
+    CHECK(q.station == -1);
+    w.ships[0].hull = 100;
+    standAt(q, 0, 5.6);
+    q.in.yaw = 3.1; // facing the stern, and the locker
+    q.bag[Plate] = 1;
+    step(q, Action::Use);
+    CHECK(w.ships[0].hull == 160 && q.bag[Plate] == 0);
+    // Crew state travels in the player line, and the fleet's condition in
+    // the fleet line.
+    {
+      string id;
+      Player copy;
+      istringstream line(state("Bo", q));
+      CHECK(readState(line, id, copy) && copy.aboard == 0 &&
+            copy.station == -1 && copy.deck == q.deck);
+      World other;
+      istringstream fleet(fleetState(w));
+      CHECK(readFleet(fleet, other) && other.ships == w.ships);
+    }
+    // F4 climbs down to the ground.
     step(p, Action::Helm);
-    CHECK(p.helm == -1 && !p.blocked(w));
+    CHECK(p.aboard == -1 && p.station == -1 && !p.blocked(w));
     step(q, Action::Helm);
-    CHECK(q.helm == 0);
-    g.people.erase("Bo");
-    w.advance(2865);
-    CHECK(w.ships == parked && w.bursts.empty());
+    CHECK(q.aboard == -1);
+    auto parked = w.ships;
     p.x = 190;
     step(p, Action::Helm);
-    CHECK(p.helm == -1);
+    CHECK(p.aboard == -1);
+    w.advance(w.time + 3000);
+    CHECK(w.ships[0].x == parked[0].x && w.bursts.empty());
     db.save(g);
   }
   Game reloaded;
@@ -95,22 +223,40 @@ int main() {
     CHECK(reloaded.w.ships == w.ships);
   }
   filesystem::remove(file);
+  // A cannonball fired down at the ground leaves a crater.
   Game lab;
-  auto &pilot = lab.people["Test"];
-  pilot.y = 19;
-  pilot.in.action = Action::Helm;
-  pilot.step(lab.w, lab.people);
-  CHECK(pilot.helm == 0);
-  pilot.in.pitch = -1.49;
-  pilot.in.action = Action::Primary;
-  pilot.step(lab.w, lab.people);
-  CHECK(lab.w.flights.empty());
-  pilot.creative = true;
-  pilot.in.action = Action::Primary;
-  pilot.step(lab.w, lab.people);
-  CHECK(lab.w.flights.size() == 1 &&
-        lab.w.flights.front().kind == Projectile::FluxCannon);
-  auto end = lab.w.flights.front().end;
-  lab.w.advance(36);
-  CHECK(lab.w.get(end) == Air);
+  auto &gunner = lab.people["Test"];
+  gunner.y = 19;
+  gunner.in.action = Action::Helm;
+  gunner.step(lab.w, lab.people);
+  CHECK(gunner.aboard == 0);
+  gunner.deck = {1.4, Deck::Floor, -1.6};
+  gunner.in.yaw = 1.5;
+  gunner.in.action = Action::Use;
+  gunner.step(lab.w, lab.people);
+  CHECK(gunner.station == 2);
+  gunner.in.yaw = Deck::posts[2].facing;
+  gunner.in.pitch = Deck::CannonLow;
+  gunner.in.action = Action::Primary;
+  gunner.step(lab.w, lab.people);
+  CHECK(lab.w.flights.size() == 1 && lab.w.flights[0].ship == -1);
+  auto ball = lab.w.flights[0];
+  CHECK(lab.w.get(ball.end) != Air);
+  for (int t = 1; t <= ball.travel; t++)
+    lab.w.advance(t);
+  CHECK(lab.w.flights.empty() && lab.w.get(ball.end) == Air);
+  // A shipyard on a powered grid charges a ship moored over it.
+  {
+    World yard;
+    Cell gen{0, 30, 0}, dock{1, 30, 0};
+    yard.put(gen, Generator);
+    yard.put(dock, Shipyard);
+    yard.machines[gen].input = 2;
+    yard.ships[0] = {1.5, 50, .5, 0};
+    yard.ships[0].power = 100;
+    yard.ships[1].built = false;
+    yard.runFactory(60);
+    CHECK(yard.ships[0].power == 112 && yard.machines[gen].input == 1);
+  }
+  cout << "Flight passed\n";
 }

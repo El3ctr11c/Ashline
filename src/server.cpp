@@ -85,7 +85,7 @@ int main(int argc, char **argv) try {
           c.id = line;
           auto &p = g.people[line];
           p = db.load(line);
-          if (p.helm >= 0)
+          if (p.aboard >= 0)
             p.disembark(g.w);
           p.creative = p.creative && g.w.allowCreative;
           while (p.blocked(g.w))
@@ -149,10 +149,11 @@ int main(int argc, char **argv) try {
     for (auto &[id, p] : g.people) {
       if (silent[id] < 31)
         ++silent[id];
-      if (silent[id] > 30 && p.helm >= 0)
+      if (silent[id] > 30 && p.piloting())
         p.in.keys = 0;
       p.step(g.w, g.people);
     }
+    g.carryCrew();
     g.clock = (g.clock + 1) % 72000;
     g.w.advance(g.clock);
     g.watchPlayers();
@@ -169,6 +170,7 @@ int main(int argc, char **argv) try {
           s << " " << x;
         for (auto x : f.end)
           s << " " << x;
+        s << " " << f.travel << " " << f.ship;
         msg += s.str() + "\n";
       }
     if (g.w.faunaChanged || !g.w.pendingEdits.empty() ||

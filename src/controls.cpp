@@ -279,7 +279,7 @@ void handleEvent(const SDL_Event &e, ClientState &c, Game &g, Music &music,
     return;
   auto k = e.key.key;
   c.drag = {};
-  bool piloting = c.ready && g.people.at(c.id).helm >= 0;
+  bool piloting = c.ready && g.people.at(c.id).piloting();
 
   // --- Keys that work outside the inventory and end handling --------------
   if (!menu && k == SDLK_F1 && piloting) {
@@ -420,7 +420,7 @@ void prepareTickAction(ClientState &c, SDL_MouseButtonFlags buttons) {
     buttons = 0;
   }
   // Portrait view faces the player, so the interaction target is off camera.
-  if (c.camera == CameraView::Front && c.lastHelm < 0) {
+  if (c.camera == CameraView::Front && c.lastAboard < 0) {
     buttons = 0;
     if (action == Action::Primary || action == Action::Place)
       action = Action::None;

@@ -3,19 +3,25 @@
 // ===========================================================================
 //  These change every frame (airships move, machines animate, rain falls),
 //  so they are drawn directly instead of being baked into display lists.
+#include "airship.hpp"
 #include "render_parts.hpp"
 using namespace std;
 
-// Original riveted airship silhouettes. The server supplies hull position and
-// heading.
-static void dirigible(double x, double y, double z, double heading, int tick) {
+// --- Airships
+// ----------------------------------------------------------------- Drawn in
+// ship-local coordinates (airship.hpp): x to starboard, y up, and the bow
+// toward -z. part() boxes are centred on x and z, and stand on y.
+using namespace Deck;
+
+// The balloon: a riveted envelope, built along +x and turned to face the bow.
+static void balloon(double wear) {
   glPushMatrix();
-  glTranslated(x, y, z);
-  glRotated(90 - heading * 57.29578, 0, 1, 0);
+  glRotated(90, 0, 1, 0);
   glBegin(GL_QUADS);
   for (int i = 0; i < 44; i++)
     for (int j = 0; j < 24; j++) {
-      double shade = .78 + .25 * sin((j + .5) * .261799) + .06 * (j % 2);
+      double shade = (.78 + .25 * sin((j + .5) * .261799) + .06 * (j % 2)) *
+                     (.55 + .45 * wear);
       int tint = i == 6 || i == 7 || i == 35 ? 0x9b482e
                  : i % 6 == 0                ? 0x817b65
                                              : 0xc1b08b;
@@ -29,7 +35,7 @@ static void dirigible(double x, double y, double z, double heading, int tick) {
       }
     }
   glEnd();
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 4; i++) { // tail fins
     glPushMatrix();
     glRotated(i * 90., 1, 0, 0);
     color(0x594f40);
@@ -41,45 +47,216 @@ static void dirigible(double x, double y, double z, double heading, int tick) {
     glEnd();
     glPopMatrix();
   }
-  color(0x473c32);
-  glBegin(GL_LINES);
-  for (double side : {-1., 1.})
-    for (double pos : {-5., -2., 1., 4., 7.}) {
-      glVertex3d(pos, -2, side * 1.5);
-      glVertex3d(pos * .79, -4.45, side * .64);
-    }
-  glEnd();
-  for (double side : {-1., 1.}) {
-    part(5, -5.22, side * 1.13, 1.5, .68, .63, 0x293139);
-    for (int j = 0; j < 3; ++j)
-      part(5 + j * .42, -5.22, side * 1.13, .14, .74, .71, 0x65efe0);
-  }
-  part(1, -5.1, 0, 11, .96, 1.6, 0x473d34);
-  part(3, -5.5, 0, 5, .45, 1.5, 0x262d2e);
-  for (double side : {-1., 1.}) {
-    for (int i = 0; i < 9; i++)
-      part(-3 + i, -4.91, side * .81, .55, .37, .05, 0xffc670);
+  glPopMatrix();
+}
+
+// The helm: a pedestal, a gauge board in front of the pilot, the ship's
+// wheel and the throttle lever.
+static void helmConsole(const Airship &s) {
+  const int iron = 0x3b3530, brass = 0xc49a4a;
+  double z = console.cz();
+  part(0, Floor, z, 1.5, .9, 1.2, iron);
+  part(0, Floor + .9, z, 1.56, .06, 1.26, 0x4d4236);
+  part(0, Floor + .9, console.z1 + .02, 1.56, .07, .06, brass);
+  // The gauge board stands at the front of the pedestal, leaning back,
+  // with its dials facing the pilot (+z).
+  glPushMatrix();
+  glTranslated(0, Floor + .94, console.z0 + .2);
+  glRotated(-24, 1, 0, 0);
+  part(0, 0, 0, 1.4, .52, .06, 0x23282a);
+  part(0, .52, 0, 1.46, .05, .1, brass);
+  double charge = s.power / capacity(s), wear = s.hull / MaxHull;
+  auto bar = [](double x, double y, double fill, int lit, int dark) {
+    for (int i = 0; i < 8; i++)
+      part(x - .25 + (i + .5) * .0625, y, .04, .05, .1, .02,
+           (i + .5) / 8 <= fill ? lit : dark);
+  };
+  bar(-.4, .3, charge, 0x52f2dc, 0x23433f);                      // power
+  bar(.4, .3, wear, wear > .35 ? 0x8ee05a : 0xff5a3c, 0x3d2a26); // hull
+  part(-.4, .12, .04, .22, .06, .02, 0x52f2dc); // labels: a colour each
+  part(.4, .12, .04, .22, .06, .02, 0x8ee05a);
+  // A compass in the middle whose needle swings with the heading.
+  part(0, .1, .04, .32, .32, .02, 0xe8dcc0);
+  glPushMatrix();
+  glTranslated(0, .26, .06);
+  glRotated(-s.yaw * 57.29578, 0, 0, 1);
+  part(0, 0, 0, .025, .13, .02, 0xd23b2b);
+  glPopMatrix();
+  // Fuel lamp: lit while the generator has something to burn.
+  part(-.62, .38, .04, .07, .07, .03, s.fuel ? 0xffa53a : 0x4a3a2a);
+  glPopMatrix();
+  // The wheel, turning with the rudder.
+  glPushMatrix();
+  glTranslated(0, Floor + .98, console.z1 + .12);
+  glRotated(-s.rudder * 120, 0, 0, 1);
+  part(0, -.04, 0, .09, .08, .14, brass); // hub
+  for (int k = 0; k < 16; k++) {
     glPushMatrix();
-    glTranslated(-5, -3.74, side * 1.85);
-    part(0, -.29, 0, 2, .62, .68, 0x554e40);
-    glRotated(tick * 15., 1, 0, 0);
-    part(-1.1, -1.06, 0, .12, 2.12, .17, 0x2d2b25);
+    glRotated(k * 22.5, 0, 0, 1);
+    if (k % 2 == 0) {
+      part(0, 0, 0, .022, .29, .022, 0x6b4a2c); // spoke
+      part(0, .29, 0, .04, .07, .04, 0x8a6238); // handle
+    }
+    part(0, .2, 0, .085, .045, .05, 0xa0784a); // a piece of the rim
     glPopMatrix();
   }
   glPopMatrix();
+  // Throttle lever on the right, tipping forward with the throttle.
+  glPushMatrix();
+  glTranslated(.55, Floor + .94, console.z1 - .25);
+  glRotated(-s.throttle * 35, 1, 0, 0);
+  part(0, 0, 0, .04, .34, .04, 0x2a2a2a);
+  part(0, .34, 0, .09, .09, .09, 0xd8432f);
+  glPopMatrix();
 }
+
+// A swivel cannon on the rail, aimed by its gunner (or resting outboard).
+static void deckCannon(int station, double yaw, double pitch, bool flash) {
+  Point at = cannonPivot(station);
+  part(at[0], Floor, at[2], .5, .75, .5, 0x3a3f42);
+  part(at[0], Floor + .75, at[2], .34, .3, .34, 0x555b5e);
+  glPushMatrix();
+  glTranslated(at[0], at[1], at[2]);
+  glRotated(-yaw * 57.29578, 0, 1, 0);        // barrel along -z, as yaw 0 looks
+  part(-.2, -.25, 0, .06, .35, .3, 0x2c3133); // yoke
+  part(.2, -.25, 0, .06, .35, .3, 0x2c3133);
+  glRotated(pitch * 57.29578, 1, 0, 0);
+  part(0, -.14, -.45, .28, .28, 1.5, 0x2b2f31);  // barrel
+  part(0, -.17, -1.15, .34, .34, .14, 0x8d7240); // muzzle ring
+  part(0, -.16, .32, .32, .32, .22, 0x8d7240);   // breech
+  part(0, -.07, .5, .1, .1, .16, 0x2b2f31);      // handle
+  if (flash)
+    part(0, -.28, -1.45, .56, .56, .5, 0xffd27a);
+  glPopMatrix();
+}
+
+// The engine room at the stern: generator, battery bank, repair locker.
+static void engineRoom(const Airship &s, int tick) {
+  part(generator.cx(), Floor, generator.cz(), 1.5, 1.1, 1.55, 0x4a4038);
+  part(generator.cx(), Floor + 1.1, generator.cz(), 1.56, .06, 1.6, 0x7b6a52);
+  bool burning = s.fuel > 0;
+  double flicker = burning ? .8 + .2 * sin(tick * .7) : 1;
+  color(burning ? 0xff8c2e : 0x2a2420, flicker);
+  part(generator.x1 + .02, Floor + .3, generator.cz(), .04, .4, .55,
+       burning ? 0xff8c2e : 0x2a2420);                   // the firebox door
+  part(-1.9, Floor + 1.1, 6.4, .26, 2.2, .26, 0x3a3532); // chimney
+  for (int c = 0; c <= s.cells; c++) { // the bank: built-in cell, then fitted
+    double z = batteries.z0 + .2 + c * .37;
+    part(batteries.cx(), Floor, z, 1.4, .8, .3, 0x2d3a3d);
+    double fill = s.power / capacity(s);
+    part(batteries.cx(), Floor + .8, z, 1.1, .05, .12,
+         fill > (c + .5) / (s.cells + 1) ? 0x52f2dc : 0x23433f);
+  }
+  part(locker.cx(), Floor, locker.cz(), 1, .7, .6, 0xa23a2a); // repairs
+  part(locker.cx(), Floor + .7, locker.cz(), .7, .1, .12, 0x2a2a2a);
+}
+
+static void deckAndCabin(const Airship &s) {
+  const int post = 0x5a4630, trim = 0x3a3f42;
+  // Planks, with a keel and a pointed bow under them.
+  for (int i = 0; i < 10; i++)
+    part(-2.25 + i * .5, Floor - .2, 0, .48, .2, 2 * HalfLength,
+         i % 2 ? 0x8a6a45 : 0x7d5f3d);
+  part(0, Floor - .65, 0, 4.4, .45, 2 * HalfLength - .4, 0x473d34);
+  part(0, Floor - .55, -HalfLength - .4, 2.4, .5, .8, 0x473d34);
+  // Rails down both sides and across the stern.
+  for (double side : {-1., 1.}) {
+    double x = side * (HalfBeam - .08);
+    for (double z = CabinBack; z <= HalfLength; z += 1.35)
+      part(x, Floor, z, .1, 1.05, .1, post);
+    part(x, Floor + 1, (CabinBack + HalfLength) / 2, .12, .08,
+         HalfLength - CabinBack, 0x6b5238);
+    part(x, Floor + .5, (CabinBack + HalfLength) / 2, .06, .05,
+         HalfLength - CabinBack, 0x6b5238);
+  }
+  part(0, Floor + 1, HalfLength - .08, 2 * HalfBeam, .08, .12, 0x6b5238);
+  for (double x = -2; x <= 2; x += 1)
+    part(x, Floor, HalfLength - .08, .1, 1.05, .1, post);
+  // The cockpit: low walls, corner posts, window frames and a roof.
+  double mid = (-HalfLength + CabinBack) / 2, len = CabinBack + HalfLength;
+  double tall = CabinRoof - Floor;
+  for (double side : {-1., 1.}) {
+    double x = side * (HalfBeam - .08);
+    part(x, Floor, mid, .12, .95, -len, 0x6b5238);
+    part(x, CabinRoof - .14, mid, .12, .14, -len, trim);
+    for (double z : {-HalfLength + .06, CabinBack - .06, mid})
+      part(x, Floor, z, .14, tall, .14, trim);
+  }
+  part(0, Floor, -HalfLength + .06, 2 * HalfBeam, .95, .12, 0x6b5238);
+  part(0, CabinRoof - .14, -HalfLength + .06, 2 * HalfBeam, .14, .14, trim);
+  for (double x : {-1.75, -.9, .9, 1.75})
+    part(x, Floor + .95, -HalfLength + .06, .07, tall - .95, .07, trim);
+  part(0, CabinRoof, mid, 2 * HalfBeam + .2, .14, -len + .2, 0x4b4134);
+  part(0, CabinRoof - .4, CabinBack - .06, 2 * HalfBeam, .4, .12, trim);
+}
+
+// Lines from the balloon down to the deck.
+static void rigging() {
+  color(0x473c32);
+  glBegin(GL_LINES);
+  for (double side : {-1., 1.})
+    for (double z : {-6.5, -3.5, 0., 3.5, 6.5}) {
+      glVertex3d(side * 1.7, -2.9, z * 1.25);
+      glVertex3d(side * (HalfBeam - .08),
+                 z < CabinBack ? CabinRoof : Floor + 1.05, z);
+    }
+  glEnd();
+}
+
+// Propellers on outriggers at the stern, spinning with the throttle.
+static void propellers(const Airship &s, int tick) {
+  static double spin = 0;
+  static int lastTick = 0;
+  if (tick != lastTick) {
+    spin += (.4 + 25 * abs(s.throttle)) * (s.power > 0); // idling, or driving
+    lastTick = tick;
+  }
+  for (double side : {-1., 1.}) {
+    part(side * 3, Floor + .6, 5.6, 1.2, .14, .14, 0x3a3f42);  // outrigger
+    part(side * 3.6, Floor + .35, 5.9, .55, .6, .9, 0x554e40); // motor
+    glPushMatrix();
+    glTranslated(side * 3.6, Floor + .65, 6.4);
+    glRotated(spin * side, 0, 0, 1);
+    part(0, -1.05, 0, .14, 2.1, .06, 0x2d2b25);
+    glRotated(90, 0, 0, 1);
+    part(0, -1.05, 0, .14, 2.1, .06, 0x2d2b25);
+    glPopMatrix();
+  }
+}
+
+static void airship(const Game &g, int index, int tick) {
+  auto &s = g.w.ships[index];
+  glPushMatrix();
+  glTranslated(s.x, s.y, s.z);
+  glRotated(-s.yaw * 57.29578, 0, 1, 0);
+  balloon(s.hull / MaxHull);
+  rigging();
+  deckAndCabin(s);
+  helmConsole(s);
+  engineRoom(s, tick);
+  propellers(s, tick);
+  for (int c = 1; c <= Cannons; c++) {
+    double yaw = posts[c].facing, pitch = 0;
+    bool flash = false;
+    for (auto &[name, p] : g.people)
+      if (p.aboard == index && p.station == c) {
+        yaw = p.in.yaw;
+        pitch = p.in.pitch;
+        aimCannon(c, yaw, pitch);
+        flash = p.fx == Cue::Cannon && p.toolDelay > 44;
+      }
+    deckCannon(c, yaw, pitch, flash);
+  }
+  glPopMatrix();
+}
+
 void skyTraffic(Game &g, Player &p, int tick) {
   auto &w = g.w;
   glFogf(GL_FOG_START, 26);
   glFogf(GL_FOG_END, 91);
-  for (int i = 0; i < int(w.ships.size()); ++i) {
-    if ((i == p.helm && !w.chase) || !w.ships[i].built)
-      continue;
-    auto &s = w.ships[i];
-    bool active = any_of(g.people.begin(), g.people.end(),
-                         [&](auto &kv) { return kv.second.helm == i; });
-    dirigible(s.x, s.y, s.z, s.yaw, active ? tick : 0);
-  }
+  for (int i = 0; i < int(w.ships.size()); ++i)
+    if (w.ships[i].built)
+      airship(g, i, tick);
   for (auto &shot : w.flights) {
     int elapsed = age(tick, shot.birth);
     if (shot.kind == Projectile::SupplyDrop) {
@@ -89,10 +266,25 @@ void skyTraffic(Game &g, Player &p, int tick) {
       part(shot.start[0], h + .54, shot.start[2], .6, .24, .60, 0xf38d36);
       continue;
     }
-    if (elapsed >= 36)
+    int travel = flightTicks(shot);
+    if (elapsed >= travel)
       continue;
+    if (shot.kind == Projectile::Cannonball) {
+      // The same arc the simulation followed: a straight line from muzzle
+      // to impact, lifted by the drop gravity would have taken off it.
+      for (int j = 0; j <= 5; j++) {
+        double t = max(0., elapsed - j * 1.5);
+        double f = t / travel, rise = .5 * .012 * t * (travel - t);
+        double x = lerp(shot.start[0], shot.end[0] + .5, f),
+               y = lerp(shot.start[1], shot.end[1] + .5, f) + rise,
+               z = lerp(shot.start[2], shot.end[2] + .5, f);
+        double r = j ? .22 + .06 * j : .3;
+        part(x, y - r / 2, z, r, r, r, j ? 0x8a8780 : 0x1c1d1f);
+      }
+      continue;
+    }
     for (int j = 0; j <= 7; j++) {
-      double t = max(0., (elapsed - j) / 36.);
+      double t = max(0., (elapsed - j) / double(travel));
       double r =
           (shot.kind == Projectile::FluxCannon ? 2.5 : 1) * (.13 - .011 * j);
       double x = lerp(shot.start[0], shot.end[0] + .5, t),
@@ -906,19 +1098,23 @@ void arcadeView(const Player &p, int clock, Tool tool) {
 }
 
 void survivor(const string &name, const Player &b, int clock, Tool tool,
-              bool local) {
+              bool local, double heading) {
   struct Gait {
     double x = 0, z = 0, phase = 0;
     int moved = -100;
   };
   static map<string, Gait> gait;
   auto &s = gait[name];
-  double dist = hypot(s.x - b.x, s.z - b.z);
+  // Aboard, steps are measured on the deck: the ship's flight is not walking.
+  double wx = b.aboard >= 0 ? b.deck[0] : b.x,
+         wz = b.aboard >= 0 ? b.deck[2] : b.z;
+  double dist = hypot(s.x - wx, s.z - wz);
   if (dist > .001) {
-    s.moved = clock;
+    if (dist < 1)
+      s.moved = clock;
     s.phase += min(.7, dist) * 3.3;
-    s.x = b.x;
-    s.z = b.z;
+    s.x = wx;
+    s.z = wz;
   }
   double arm = s.moved >= 0 && age(clock, s.moved) < 10 ? sin(s.phase) * 30 : 0;
   HandMotion pose = local ? handMotion(b, clock, tool) : HandMotion{};
@@ -959,7 +1155,7 @@ void survivor(const string &name, const Player &b, int clock, Tool tool,
   }
   glPushMatrix();
   glTranslated(b.x, b.y, b.z);
-  glRotated(-b.in.yaw * 57.29578, 0, 1, 0);
+  glRotated(-(b.in.yaw + heading) * 57.29578, 0, 1, 0);
   robot(Avatar::unpack(b.in.avatar), look);
   glPopMatrix();
 }
