@@ -37,10 +37,28 @@ const Recipe recipes[] = {
     {},
     {Sticks, 4, Rock, 3, "E ADD FUEL / COOK MEAT / LIGHT"},
     {Plate, 6, Copper, 4, "FEED 24 PLATES BY BELT TO BUILD AN AIRSHIP"},
-    {Rock, 6, Plank, 2, "SMELT IRON WITH LOGS OR COAL"}};
+    {Rock, 6, Plank, 2, "SMELT IRON WITH LOGS OR COAL"},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {},
+    {}, // Redwood through TankTrap
+    {Sticks, 1, Coal, 1, "TORCH / STEADY LIGHT"}};
 static_assert(std::size(recipes) == Count - Generator,
               "every block from Generator on needs a recipe entry");
 const Recipe &recipeFor(int id) {
+  static constexpr Recipe tools[] = {
+      {Rock, 2, Sticks, 1, "STONE SWORD / REUSABLE"},
+      {Rock, 3, Sticks, 2, "MINE ROCK AND ORE"},
+      {Ingot, 3, Sticks, 2, "MINE ROCK AND ORE FASTER"},
+      {Rock, 2, Sticks, 2, "CHOP WOOD"},
+      {Ingot, 2, Sticks, 2, "CHOP WOOD FASTER"}};
+  if (id <= item(Tool::StoneSword) && id >= item(Tool::IronHatchet))
+    return tools[item(Tool::StoneSword) - id];
   static constexpr Recipe sword{IronOre, 3, Air, 0, "IRON SWORD / REUSABLE"};
   if (id == item(Tool::Sword))
     return sword;
@@ -277,7 +295,7 @@ void World::runFactory(int clock) {
   auto connected = [](const Machine &m) {
     // Pipes, tanks, building parts and campfires are not electrical.
     if ((m.type >= Pipe && m.type <= Bench) || m.type == Campfire ||
-        m.type == Forge || !m.enabled)
+        m.type == Forge || m.type == Torch || !m.enabled)
       return false;
     if (m.type >= Switch && m.type <= Sequencer)
       return m.active != 0; // a switch only joins grids while on

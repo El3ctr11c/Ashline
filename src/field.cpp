@@ -471,12 +471,13 @@ void Player::fieldAction(World &w, Action action) {
   }
   if (toolDelay)
     return;
-  if (action == Action::Sword) {
-    if (!hasTool(Tool::Sword))
+  if (action == Action::Sword || action == Action::StoneSword) {
+    bool stone = action == Action::StoneSword;
+    if (!hasTool(stone ? Tool::StoneSword : Tool::Sword))
       return;
     Animal animal;
     if (findAnimal(w, 3.5, animal) && !animal.dead)
-      w.hurt(animal, 6, x, z);
+      w.hurt(animal, stone ? 4 : 6, x, z);
     toolDelay = 26;
     emit(Cue::Sword, feet());
     return;

@@ -80,6 +80,14 @@ ClientState initialClientState(const Launch &l, const Scenario &s) {
     c.camera = CameraView::Behind;
   if (l.scene == "face")
     c.camera = CameraView::Front;
+  if (l.scene == "mining") {
+    c.atBench = true;
+    c.menu = item(Tool::StonePick);
+  }
+  if (l.scene == "pick")
+    c.tool = Tool::IronPick;
+  if (l.scene == "hatchet")
+    c.tool = Tool::StoneHatchet;
   if (l.scene == "bench") {
     c.atBench = true;
     c.menu = item(Tool::Sword);
@@ -475,6 +483,18 @@ void startLocalGame(Game &g, unique_ptr<Store> &db, const Launch &l,
   }
   if (l.capture && (l.scene == "spear" || l.scene == "self-spear"))
     p.tools |= 1u << int(Tool::Spear);
+  if (l.capture &&
+      (l.scene == "pick" || l.scene == "hatchet" || l.scene == "mining")) {
+    p.x = p.z = .5;
+    p.y = 19;
+    p.in.pitch = -.37;
+    p.bag[Sticks] = 4;
+    p.bag[Rock] = 4;
+    p.tools |= (1u << int(Tool::IronPick)) | (1u << int(Tool::StoneHatchet));
+    g.w.put({0, 19, -2}, Bench);
+    g.w.put({-1, 19, -2}, Torch);
+    g.w.sunOffset = dayTicks / 2;
+  }
   if (l.scene == "pit")
     digTestPit(g, p);
   g.w.raids = l.choice == "--front" || l.scene == "airship"; // Sky Front

@@ -137,20 +137,29 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
   glEnable(GL_TEXTURE_2D);
   sky.lightScene(); // sun or moon, plus sky light in the shadows
   {
-    // The nearest lit campfire (within 40 m) lights its surroundings.
-    const Cell *fire = nullptr;
-    double nearest = 40;
-    for (auto &[c, m] : w.machines)
-      if (m.type == Campfire && m.charge) {
-        double d = hypot(c[0] - p.x, c[1] - p.y, c[2] - p.z);
-        if (d < nearest) {
-          nearest = d;
-          fire = &c;
-        }
-      }
-    Atmosphere::fireLight(fire, fire ? (*fire)[0] + .5 : 0,
-                          fire ? (*fire)[1] + .7 : 0,
-                          fire ? (*fire)[2] + .5 : 0, g.clock);
+    // Keep the nearest lights without sorting every machine in the world.
+    int used = 0;
+    if (tool == Tool::None && p.in.slot == Torch &&
+        (p.creative || p.bag[Torch]))
+      Atmosphere::fireLight(used++, p.x, p.y + 1.45, p.z, g.clock);
+    array<pair<double, Cell>, Atmosphere::fireLights> fires;
+    for (auto &f : fires)
+      f.first = 40;
+    for (auto &[c, m] : w.machines) {
+      if (m.type != Torch && !(m.type == Campfire && m.charge))
+        continue;
+      pair<double, Cell> candidate{
+          hypot(c[0] + .5 - p.x, c[1] + .7 - p.y, c[2] + .5 - p.z), c};
+      for (auto &f : fires)
+        if (candidate.first < f.first)
+          swap(candidate, f);
+    }
+    for (auto &[distance, c] : fires) {
+      if (distance >= 40 || used == Atmosphere::fireLights)
+        break;
+      Atmosphere::fireLight(used++, c[0] + .5, c[1] + .7, c[2] + .5,
+                            g.clock + c[0]);
+    }
   }
   {
     PROFILE("chunks: draw");
@@ -181,7 +190,8 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
   }
   glDisable(GL_LIGHTING);
   glDisable(GL_LIGHT0);
-  glDisable(GL_LIGHT1);
+  for (int i = 0; i < Atmosphere::fireLights; ++i)
+    glDisable(GL_LIGHT1 + i);
   glDisable(GL_COLOR_MATERIAL);
   {
     PROFILE("machines + wires");
@@ -211,6 +221,8 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
                p.target(w, hit, q,
                         tool == Tool::Spear               ? SpearRange
                         : tool == Tool::Wiring            ? 9
+                        : isPick(tool) || isHatchet(tool) ? 5
+                        : isSword(tool)                   ? 3.5
                         : tool != Tool::None || titleView ? 32
                                                           : 5);
   if (found && !isNatural(w.get(hit)) && w.get(hit) != Log &&

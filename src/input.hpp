@@ -79,7 +79,12 @@ enum class Action : int {
   Spear = 29,
   Craft = 30, // slot carries the selected bench recipe for this tick
   Sword = 31,
-  Last = Sword // keep equal to the highest action above
+  StoneSword,
+  StonePick,
+  IronPick,
+  StoneHatchet,
+  IronHatchet,
+  Last = IronHatchet // keep equal to the highest action above
 };
 
 inline bool validAction(int n) { return n >= 0 && n <= int(Action::Last); }
@@ -109,7 +114,25 @@ enum class Tool {
   Meal,
   PumpPlan,
   Sword,
+  StoneSword,
+  StonePick,
+  IronPick,
+  StoneHatchet,
+  IronHatchet,
 };
+constexpr bool isPick(Tool t) {
+  return t == Tool::StonePick || t == Tool::IronPick;
+}
+constexpr bool isHatchet(Tool t) {
+  return t == Tool::StoneHatchet || t == Tool::IronHatchet;
+}
+constexpr bool isSword(Tool t) {
+  return t == Tool::Sword || t == Tool::StoneSword;
+}
+constexpr bool isStoneTool(Tool t) {
+  return t == Tool::StonePick || t == Tool::StoneHatchet ||
+         t == Tool::StoneSword;
+}
 
 // Negative recipe IDs distinguish tools from blocks in the crafting menu.
 constexpr int item(Tool t) { return -int(t); }
@@ -117,7 +140,7 @@ constexpr Tool toolFor(int id) { return id < 0 ? Tool(-id) : Tool::None; }
 constexpr bool benchTool(int id) {
   return id == item(Tool::Knife) || id == item(Tool::Spear) ||
          id == item(Tool::Rifle) || id == item(Tool::Wiring) ||
-         id == item(Tool::Sword);
+         (id <= item(Tool::Sword) && id >= item(Tool::IronHatchet));
 }
 
 // The action a left click sends while holding `tool`.
@@ -125,6 +148,16 @@ inline Action primaryAction(Tool tool) {
   switch (tool) {
   case Tool::Wiring:
     return Action::WireConnect;
+  case Tool::StoneSword:
+    return Action::StoneSword;
+  case Tool::StonePick:
+    return Action::StonePick;
+  case Tool::IronPick:
+    return Action::IronPick;
+  case Tool::StoneHatchet:
+    return Action::StoneHatchet;
+  case Tool::IronHatchet:
+    return Action::IronHatchet;
   case Tool::Sword:
     return Action::Sword;
   case Tool::Spear:

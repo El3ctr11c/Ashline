@@ -15,6 +15,12 @@ struct Player {
   double vy = 0;                // vertical speed, metres per tick
   bool sprint = false, creative = false;
   Input in;          // this tick's keys, look direction and action
+  struct Mining {
+    Cell target{};
+    int block = Air;
+    Tool tool = Tool::None;
+    int ticks = 0, duration = 0;
+  } mining;
   int cooldown = 0;  // ticks until the next mine/place is allowed
   int toolDelay = 0; // ticks until the next weapon shot
   Cell feet() const {

@@ -437,7 +437,8 @@ void prepareTickAction(ClientState &c, SDL_MouseButtonFlags buttons) {
   // simulation's cooldown limits the rate). Machines are placed one per
   // click, and wiring only reacts to clicks.
   if (!c.menu && action == Action::None && c.tool != Tool::Wiring &&
-      (c.tool == Tool::None || c.tool == Tool::Knife || isWeapon(c.tool)))
+      (c.tool == Tool::None || c.tool == Tool::Knife || isPick(c.tool) ||
+       isHatchet(c.tool) || isWeapon(c.tool)))
     action = buttons & SDL_BUTTON_LMASK ? Action::Primary
              : (buttons & SDL_BUTTON_RMASK) && !isMachine(c.in.slot)
                  ? Action::Place

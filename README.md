@@ -25,6 +25,25 @@ Launch `./build/ashline` and use Up, Down and Enter to pick a world. The five pr
 
 Open **Esc → Settings → Creative Speed**. Drag the slider or use the left and right arrows to adjust walking, sprinting and flight from **0.25× to 5.00×** in 0.05× steps. The default is **1.00×**. Your preference saves automatically across worlds. Survival and airships keep their normal speeds.
 
+### Mining and torches
+
+Hold **left-click** on a block in Survival. The bar above the crosshair fills as you work. Releasing the button, aiming at another block or switching mining tools resets progress. Creative breaks blocks instantly.
+
+Pick up loose stones and sticks to get started. At a crafting bench, open **Mining** for pickaxes, hatchets and torches. Both swords are in **Tools**. Drag a crafted item to the hotbar to equip it.
+
+| Item | Stone recipe | Iron recipe |
+|---|---|---|
+| Pickaxe | 3 rock + 2 sticks | 3 ingots + 2 sticks |
+| Hatchet | 2 rock + 2 sticks | 2 ingots + 2 sticks |
+| Sword | 2 rock + 1 stick | 3 iron ore |
+
+Pickaxes speed up stone, ore and machinery. Hatchets speed up wood. Matching stone tools take a third of the usual time and iron tools take a sixth. Smelt iron ore in a forge to get ingots.
+
+A torch costs **1 stick + 1 coal**. Carry a crafted torch for light or **right-click** to place one. You can also build one directly from the materials. Torches need no power or extra fuel. Up to four nearby light sources, including campfires and your held torch, illuminate the scene at once.
+
+![Mining recipes](screenshots/mining.png)
+![Iron pickaxe and torchlight](screenshots/torchlight.png)
+
 ### Inventory and hotbar
 
 The three lines above the hotbar show health in red, hunger in amber and thirst in blue. Longer lines mean more health, food and water.
@@ -40,7 +59,7 @@ Survival and Creative each remember one layout across worlds on this computer. *
 1. Open **I → Camp** and drag **Bench** to the hotbar. Make planks with **C**. Select the bench and right-click a surface with three planks and one rock in your pack.
 2. Aim at the bench and press **E** to rest and open crafting. Select a recipe to see how many ingredients you have and how many it needs. Click **Craft** or press **Enter**.
 3. Drag the result to the hotbar or press a slot number. In Survival, a tool shortcut showing zero is a recipe you haven't crafted yet. Tools are permanent for that character. Creative has all tools unlocked.
-4. The **Tools** tab includes the spear, field knife, iron sword, wiring tool and hunting rifle. The iron sword costs three iron ore. Machine kits stack in the pack. Placing one consumes the kit without charging for materials again. Existing building plans can still be built directly.
+4. The **Tools** tab includes the spear, field knife, stone and iron swords, wiring tool and hunting rifle. The iron sword costs three iron ore. Machine kits stack in the pack. Placing one consumes the kit without charging for materials again. Existing building plans can still be built directly.
 
 ### Smelting
 

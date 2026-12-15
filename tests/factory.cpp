@@ -83,6 +83,25 @@ int main() {
   for (int t = 480; t <= 780; t += 60)
     grid.runFactory(t);
   CHECK(src.stock == 2 && dst.stock == 64 && grid.machines[c].stock == 1);
+  {
+    World field;
+    Player camper;
+    camper.y = 19;
+    camper.in = {0, 0, -.66, Action::Place, Torch};
+    camper.bag[Sticks] = camper.bag[Coal] = 1;
+    camper.step(field, {});
+    CHECK(field.machines.size() == 1 && !camper.bag[Coal] &&
+          !camper.bag[Sticks]);
+    auto pos = field.machines.begin()->first;
+    CHECK(field.get(pos) == Torch);
+    camper.cooldown = 0;
+    for (int i = 0; i < 8; ++i) {
+      camper.in.action = Action::Primary;
+      camper.step(field, {});
+    }
+    CHECK(field.get(pos) == Air && field.machines.empty());
+    CHECK(camper.bag[Coal] == 1 && camper.bag[Sticks] == 1);
+  }
   Player p;
   p.y = 19;
   p.in = {0, 0, -.66, Action::Place, Furnace};
@@ -100,8 +119,11 @@ int main() {
   p.step(sandbox, {});
   CHECK(p.bag[IronOre] == 1 && sandbox.machines.begin()->second.input == 1);
   p.cooldown = 0;
-  p.in.action = Action::Primary;
-  p.step(sandbox, {});
+  for (int i = 0; i < 120; ++i) {
+    CHECK(sandbox.machines.size() == 1);
+    p.in.action = Action::Primary;
+    p.step(sandbox, {});
+  }
   CHECK(sandbox.machines.empty() && p.bag[IronOre] == 2 && p.bag[Rock] == 6);
   {
     Game session;
@@ -139,6 +161,18 @@ int main() {
     craft(Forge);
     craft(Generator);
     CHECK(builder.bag[Forge] == 1 && builder.bag[Generator] == 1);
+    builder.bag[Sticks] = 10;
+    builder.bag[Rock] = 7;
+    builder.bag[Ingot] = 5;
+    builder.bag[Coal] = 1;
+    for (auto t : {Tool::StoneSword, Tool::StonePick, Tool::IronPick,
+                   Tool::StoneHatchet, Tool::IronHatchet}) {
+      craft(item(t));
+      CHECK(builder.hasTool(t));
+    }
+    craft(Torch);
+    CHECK(builder.bag[Torch] == 1 && !builder.bag[Sticks] &&
+          !builder.bag[Coal] && !builder.bag[Rock] && !builder.bag[Ingot]);
     db.save(session);
     auto restored = db.load("maker");
     CHECK(restored.tools == builder.tools && restored.bag == builder.bag);

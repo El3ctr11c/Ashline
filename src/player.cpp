@@ -57,7 +57,8 @@ bool Player::blocked(World &w) const {
           if (y + 1e-6 < j + shapeHeight(w, p, x, z))
             return true;
         } else if (block && !isNatural(block) && !isLeaves(block) &&
-                   !isCrop(block) && !isLitter(block) && block != BarbedWire)
+                   !isCrop(block) && !isLitter(block) && block != BarbedWire &&
+                   block != Torch)
           return true;
       }
   for (double h : {.00001, .42, .88, 1.32, 1.79})
@@ -310,7 +311,33 @@ bool Player::fallOrSwim(World &w) {
 
 // --- Actions ----------------------------------------------------------------
 
+static int miningTicks(int b, Tool tool) {
+  if (isLitter(b) || isCrop(b))
+    return 1;
+  if (isLeaves(b) || b == Torch || b == Window)
+    return 8;
+  if (b == Grass || b == Soil || b == Sand || b == Thatch || b == Sandbag)
+    return 24;
+  bool wood = b == Log || b == Redwood || b == Timber || b == CharredLog ||
+              b == Plank || b == Door || b == Bench || b == Crate ||
+              b == Ramp || b == Slab;
+  int ticks = wood                                         ? 90
+              : (b == IronOre || b == Coal || b == Copper) ? 180
+                                                           : 120;
+  if (wood ? isHatchet(tool) : isPick(tool))
+    ticks /= isStoneTool(tool) ? 3 : 6;
+  return ticks;
+}
+
 void Player::act(World &w, Action a, const map<string, Player> &people) {
+  auto previous = exchange(mining, {});
+  Tool tool = Tool::None;
+  if (a >= Action::StonePick && a <= Action::IronHatchet) {
+    tool = Tool(int(Tool::StonePick) + int(a) - int(Action::StonePick));
+    if (!hasTool(tool))
+      return;
+    a = Action::Primary;
+  }
   // Hand the specialised actions to their own systems. These checks rely
   // on the numbering in input.hpp: each group occupies a contiguous range.
   if (a == Action::Craft) {
@@ -337,11 +364,14 @@ void Player::act(World &w, Action a, const map<string, Player> &people) {
   }
   if (a == Action::None)
     return;
-  cooldown = 8;
+  if (a != Action::Primary || creative)
+    cooldown = 8;
   if (useInventory(a))
     return;
-  if (a == Action::Primary && punch(w)) // an animal in front: hit it
+  if (a == Action::Primary && punch(w)) {
+    cooldown = 8;
     return;
+  }
   if (a == Action::Use && enterTank(w)) // beside a tank: climb in
     return;
 
@@ -353,6 +383,20 @@ void Player::act(World &w, Action a, const map<string, Player> &people) {
   if (a == Action::Primary && creative && p[1] > 0) {
     breakInstantly(w, p);
     return;
+  }
+  if (a == Action::Primary) {
+    if (p[1] <= 0 || energy < 2)
+      return;
+    int ticks =
+        previous.target == p && previous.block == b && previous.tool == tool
+            ? previous.ticks + 1
+            : 1;
+    int duration = miningTicks(b, tool);
+    if (ticks < duration) {
+      mining = {p, b, tool, ticks, duration};
+      return;
+    }
+    cooldown = 8;
   }
   if (b == Door && a == Action::Use) {
     toggleDoor(w, p, people);

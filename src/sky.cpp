@@ -117,11 +117,8 @@ void Atmosphere::lightScene() const {
   glNormal3f(0, 1, 0); // anything drawn without normals faces up
 }
 
-void Atmosphere::fireLight(bool lit, double x, double y, double z, int tick) {
-  if (!lit) {
-    glDisable(GL_LIGHT1);
-    return;
-  }
+void Atmosphere::fireLight(int index, double x, double y, double z, int tick) {
+  GLenum light = GL_LIGHT1 + index;
   // A point light (w = 1) that fades with distance: brightness is divided
   // by (constant + linear * d + quadratic * d^2).
   float flicker = .85f + .1f * sin(tick * .37f) * sin(tick * .23f) +
@@ -129,14 +126,14 @@ void Atmosphere::fireLight(bool lit, double x, double y, double z, int tick) {
   float position[4] = {float(x), float(y), float(z), 1};
   float diffuse[4] = {1.6f * flicker, .78f * flicker, .32f * flicker, 1};
   float none[4] = {0, 0, 0, 1};
-  glLightfv(GL_LIGHT1, GL_POSITION, position);
-  glLightfv(GL_LIGHT1, GL_DIFFUSE, diffuse);
-  glLightfv(GL_LIGHT1, GL_AMBIENT, none);
-  glLightfv(GL_LIGHT1, GL_SPECULAR, none);
-  glLightf(GL_LIGHT1, GL_CONSTANT_ATTENUATION, 1);
-  glLightf(GL_LIGHT1, GL_LINEAR_ATTENUATION, .25f);
-  glLightf(GL_LIGHT1, GL_QUADRATIC_ATTENUATION, .12f);
-  glEnable(GL_LIGHT1);
+  glLightfv(light, GL_POSITION, position);
+  glLightfv(light, GL_DIFFUSE, diffuse);
+  glLightfv(light, GL_AMBIENT, none);
+  glLightfv(light, GL_SPECULAR, none);
+  glLightf(light, GL_CONSTANT_ATTENUATION, 1);
+  glLightf(light, GL_LINEAR_ATTENUATION, .25f);
+  glLightf(light, GL_QUADRATIC_ATTENUATION, .12f);
+  glEnable(light);
 }
 
 void Atmosphere::draw() const {

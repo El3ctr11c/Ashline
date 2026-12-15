@@ -6,12 +6,29 @@
 #include <ostream>
 
 inline const char *itemName(int id) {
-  static constexpr const char *names[] = {
-      "",        "WIRING",    "FIELD KNIFE", "HUNTING RIFLE", "SPEAR",
-      "PULSE",   "NOVA",      "BLAST ORB",   "COMET ROCKET",  "EMBER ROCKET",
-      "BERRIES", "FLASK",     "SEEDS",       "RAW MEAT",      "MEAL",
-      "PUMP",    "IRON SWORD"};
-  static_assert(std::size(names) == int(Tool::Sword) + 1);
+  static constexpr const char *names[] = {"",
+                                          "WIRING",
+                                          "FIELD KNIFE",
+                                          "HUNTING RIFLE",
+                                          "SPEAR",
+                                          "PULSE",
+                                          "NOVA",
+                                          "BLAST ORB",
+                                          "COMET ROCKET",
+                                          "EMBER ROCKET",
+                                          "BERRIES",
+                                          "FLASK",
+                                          "SEEDS",
+                                          "RAW MEAT",
+                                          "MEAL",
+                                          "PUMP",
+                                          "IRON SWORD",
+                                          "STONE SWORD",
+                                          "STONE PICKAXE",
+                                          "IRON PICKAXE",
+                                          "STONE HATCHET",
+                                          "IRON HATCHET"};
+  static_assert(std::size(names) == int(Tool::IronHatchet) + 1);
   return id < 0 ? names[-id] : blockNames[id];
 }
 inline int quantity(const Player &p, int id) {
@@ -43,7 +60,7 @@ inline const std::vector<ItemPage> &catalog(bool creative) {
   static const std::vector<ItemPage> normal{
       {"TOOLS",
        {item(Tool::Knife), item(Tool::Spear), item(Tool::Rifle),
-        item(Tool::Wiring), item(Tool::Sword)}},
+        item(Tool::Wiring), item(Tool::Sword), item(Tool::StoneSword)}},
       {"PACK",
        {Soil, Rock, Log, Plank, Brick, IronOre, Sand, Coal, Copper, Sticks,
         Ingot, Plate}},
@@ -58,6 +75,9 @@ inline const std::vector<ItemPage> &catalog(bool creative) {
         BarbedWire, TankTrap, CharredLog}},
       {"FACTORY",
        {Generator, Cable, Battery, Drill, Furnace, Belt, Press, Shipyard}},
+      {"MINING",
+       {item(Tool::StonePick), item(Tool::IronPick), item(Tool::StoneHatchet),
+        item(Tool::IronHatchet), Torch}},
       {"POWER", {Solar, Wind, Switch, Logic, Sequencer, Lamp}}};
   static const auto expanded = [] {
     auto pages = normal;
@@ -133,7 +153,7 @@ struct InventoryDrag {
 struct InventoryLayout {
   static constexpr int width = 840, height = 480, columns = 6;
   static constexpr int left = 24, tabs = 64, grid = 108, bar = 372;
-  static constexpr int tabWidth = 99, cellWidth = 132, cellHeight = 88,
+  static constexpr int tabWidth = 88, cellWidth = 132, cellHeight = 88,
                        slotWidth = 79;
   static constexpr int craftX = 584, craftY = 291, craftW = 230, craftH = 40;
   // The ROBOT tab: a preview on the left, one row per choice on the right

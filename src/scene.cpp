@@ -636,6 +636,18 @@ static void shipyard(const Machine &m, int clock) {
          0xfff4b0);
 }
 
+static void drawTorch(int clock) {
+  part(0, 0, 0, .10, .61, .10, 0x90522c);
+  part(0, .51, 0, .15, .14, .15, 0x452a21);
+  glPushAttrib(GL_ENABLE_BIT);
+  glDisable(GL_LIGHTING);
+  double pulse = .04 * sin(clock * .37);
+  part(0, .65, 0, .14, .13 + pulse, .14, 0xff7024);
+  part(.015, .67, 0, .105, .19 - pulse, .105, 0xffba39);
+  part(-.01, .65, 0, .075, .12, .16, 0xffed91);
+  glPopAttrib();
+}
+
 void machinery(World &w, Player &p, int clock) {
   constexpr int black = 0x202a2c, steel = 0x7e8984, yellow = 0xffb641;
   for (auto &[pos, m] : w.machines) {
@@ -647,6 +659,11 @@ void machinery(World &w, Player &p, int clock) {
     int b = m.type, c = finishes[b - Generator],
         led = m.active ? 0x78ffbc : 0xef5b39;
     double t = clock % 60 / 60.;
+    if (b == Torch) {
+      drawTorch(clock);
+      glPopMatrix();
+      continue;
+    }
     if (b == Forge) {
       // Stone hearth, recessed firebox, glowing coals and a low flue.
       part(0, 0, 0, .98, .16, .98, 0x534c47);
@@ -963,6 +980,10 @@ static HandMotion handMotion(const Player &p, int clock, Tool tool) {
     serial = p.serial;
   }
   HandMotion pose;
+  if (p.mining.ticks) {
+    pose.swing = .5 - .5 * cos(p.mining.ticks * .35);
+    return pose;
+  }
   if (start < 0)
     return pose;
   double t = age(clock, start) / double(TicksPerSecond);
@@ -981,15 +1002,15 @@ static HandMotion handMotion(const Player &p, int clock, Tool tool) {
     pose.thrust = pulse(.13, .48);
   if (tool == Tool::Rifle && (p.fx == Cue::Rifle || p.fx == Cue::RifleImpact))
     pose.kick = pulse(.04, .3);
-  if ((tool == Tool::Sword && p.fx == Cue::Sword) ||
+  if ((isSword(tool) && p.fx == Cue::Sword) ||
       (tool == Tool::Knife && p.fx == Cue::Knife) ||
-      (tool == Tool::None &&
+      ((tool == Tool::None || isPick(tool) || isHatchet(tool)) &&
        (p.fx == Cue::Break || p.fx == Cue::Place || p.fx == Cue::Wood)))
     pose.swing = pulse(.09, .32);
   return pose;
 }
 
-static void heldItem(const Player &p, Tool tool, HandMotion pose) {
+static void heldItem(const Player &p, Tool tool, HandMotion pose, int clock) {
   if (!p.hasTool(tool))
     return;
   if (tool == Tool::None) {
@@ -997,7 +1018,13 @@ static void heldItem(const Player &p, Tool tool, HandMotion pose) {
     if (b <= Air || b >= Count || (!p.creative && !hasRecipe(b) && !p.bag[b]))
       return;
     glRotated(22, 0, 1, 0);
-    if (b == Ingot || b == Plate) {
+    if (b == Torch) {
+      if (!p.creative && !p.bag[Torch])
+        return;
+      glTranslated(0, -.15, 0);
+      glScaled(.62, .62, .62);
+      drawTorch(clock);
+    } else if (b == Ingot || b == Plate) {
       part(0, .06, 0, .26, b == Plate ? .04 : .11, .16,
            b == Plate ? 0x829aa5 : 0xdad1bb);
     } else if (b == Sticks) {
@@ -1011,7 +1038,25 @@ static void heldItem(const Player &p, Tool tool, HandMotion pose) {
     } else {
       part(0, .05, 0, .19, .19, .19, 0xffffff, blockTexture(b));
     }
-  } else if (tool == Tool::Sword) {
+  } else if (isPick(tool) || isHatchet(tool)) {
+    int metal = isStoneTool(tool) ? 0x717574 : 0xb2cddd;
+    int edge = isStoneTool(tool) ? 0xaaa99d : 0xf4fcff;
+    glRotated(18 + 42 * pose.swing, 1, 0, 0);
+    glRotated(-10, 0, 0, 1);
+    glRotated(40, 0, 1, 0);
+    part(0, -.15, 0, .05, .63, .054, 0x975933);
+    part(0, -.14, 0, .055, .19, .058, 0x553227);
+    part(0, .39, 0, .104, .08, .14, metal);
+    if (isPick(tool)) {
+      for (int side : {-1, 1})
+        for (int i = 1; i <= 4; i++)
+          part(0, .39 - .007 * i * i, side * (.055 + i * .042), .09 - i * .014,
+               .08 - i * .009, .055, i == 4 ? edge : metal);
+    } else {
+      part(0, .34, -.1, .08, .14, .15, metal);
+      part(0, .30, -.18, .05, .19, .043, edge);
+    }
+  } else if (isSword(tool)) {
     glScaled(.82, .82, .82);
     glRotated(25 + 27 * pose.swing, 1, 0, 0);
     glRotated(-13 + 56 * pose.swing, 0, 0, 1);
@@ -1019,8 +1064,9 @@ static void heldItem(const Player &p, Tool tool, HandMotion pose) {
     part(0, -.18, 0, .078, .048, .078, 0xbd8743);
     part(0, .11, 0, .245, .043, .075, 0xe6a952);
     part(0, .09, 0, .074, .081, .089, 0x327d78);
-    part(0, .153, 0, .09, .59, .04, 0x91adbe);
-    part(-.028, .153, 0, .026, .59, .048, 0xeff6eb);
+    part(0, .153, 0, .09, .59, .04, isStoneTool(tool) ? 0x727675 : 0x91adbe);
+    part(-.028, .153, 0, .026, .59, .048,
+         isStoneTool(tool) ? 0xbdbbb0 : 0xeff6eb);
     for (int i = 0; i < 3; i++)
       part(0, .743 + .034 * i, 0, .075 - .024 * i, .035, .035, 0xe2eeee);
   } else if (tool >= Tool::Berries) {
@@ -1168,7 +1214,7 @@ void arcadeView(const Player &p, int clock, Tool tool) {
   part(0, -.075, 0, .15, .15, .19, me.trim());
   part(0, -.04, -.1, .13, .05, .06, me.plating());
   part(-.068, .012, -.025, .05, .07, .1, me.trim());
-  heldItem(p, tool, pose);
+  heldItem(p, tool, pose, clock);
   glPopMatrix();
 }
 
@@ -1225,7 +1271,7 @@ void survivor(const string &name, const Player &b, int clock, Tool tool,
         glRotated(-23 * (1 - pose.thrust), 0, 1, 0);
         glRotated(15 * (1 - pose.thrust), 1, 0, 0);
       }
-      heldItem(b, tool, pose);
+      heldItem(b, tool, pose, clock);
     };
   }
   glPushMatrix();

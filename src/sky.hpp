@@ -11,7 +11,7 @@ struct Atmosphere {
   // Call after the camera transform, since OpenGL fixes a light's
   // direction using the matrix that is current when it is set.
   void lightScene() const;
-  // Adds the glow of a fire at (x, y, z) as a second light, or none if
-  // `lit` is false. `tick` makes it flicker.
-  static void fireLight(bool lit, double x, double y, double z, int tick);
+  // Reserve the first light for the sun.
+  static constexpr int fireLights = 4;
+  static void fireLight(int index, double x, double y, double z, int tick);
 };

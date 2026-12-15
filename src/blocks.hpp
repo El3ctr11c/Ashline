@@ -100,21 +100,22 @@ enum Block {
   Sandbag,    // stacked bags: trench parapets
   BarbedWire, // a coil of wire: slows and scratches, never solid
   TankTrap,   // a steel hedgehog: solid, and no tank gets over it
-  Count       // number of block types; not a real block
+  Torch,
+  Count // number of block types; not a real block
 };
 inline const char *blockNames[] = {
-    "AIR",         "SOIL",        "ROCK",     "LOG",         "PLANK",
-    "BRICK",       "IRON",        "TURF",     "PINE",        "SAND",
-    "SPROUT",      "GROWING",     "BERRIES",  "PUMP",        "GENERATOR",
-    "CABLE",       "BATTERY",     "DRILL",    "POWER FORGE", "BELT",
-    "PRESS",       "CRATE",       "INGOT",    "PLATE",       "SOLAR",
-    "WIND",        "SWITCH",      "LOGIC",    "SEQUENCER",   "PIPE",
-    "TANK",        "RAMP",        "SLAB",     "LAMP",        "DOOR",
-    "WINDOW",      "BENCH",       "COAL",     "COPPER",      "COBBLE",
-    "STONE BRICK", "TIMBER",      "THATCH",   "PLASTER",     "STICKS",
-    "STONES",      "CAMPFIRE",    "SHIPYARD", "FORGE",       "REDWOOD",
-    "BOUGHS",      "MOSS STONE",  "CONCRETE", "ASPHALT",     "CHARRED LOG",
-    "SANDBAG",     "BARBED WIRE", "TANK TRAP"};
+    "AIR",         "SOIL",        "ROCK",      "LOG",         "PLANK",
+    "BRICK",       "IRON",        "TURF",      "PINE",        "SAND",
+    "SPROUT",      "GROWING",     "BERRIES",   "PUMP",        "GENERATOR",
+    "CABLE",       "BATTERY",     "DRILL",     "POWER FORGE", "BELT",
+    "PRESS",       "CRATE",       "INGOT",     "PLATE",       "SOLAR",
+    "WIND",        "SWITCH",      "LOGIC",     "SEQUENCER",   "PIPE",
+    "TANK",        "RAMP",        "SLAB",      "LAMP",        "DOOR",
+    "WINDOW",      "BENCH",       "COAL",      "COPPER",      "COBBLE",
+    "STONE BRICK", "TIMBER",      "THATCH",    "PLASTER",     "STICKS",
+    "STONES",      "CAMPFIRE",    "SHIPYARD",  "FORGE",       "REDWOOD",
+    "BOUGHS",      "MOSS STONE",  "CONCRETE",  "ASPHALT",     "CHARRED LOG",
+    "SANDBAG",     "BARBED WIRE", "TANK TRAP", "TORCH"};
 static_assert(std::size(blockNames) == Count, "a block is missing its name");
 // Which chunk a coordinate falls in. C++ integer division rounds toward
 // zero, so -1 / 16 == 0; we need floor division so that -1 is in chunk -1.
@@ -130,7 +131,7 @@ inline bool isCrop(int b) { return b >= Sprout && b <= Berry; }
 // include every later block are an easy way to make bugs.
 inline bool isMachine(int b) {
   return (b >= Generator && b <= Crate) || (b >= Solar && b <= Bench) ||
-         b == Campfire || b == Shipyard || b == Forge;
+         b == Campfire || b == Shipyard || b == Forge || b == Torch;
 }
 // Raw materials: carried, stored in crates and moved by belts.
 inline bool isMaterial(int b) {

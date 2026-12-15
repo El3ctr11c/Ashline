@@ -89,6 +89,46 @@ int main() {
       }
     }
   }
+  {
+    World field;
+    Player miner;
+    miner.y = 19;
+    miner.in.pitch = -.37;
+    Cell target{0, 19, -2};
+    auto hit = [&](Action action) {
+      miner.in.action = action;
+      miner.step(field, {});
+    };
+    field.put(target, Rock);
+    hit(Action::IronPick);
+    CHECK(!miner.mining.ticks && field.get(target) == Rock);
+    for (auto t : {Tool::StonePick, Tool::IronPick, Tool::StoneHatchet,
+                   Tool::IronHatchet})
+      miner.tools |= 1u << int(t);
+    hit(Action::Primary);
+    CHECK(miner.mining.duration == 120);
+    hit(Action::StonePick);
+    CHECK(miner.mining.ticks == 1 && miner.mining.duration == 40);
+    hit(Action::IronHatchet);
+    CHECK(miner.mining.duration == 120);
+    hit(Action::IronPick);
+    CHECK(miner.mining.duration == 20);
+    field.put(target, Redwood);
+    hit(Action::IronPick);
+    CHECK(miner.mining.ticks == 1 && miner.mining.duration == 90);
+    hit(Action::StoneHatchet);
+    CHECK(miner.mining.duration == 30);
+    for (int i = 0; i < 15; ++i) {
+      CHECK(field.get(target) == Redwood);
+      hit(Action::IronHatchet);
+    }
+    CHECK(field.get(target) == Air && miner.bag[Redwood] == 1);
+    miner.cooldown = 0;
+    miner.creative = true;
+    field.put(target, Rock);
+    hit(Action::IronPick);
+    CHECK(field.get(target) == Air && !miner.bag[Rock]);
+  }
   Game g;
   auto &w = g.w;
   CHECK(chunkCoord(-1) == -1 && chunkCoord(-16) == -1 && chunkCoord(-17) == -2);
@@ -134,6 +174,14 @@ int main() {
   p.in.pitch = -1.55;
   p.in.action = Action::Primary;
   p.step(w, g.people);
+  CHECK(p.mining.ticks == 1 && !p.bag[Soil]);
+  p.step(w, g.people); // release cancels progress
+  CHECK(!p.mining.ticks);
+  for (int i = 0; i < 24; ++i) {
+    CHECK(w.get({0, 18, 0}) != Air);
+    p.in.action = Action::Primary;
+    p.step(w, g.people);
+  }
   CHECK(p.bag[Soil] == 1 && w.get({0, 18, 0}) == Air);
   for (int i = 0; i < 30; i++)
     p.step(w, g.people);

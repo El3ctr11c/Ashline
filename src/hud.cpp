@@ -10,6 +10,8 @@
 using namespace std;
 
 static string machineInfo(const Machine &m) {
+  if (m.type == Torch)
+    return "TORCH";
   if (m.type == Forge)
     return "FORGE / ORE " + to_string(m.input) + " / HEAT " +
            to_string(m.charge) + " / OUT " + to_string(m.stock);
@@ -233,6 +235,13 @@ static void shadowed(int x, int y, const string &text, int c, int s = 2) {
 // Icons share the block textures and the colours of the held tools.
 static void itemIcon(const Player &p, int id, int x, int y) {
   int n = quantity(p, id);
+  if (id == Torch) {
+    rect(x - 3, y - 7, 6, 27, 0x99542f);
+    rect(x - 7, y - 12, 14, 10, 0x492e21);
+    rect(x - 6, y - 20, 12, 12, 0xf57325);
+    rect(x - 3, y - 24, 6, 14, 0xffdc68);
+    return;
+  }
   if (id == Bench) {
     for (int side : {-1, 1})
       rect(x + side * 14 - 3, y - 3, 6, 20, 0x9c6437);
@@ -265,11 +274,25 @@ static void itemIcon(const Player &p, int id, int x, int y) {
   glPushMatrix();
   glTranslated(x, y, 0);
   int steel = 0xc9dedd, brown = 0x99542f, gold = 0xffb64e;
-  if (tool == Tool::Sword) {
+  if (isStoneTool(tool))
+    steel = 0x808681;
+  if (isPick(tool) || isHatchet(tool)) {
+    glRotated(40, 0, 0, 1);
+    rect(-3, -20, 6, 44, brown);
+    rect(-6, -18, 12, 9, steel);
+    if (isPick(tool)) {
+      for (int side : {-1, 1})
+        for (int i = 1; i <= 3; i++)
+          rect(side * i * 5 - 3, -18 + i * i, 6, 8 - i, steel);
+    } else {
+      rect(-16, -19, 12, 14, steel);
+      rect(-19, -20, 4, 18, isStoneTool(tool) ? 0xafada3 : 0xfaffef);
+    }
+  } else if (isSword(tool)) {
     glRotated(45, 0, 0, 1);
     rect(-3, 10, 6, 14, brown);
     rect(-5, -21, 10, 31, steel);
-    rect(-5, -21, 4, 31, 0xfaffef);
+    rect(-5, -21, 4, 31, isStoneTool(tool) ? 0xafada3 : 0xfaffef);
     rect(-3, -26, 6, 6, steel);
     rect(-13, 7, 26, 5, gold);
     rect(-5, 22, 10, 5, gold);
@@ -812,13 +835,17 @@ void drawHud(const HudView &v) {
   }
   rect(cx - 9, cy - 1, 18, 2, cream);
   rect(cx - 1, cy - 9, 2, 18, cream);
+  if (p.mining.ticks) {
+    rect(cx - 42, cy - 25, 84, 8, ink);
+    rect(cx - 40, cy - 23, 80.f * p.mining.ticks / p.mining.duration, 4, gold);
+  }
   Animal animal;
   if (p.hasTool(tool) &&
-      (tool == Tool::Rifle || tool == Tool::Spear || tool == Tool::Sword) &&
+      (tool == Tool::Rifle || tool == Tool::Spear || isSword(tool)) &&
       p.findAnimal(w,
-                   tool == Tool::Spear   ? SpearRange
-                   : tool == Tool::Sword ? 3.5
-                                         : RifleRange,
+                   tool == Tool::Spear ? SpearRange
+                   : isSword(tool)     ? 3.5
+                                       : RifleRange,
                    animal)) {
     rect(cx - 138, cy + 22, 276, 28, ink, .92);
     label(cx - 124, cy + 29, animal.dead ? "KNIFE TO HARVEST" : "LMB HUNT",
