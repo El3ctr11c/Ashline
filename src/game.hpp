@@ -8,6 +8,12 @@ struct Game {
   World w;
   std::map<std::string, Player> people;
   int clock = 0;
+  // Once per tick: how fast has each player moved? Fast movers scare
+  // animals off (World::threats). Uses only positions, which every
+  // client knows, so all of them see the animals in the same places.
+  void watchPlayers();
+  std::map<std::string, Threat> alarm; // per player, fades when still
+  std::map<std::string, Point> lastSeen;
 };
 std::string state(const std::string &id, const Player &p);
 bool readState(std::istream &s, std::string &id, Player &p);

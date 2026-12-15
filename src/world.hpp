@@ -49,13 +49,30 @@ std::string cost(int type); // e.g. "4 ROCK + 2 IRON", for the HUD
 bool hasRecipe(int type);   // can `type` be built from materials?
 // --- Wildlife, projectiles and explosions (field.cpp) ---------------------
 // Animals are not stored: wildlife() works out where each one is from the
-// seed and the clock. Only hunted ones are remembered (World::fallen).
+// seed, the clock and nearby players, so the server and every client agree
+// without sending positions. Only hunted ones are remembered
+// (World::fallen).
+enum class Species { Deer, Rabbit, Bird };
+enum class Activity { Grazing, Walking, Fleeing, Flying, Perched };
+constexpr int AnimalsPerRegion = 11; // 4 deer, 2 rabbits, 5 birds
 struct Animal {
-  Cell id; // {region x, region z, number in region}; 2+ are birds
+  Cell id; // {region x, region z, number in region}
   Point feet;
   double heading;
   bool dead = false;
-  bool bird() const { return id[2] >= 2; }
+  Activity activity = Activity::Grazing;
+  double speed = 0; // metres per second, for animation
+  Species species() const {
+    return id[2] < 4   ? Species::Deer
+           : id[2] < 6 ? Species::Rabbit
+                       : Species::Bird;
+  }
+  bool bird() const { return species() == Species::Bird; }
+  bool young() const { return id[2] == 3; } // the fawn
+};
+// A player animals keep away from: within `radius` metres of (x, z).
+struct Threat {
+  double x, z, radius;
 };
 struct Fallen { // a hunted animal lying on the ground
   Point feet;
@@ -109,6 +126,11 @@ struct Airship {
   bool built = true;   // false until a shipyard makes it (flight.cpp)
   bool operator==(const Airship &) const = default;
 };
+// Scrambles (x, z, seed) into a number that looks random but is always
+// the same for the same inputs (worldgen.cpp). All "randomness" in world
+// generation and wildlife comes from it.
+unsigned positionHash(int x, int z, int seed);
+
 // --- Landscape (worldgen.cpp) ---------------------------------------------
 enum class Biome { Forest, Snow, Desert, Mountain, Meadow };
 inline constexpr const char *regionNames[] = {"FOREST", "SNOWFIELDS", "DESERT",
@@ -200,6 +222,9 @@ struct World {
   void grow(int clock);
 
   // --- Wildlife, projectiles and explosions (field.cpp, sandbox.cpp) ------
+  // Players animals are keeping away from; Game::watchPlayers() keeps it
+  // up to date every tick.
+  std::vector<Threat> threats;
   std::vector<Animal> wildlife(double x, double z, int tick);
   std::map<Cell, Fallen> fallen; // hunted animals, by Animal::id
   bool faunaChanged = false;     // `fallen` not yet saved / sent

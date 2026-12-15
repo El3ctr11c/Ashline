@@ -94,7 +94,7 @@ void draw(Game &g, string id, int width, int height, bool help, int menu,
   glFogf(GL_FOG_END, under ? 9 : (chase ? 95 : 62) - 28 * rain);
   {
     PROFILE("wildlife");
-    wildlife(w, p, g.clock);
+    wildlife(g, p, g.clock);
   }
   if (w.rivers) {
     PROFILE("river");

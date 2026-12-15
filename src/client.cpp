@@ -25,8 +25,6 @@
 #include <iostream>
 using namespace std;
 
-constexpr int TicksPerSecond = 60;
-
 // Owns the SDL window and OpenGL context. The destructor cleans up on every
 // way out of main(), including exceptions; C++ calls this pattern RAII
 // ("resource acquisition is initialisation"). It replaces Java's
@@ -216,6 +214,7 @@ static void simulateTick(Game &g, Player &player, Store &db) {
   player.step(g.w, g.people);
   g.clock = (g.clock + 1) % dayTicks;
   g.w.advance(g.clock);
+  g.watchPlayers();
   g.w.grow(g.clock);
   g.w.runFactory(g.clock);
   if (g.clock % (5 * TicksPerSecond) == 0)

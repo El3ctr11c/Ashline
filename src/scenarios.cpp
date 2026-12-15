@@ -151,6 +151,39 @@ static void lightCampfire(Game &g, Player &p) {
   g.clock = 52000; // dusk
 }
 
+// Capture scene "herd": stand a few metres from the nearest deer (or the
+// animal ASHLINE_ANIMAL names), looking at it. ASHLINE_CLOCK (if set) picks the
+// time of day, to see different moments of the animals' routine.
+static void watchHerd(Game &g, Player &p) {
+  if (auto clock = getenv("ASHLINE_CLOCK"))
+    g.clock = g.w.time = atoi(clock);
+  for (auto &a : g.w.wildlife(p.x, p.z, g.clock)) {
+    // ASHLINE_ANIMAL: 0-3 deer, 4-5 rabbits, 6+ birds (default: deer).
+    auto pick = getenv("ASHLINE_ANIMAL");
+    if (a.dead || (pick ? a.id[2] != atoi(pick) : a.bird()))
+      continue;
+    // Try directions until nothing blocks the view.
+    for (int k = 0; k < 16; k++) {
+      double far = getenv("ASHLINE_ANIMAL") ? 3 : 7, angle = k * .3927,
+             dx = far * cos(angle), dz = far * sin(angle);
+      bool clear = true;
+      for (double t = .1; t <= 1 && clear; t += .05)
+        for (double up : {.6, 1.4, 2.4})
+          clear &= !g.w.get({int(floor(a.feet[0] + dx * t)),
+                             int(floor(a.feet[1] + up)),
+                             int(floor(a.feet[2] + dz * t))});
+      if (!clear)
+        continue;
+      p.x = a.feet[0] + dx;
+      p.z = a.feet[2] + dz;
+      p.y = a.feet[1] + .3;
+      p.in.yaw = atan2(-dx, dz);
+      p.in.pitch = getenv("ASHLINE_ANIMAL") ? -.4 : -.12;
+      return;
+    }
+  }
+}
+
 static void placeCamera(Game &g, Player &p, const Launch &l,
                         const Scenario &s) {
   const string &scene = l.scene;
@@ -243,6 +276,8 @@ void startLocalGame(Game &g, unique_ptr<Store> &db, const Launch &l,
   placeCamera(g, p, l, s);
   if (l.scene == "campfire")
     lightCampfire(g, p);
+  if (l.scene == "herd")
+    watchHerd(g, p);
   while (p.blocked(g.w)) // never start inside a wall
     p.y++;
 }

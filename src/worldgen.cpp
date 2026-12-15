@@ -11,9 +11,9 @@
 #include "world.hpp"
 using namespace std;
 
-// A hash: scrambles (x, z, seed) into a number that looks random but is
-// always the same for the same inputs. All generation "randomness" uses it.
-static unsigned mix2(int x, int z, int seed) {
+// See world.hpp. Multiply by large odd constants, then fold high bits down
+// (xor-shift), so neighbouring inputs give unrelated outputs.
+unsigned positionHash(int x, int z, int seed) {
   unsigned a = x * 374761393u + z * 668265263u + seed * 2654435761u;
   a = (a ^ (a >> 13)) * 1274126177u;
   return a ^ (a >> 16);
@@ -31,7 +31,7 @@ static Region region(int x, int z, int seed, bool varied) {
   double u = x + 12 * sin(z * .034 + phase) + 4 * sin(z * .071);
   double v = z + 12 * cos(x * .027 - phase) + 4 * sin(x * .066);
   int i = round(u / 160), j = round(v / 160);
-  Biome kind = Biome(mix2(i, j, seed ^ 837) % 5);
+  Biome kind = Biome(positionHash(i, j, seed ^ 837) % 5);
   if (!i && !j)
     kind = Biome::Forest;
   if (!i && j == -1)
@@ -44,7 +44,7 @@ static Region region(int x, int z, int seed, bool varied) {
     kind = Biome::Mountain;
   if (varied && seed != 73 && abs(i) + abs(j) == 1) {
     // Permute all four compass neighbors without losing any nearby biome.
-    unsigned order = mix2(73, 19, seed);
+    unsigned order = positionHash(73, 19, seed);
     array<Biome, 4> choices{Biome::Desert, Biome::Mountain, Biome::Snow,
                             Biome::Meadow};
     for (unsigned n = 4; n > 1; n--) {
@@ -63,7 +63,7 @@ double World::channel(double z) const {
   double base = riverCenter(z);
   if (!varied || seed == 73)
     return base;
-  double phase = (mix2(11, 5, seed) % 10000) * .0006283185;
+  double phase = (positionHash(11, 5, seed) % 10000) * .0006283185;
   return base +
          clamp((abs(z) - 40.) / 65., 0., 1.) *
              (18 * sin(z * .018 + phase) + 8 * cos(z * .041 + 2 * phase));
@@ -89,7 +89,7 @@ double World::relief(int x, int z) const {
     a -= i;
     b -= j;
     auto r = [&](int dx, int dz) {
-      return (mix2(i + dx, j + dz, seed) % 1000) / 1000.;
+      return (positionHash(i + dx, j + dz, seed) % 1000) / 1000.;
     };
     return lerp(lerp(r(0, 0), r(1, 0), a), lerp(r(0, 1), r(1, 1), a), b);
   };
@@ -140,7 +140,7 @@ bool World::sheltered(Cell p) {
 // --- 3D noise: caves and ore veins (terrain version 5) ----------------------
 
 static unsigned mix3(int x, int y, int z, int seed) {
-  return mix2(x, z * 31 + y * 1009, seed);
+  return positionHash(x, z * 31 + y * 1009, seed);
 }
 // Value noise in 3D: random values at grid points `scale` metres apart,
 // blended smoothly in between. Returns roughly -0.5 .. 0.5.
@@ -235,7 +235,7 @@ static void groundColumns(const World &w, ChunkBuilder &chunk) {
         else if (w.richTerrain) // ore veins
           block = deepBlock(w, X + x, y, Z + z, h);
         else // deep down: rock, with iron ore in about 1 cell of 29
-          block = mix2(X + x, Z + z, w.seed ^ y) % 29 ? Rock : IronOre;
+          block = positionHash(X + x, Z + z, w.seed ^ y) % 29 ? Rock : IronOre;
         chunk.set(x, y, z, block);
       }
     }
@@ -251,11 +251,11 @@ static void trees(const World &w, ChunkBuilder &chunk) {
       int a = X + x, b = Z + z;
       if (!(a == 4 && b == -5) &&
           (hypot(a, b) < 9 || hypot(a + 6, b + 14) < 9 ||
-           mix2(a, b, w.seed) % 68))
+           positionHash(a, b, w.seed) % 68))
         continue;
       auto zone = w.biome(a, b);
       if (zone == Biome::Desert ||
-          (zone == Biome::Meadow && mix2(a, b, w.seed ^ 78) % 10))
+          (zone == Biome::Meadow && positionHash(a, b, w.seed ^ 78) % 10))
         continue;
       int h = w.height(a, b);
       if (zone == Biome::Mountain && h >= 29)
@@ -277,8 +277,8 @@ static void trees(const World &w, ChunkBuilder &chunk) {
 static Cell stationOffset(const World &w) {
   if (!w.richTerrain)
     return {0, 0, 0};
-  double angle = (mix2(5, 9, w.seed) % 628) * .01,
-         distance = 70 + mix2(9, 5, w.seed) % 90;
+  double angle = (positionHash(5, 9, w.seed) % 628) * .01,
+         distance = 70 + positionHash(9, 5, w.seed) % 90;
   int dx = round(distance * cos(angle)), dz = round(distance * sin(angle));
   // Raise or lower it to the ground there (it was designed for height 19).
   int dy = clamp(w.height(dx - 6, dz - 15) - 19, -6, 20);
@@ -313,8 +313,8 @@ static void railDepots(const World &w, ChunkBuilder &chunk) {
   int X = chunk.X, Z = chunk.Z;
   if (w.rivers) {
     // Newer worlds shift the depot grid by the seed.
-    int sx = w.richTerrain ? mix2(2, 7, w.seed) % 144 : 0,
-        sz = w.richTerrain ? mix2(7, 2, w.seed) % 112 : 0;
+    int sx = w.richTerrain ? positionHash(2, 7, w.seed) % 144 : 0,
+        sz = w.richTerrain ? positionHash(7, 2, w.seed) % 112 : 0;
     int hub = round((X + 8 + 32 - sx) / 144.) * 144 - 32 + sx;
     int rail = round((Z + 8 + 24 - sz) / 112.) * 112 - 24 + sz;
     for (int wing : {-1, 1}) {
@@ -363,7 +363,7 @@ struct RuinBuilder {
   // has lost up to `loss` blocks off the top. Breaking whole columns
   // (rather than random blocks) leaves no stones floating in the air.
   int standing(int x, int z, int full, int loss) const {
-    return full - int(mix2(x, z, w.seed ^ salt) % (loss + 1));
+    return full - int(positionHash(x, z, w.seed ^ salt) % (loss + 1));
   }
   // Fill columns under a footprint with cobble so the ruin sits level.
   void foundation(int x0, int z0, int x1, int z1, int floorY) {
@@ -392,8 +392,8 @@ static void watchtower(RuinBuilder &b, int cx, int cz, int g, int height) {
         b.set(cx + x, g + 4, cz + z, Timber);
     }
   for (int i = 0; i < 10; i++) { // fallen stones around the base
-    int x = cx + int(mix2(i, 1, b.salt) % 9) - 4,
-        z = cz + int(mix2(1, i, b.salt) % 9) - 4;
+    int x = cx + int(positionHash(i, 1, b.salt) % 9) - 4,
+        z = cz + int(positionHash(1, i, b.salt) % 9) - 4;
     if (abs(x - cx) > 2 || abs(z - cz) > 2)
       b.set(x, b.w.height(x, z) + 1, z, i % 3 ? Cobble : Stones);
   }
@@ -426,7 +426,7 @@ static void cottage(RuinBuilder &b, int cx, int cz, int g) {
 static void stoneCircle(RuinBuilder &b, int cx, int cz) {
   for (int i = 0; i < 8; i++) {
     int x = cx + round(5 * cos(i * .785)), z = cz + round(5 * sin(i * .785));
-    int g = b.w.height(x, z) + 1, tall = 1 + mix2(i, 3, b.salt) % 4;
+    int g = b.w.height(x, z) + 1, tall = 1 + positionHash(i, 3, b.salt) % 4;
     for (int y = 0; y < tall; y++)
       b.set(x, g + y, z, StoneBrick);
   }
@@ -439,7 +439,7 @@ static void brokenWall(RuinBuilder &b, int cx, int cz) {
   bool alongX = b.salt % 2;
   for (int i = -6; i <= 6; i++) {
     int x = cx + (alongX ? i : 0), z = cz + (alongX ? 0 : i);
-    int g = b.w.height(x, z) + 1, tall = mix2(i, 7, b.salt) % 4;
+    int g = b.w.height(x, z) + 1, tall = positionHash(i, 7, b.salt) % 4;
     for (int y = 0; y < tall; y++)
       b.set(x, g + y, z, y == tall - 1 && i % 3 == 0 ? Plaster : StoneBrick);
   }
@@ -474,7 +474,7 @@ static void ruins(const World &w, ChunkBuilder &chunk) {
       gz1 = floor((chunk.Z + ChunkSize + 20.) / RuinGrid);
   for (int gx = gx0; gx <= gx1; gx++)
     for (int gz = gz0; gz <= gz1; gz++) {
-      unsigned roll = mix2(gx, gz, w.seed ^ 0x7a11);
+      unsigned roll = positionHash(gx, gz, w.seed ^ 0x7a11);
       if (roll % 100 >= 55)
         continue; // an empty cell
       int cx = gx * RuinGrid + 16 + int(roll / 100 % (RuinGrid - 32)),
@@ -516,7 +516,7 @@ static void resources(const World &w, ChunkBuilder &chunk) {
       if (c[(h * ChunkSize + z) * ChunkSize + x] != Grass ||
           c[((h + 1) * ChunkSize + z) * ChunkSize + x])
         continue;
-      unsigned roll = mix2(a, b, w.seed ^ 8191);
+      unsigned roll = positionHash(a, b, w.seed ^ 8191);
       if (a == -2 && b == -4)
         chunk.set(x, h + 1, z, Pump);
       else if ((a == 2 && b == -3) || (a == 3 && b == -4))
@@ -527,7 +527,7 @@ static void resources(const World &w, ChunkBuilder &chunk) {
         else if (roll % 105 == 0)
           chunk.set(x, h + 1, z, Berry);
         else if (w.richTerrain) { // sticks under trees, stones anywhere
-          unsigned litter = mix2(a, b, w.seed ^ 0x5717);
+          unsigned litter = positionHash(a, b, w.seed ^ 0x5717);
           auto zone = w.biome(a, b);
           bool wooded = zone == Biome::Forest || zone == Biome::Snow;
           if (litter % (wooded ? 45 : 140) == 0)

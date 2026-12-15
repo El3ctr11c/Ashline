@@ -63,6 +63,7 @@ void receiveFromServer(RemoteSession &r, Game &g, ClientState &c) {
     if (type == 'T') {
       s >> g.clock;
       g.w.time = g.clock;
+      g.watchPlayers(); // (sees positions as of the previous tick)
       // Projectiles that have landed turn into explosions (visual only;
       // the server already applied their block edits).
       erase_if(g.w.flights, [&](auto &f) {

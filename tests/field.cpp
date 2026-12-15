@@ -21,19 +21,35 @@ int main() {
   {
     Store db(path.string(), g, 73);
     auto animals = w.wildlife(9, -4, 0);
-    auto it = find_if(animals.begin(), animals.end(),
-                      [](auto &a) { return a.id == Cell{0, 0, 0}; });
+    auto it = find_if(animals.begin(), animals.end(), [](auto &a) {
+      return a.species() == Species::Deer && !a.dead;
+    });
     CHECK(it != animals.end());
-    p.x = it->feet[0] - 1.44;
-    p.z = it->feet[2] + 1.08;
-    p.y = it->feet[1];
-    p.in.yaw = atan2(1.44, 1.08);
-    p.in.pitch = atan2(-.77, 1.8);
-    p.fieldAction(w, Action::Knife);
-    CHECK(w.fallen.empty()); // Tree blocks this approach.
-    p.x = it->feet[0] + 1.44;
-    p.in.yaw = -p.in.yaw;
-    p.fieldAction(w, Action::Knife);
+    // A player who has not moved does not scare animals.
+    g.watchPlayers();
+    CHECK(w.threats.empty());
+    // Approach from each side in turn: a wall in the way stops the knife;
+    // once it is gone the knife reaches the deer (unless a tree is in the
+    // way from that side, so try another).
+    for (int side = 0; side < 8 && w.fallen.empty(); side++) {
+      double a = side * .785398, dx = 1.8 * cos(a), dz = 1.8 * sin(a);
+      p.x = it->feet[0] + dx;
+      p.z = it->feet[2] + dz;
+      p.y = it->feet[1];
+      p.in.yaw = atan2(-dx, dz);
+      p.in.pitch = atan2(-.77, 1.8);
+      Cell wall{int(floor(it->feet[0] + dx / 2)), int(floor(p.y + 1.2)),
+                int(floor(it->feet[2] + dz / 2))};
+      if (w.get(wall))
+        continue;
+      w.put(wall, Brick);
+      p.toolDelay = 0;
+      p.fieldAction(w, Action::Knife);
+      CHECK(w.fallen.empty());
+      w.put(wall, Air);
+      p.toolDelay = 0;
+      p.fieldAction(w, Action::Knife);
+    }
     CHECK(w.fallen.size() == 1);
     p.toolDelay = 0;
     p.in.pitch = atan2(-1.41, 1.8);

@@ -139,6 +139,7 @@ int main(int argc, char **argv) try {
     }
     g.clock = (g.clock + 1) % 72000;
     g.w.advance(g.clock);
+    g.watchPlayers();
     g.w.grow(g.clock);
     g.w.runFactory(g.clock);
     string msg;

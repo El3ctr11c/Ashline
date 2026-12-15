@@ -26,7 +26,7 @@ void survivor(const std::string &name, const Player &b, int clock);
 Point socketPoint(Cell p, bool output, int pin = -1);
 
 // --- creatures.cpp ----------------------------------------------------------
-void wildlife(World &w, Player &p, int clock);
+void wildlife(Game &g, const Player &p, double clock);
 
 // --- hud.cpp ----------------------------------------------------------------
 // Everything the 3D pass worked out that the 2D overlay also needs.

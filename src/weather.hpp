@@ -7,8 +7,10 @@
 #include <algorithm>
 #include <cmath>
 
-// Ticks in one day: 60 ticks a second, so a day lasts 20 minutes.
-constexpr int dayTicks = 72000;
+// The simulation runs 60 ticks a second.
+constexpr int TicksPerSecond = 60;
+// Ticks in one day: a day lasts 20 minutes.
+constexpr int dayTicks = 20 * 60 * TicksPerSecond;
 // Ticks since tick `born`, allowing for the clock wrapping at midnight.
 inline int age(int now, int born) { return (now - born + dayTicks) % dayTicks; }
 inline double rainfall(int clock) {

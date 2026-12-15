@@ -1,41 +1,179 @@
 #include "flight.hpp"
 #include "terrain.hpp"
 using namespace std;
+// --- Wildlife
+// ----------------------------------------------------------------- Animals
+// live in 52 m regions. Each region has a deer herd, two rabbits and a flock of
+// birds. An animal's day is a loop of time slots: in each slot it stays at one
+// spot for a while (grazing, or perched), then moves to the next spot. Spots
+// come from a hash of (animal, slot), so the same tick always gives the same
+// position, here and on every client.
+
+constexpr int RegionSize = 52;
+
+static unsigned animalHash(Cell id, int salt, int seed) {
+  return positionHash(id[0] * 31 + id[2], id[1] * 17 + salt, seed);
+}
+static double unit(unsigned h) { return (h % 10000) / 10000.; } // 0..1
+static double smooth(double t) { return t * t * (3 - 2 * t); }
+
+// A point `radius` around (cx, cz), picked by hash h.
+static Point around(double cx, double cz, double radius, unsigned h) {
+  double a = unit(h) * 6.2831853, r = radius * sqrt(unit(h / 10007));
+  return {cx + r * cos(a), 0, cz + r * sin(a)};
+}
+
+// Where on the ground a creature at (x, z) stands, or false if it would be
+// in a river or under something.
+static bool groundAt(World &w, double x, double z, double &y) {
+  if (w.rivers && w.bank(x, z) < 1.4)
+    return false;
+  y = w.groundLevel(floor(x), floor(z)) + 1;
+  for (int step = 0; step < 4; step++)
+    y += clamp(density(w, {x, y, z}), -.35, .35);
+  return abs(density(w, {x, y, z})) < .08 &&
+         !w.get({int(floor(x)), int(floor(y + 1)), int(floor(z))});
+}
+
+void Game::watchPlayers() {
+  w.threats.clear();
+  for (auto &[name, p] : people) {
+    Point now{p.x, p.y, p.z};
+    auto [last, first] = lastSeen.try_emplace(name, now);
+    double speed = hypot(now[0] - last->second[0], now[2] - last->second[2]) *
+                   TicksPerSecond;
+    last->second = now;
+    // Sprinting scares animals 12 m away, walking 7 m; when you stop, the
+    // radius shrinks by 1.5 m a second, so they slowly come back.
+    double target = first || speed > 20 ? 0 // teleported, not running
+                    : speed > 5.5       ? 12
+                    : speed > 1         ? 7
+                                        : 0;
+    auto &a = alarm[name];
+    a = Threat{p.x, p.z, max(target, a.radius - 1.5 / TicksPerSecond)};
+    if (a.radius > 0)
+      w.threats.push_back(a);
+  }
+  erase_if(alarm, [&](auto &e) { return !people.contains(e.first); });
+  erase_if(lastSeen, [&](auto &e) { return !people.contains(e.first); });
+}
+
 vector<Animal> World::wildlife(double px, double pz, int tick) {
   vector<Animal> out;
-  int gx = round(px / 52), gz = round(pz / 52);
+  int gx = round(px / RegionSize), gz = round(pz / RegionSize);
   for (int i = gx - 1; i <= gx + 1; i++)
-    for (int j = gz - 1; j <= gz + 1; j++)
-      for (int n = 0; n < 7; n++) {
-        Cell id{i, j, n};
-        if (auto it = fallen.find(id); it != fallen.end()) {
+    for (int j = gz - 1; j <= gz + 1; j++) {
+      // The herd's home drifts between spots every two minutes.
+      int herdSlot = 7200, k = tick / herdSlot;
+      double hu = smooth(double(tick % herdSlot) / herdSlot);
+      auto homeAt = [&](int slot) {
+        return around(
+            i * RegionSize + 7, j * RegionSize - 6, 9,
+            animalHash({i, j, 0}, (slot % (dayTicks / herdSlot)) + 1, seed));
+      };
+      Point a = homeAt(k), b = homeAt(k + 1);
+      double homeX = lerp(a[0], b[0], hu), homeZ = lerp(a[2], b[2], hu);
+
+      for (int n = 0; n < AnimalsPerRegion; n++) {
+        Animal animal{{i, j, n}, {}, 0};
+        if (auto it = fallen.find(animal.id); it != fallen.end()) {
           if (!it->second.taken)
-            out.push_back({id, it->second.feet, 1., true});
+            out.push_back({animal.id, it->second.feet, 1., true});
           continue;
         }
-        double phase = tick * 6.283185307 / 7200. + i * 7 + j * 4;
-        if (n >= 2) {
-          double a = phase * 2 + (n - 2) * .12;
-          Point pos{i * 52 + 19 * sin(a), 32 + sin(a * 3) + (n - 2) * .43,
-                    j * 52 - 7 + 15 * cos(a)};
-          if (hypot(pos[0] - px, pos[2] - pz) < 52)
-            out.push_back({id, pos, a + 1.570796});
+        Species kind = animal.species();
+        // Slot lengths divide the day, so the loop joins up at midnight.
+        int slot = kind == Species::Rabbit ? 600
+                   : kind == Species::Bird ? 1800
+                                           : array{900, 1200, 1440, 1800}[n];
+        int offset = animalHash(animal.id, 99, seed) % slot;
+        int t = (tick + offset) % dayTicks, s = t / slot,
+            slots = dayTicks / slot;
+        double u = double(t % slot) / slot; // 0..1 through this slot
+        auto spot = [&](int which) {
+          double range = kind == Species::Rabbit ? 5 : 7;
+          // Rabbits keep their own burrow a little away from the herd.
+          double cx = kind == Species::Rabbit ? homeX + (n == 4 ? 11 : -9)
+                                              : homeX,
+                 cz = kind == Species::Rabbit ? homeZ + (n == 4 ? -6 : 8)
+                                              : homeZ;
+          return around(cx, cz, range,
+                        animalHash(animal.id, which % slots + 3, seed));
+        };
+        Point from = spot(s), to = spot(s + 1), pos;
+
+        if (kind == Species::Bird) {
+          // A loose flock circling high over the home, each bird on its own
+          // ring; in some slots a bird lands to peck at the ground.
+          unsigned h = animalHash(animal.id, s + 50, seed);
+          double ring = 10 + 6 * unit(h / 3), speed = .9 + .3 * unit(h / 7);
+          double angle = tick / 60. * speed / ring * 6 + n * 1.3;
+          double groundY;
+          bool lands = h % 3 == 0 && groundAt(*this, from[0], from[2], groundY);
+          double sky = relief(floor(homeX), floor(homeZ)) + 13 + 2 * sin(n);
+          Point flying{homeX + ring * cos(angle),
+                       sky + sin(tick / 60. * .7 + n),
+                       homeZ + ring * sin(angle)};
+          // 0 = in the air, 1 = on the ground; glide down and back up.
+          double landed = lands ? smooth(clamp((u - .15) * 8, 0., 1.)) *
+                                      smooth(clamp((.85 - u) * 8, 0., 1.))
+                                : 0;
+          if (landed > 0)
+            for (int c : {0, 2})
+              pos[c] = lerp(flying[c], from[c], landed);
+          else
+            pos = flying;
+          pos[1] = lands ? lerp(flying[1], groundY, landed) : flying[1];
+          animal.feet = pos;
+          animal.heading = landed > .99 ? unit(h) * 6.28 : -angle;
+          animal.activity = landed > .99 ? Activity::Perched : Activity::Flying;
+          animal.speed = landed > .99 ? 0 : speed * 4;
+          if (hypot(pos[0] - px, pos[2] - pz) < 60)
+            out.push_back(animal);
           continue;
         }
-        double a = phase + .43 * n, x = i * 52 + 7 + 5 * cos(a),
-               z = j * 52 - 6 + 4 * sin(a) + n * 1.7;
-        if (hypot(x - px, z - pz) > 47 || (rivers && bank(x, z) < 1.4))
+
+        // Ground animals: graze at `from`, then walk (rabbits: hop) to `to`
+        // in the last part of the slot.
+        double move = kind == Species::Rabbit ? .25 : .3;
+        double walk = clamp((u - (1 - move)) / move, 0., 1.);
+        for (int c : {0, 2})
+          pos[c] = lerp(from[c], to[c], smooth(walk));
+        double dx = to[0] - from[0], dz = to[2] - from[2];
+        animal.activity = walk > 0 ? Activity::Walking : Activity::Grazing;
+        animal.speed = walk > 0 && walk < 1
+                           ? hypot(dx, dz) / (move * slot / 60.) * 1.5
+                           : 0;
+        animal.heading = walk > 0 ? atan2(dx, dz)
+                                  : unit(animalHash(animal.id, s, seed)) * 6.28;
+        if (kind == Species::Deer && n == 3) { // the fawn trails its mother
+          pos[0] += 1.2;
+          pos[2] += .8;
+        }
+        // Keep away from players that come too close.
+        for (auto &threat : threats) {
+          double ax = pos[0] - threat.x, az = pos[2] - threat.z,
+                 d = max(.1, hypot(ax, az)),
+                 shy = threat.radius * (kind == Species::Rabbit ? .8 : 1);
+          if (d >= shy)
+            continue;
+          double push = (shy - d) * .8;
+          pos[0] += ax / d * push;
+          pos[2] += az / d * push;
+          animal.activity = Activity::Fleeing;
+          animal.heading = atan2(ax, az); // facing away
+          animal.speed = kind == Species::Rabbit ? 6 : 5;
+        }
+        if (hypot(pos[0] - px, pos[2] - pz) > 47 ||
+            !groundAt(*this, pos[0], pos[2], pos[1]))
           continue;
-        double y = relief(floor(x), floor(z)) + 1;
-        for (int step = 0; step < 4; step++)
-          y += clamp(density(*this, {x, y, z}), -.35, .35);
-        if (abs(density(*this, {x, y, z})) > .08 ||
-            get({int(floor(x)), int(floor(y + 1)), int(floor(z))}))
-          continue;
-        out.push_back({id, {x, y, z}, atan2(-5 * sin(a), 4 * cos(a))});
+        animal.feet = pos;
+        out.push_back(animal);
       }
+    }
   return out;
 }
+
 static bool clearPath(World &w, Point a, Point b) {
   double d = hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
   for (double i = .14; i < d - .1; i += .14) {
@@ -60,7 +198,10 @@ bool Player::findAnimal(World &w, double range, Animal &out) const {
   bool found = false;
   for (auto &a : w.wildlife(x, z, w.time)) {
     Point pos = a.feet;
-    pos[1] += a.dead ? .19 : a.bird() ? 0 : .83;
+    pos[1] += a.dead                           ? .19
+              : a.species() == Species::Deer   ? .83
+              : a.species() == Species::Rabbit ? .15
+                                               : 0;
     double d = 0, r = 0;
     for (int k = 0; k < 3; k++)
       d += (pos[k] - eye[k]) * dir[k];
@@ -68,11 +209,11 @@ bool Player::findAnimal(World &w, double range, Animal &out) const {
       continue;
     for (int k = 0; k < 3; k++)
       r += pow(pos[k] - eye[k] - dir[k] * d, 2);
-    if (r > pow(a.dead     ? .72
-                : a.bird() ? .54
-                           : .77,
-                2) ||
-        !clearPath(w, eye, pos))
+    double size = a.dead                           ? .72
+                  : a.species() == Species::Deer   ? .77
+                  : a.species() == Species::Rabbit ? .4
+                                                   : .54;
+    if (r > size * size || !clearPath(w, eye, pos))
       continue;
     range = d;
     out = a;
@@ -120,7 +261,7 @@ void Player::fieldAction(World &w, Action action) {
       if (rem.taken)
         return;
       rem.taken = true;
-      meat += a.bird() ? 1 : 3;
+      meat += a.species() == Species::Deer ? 3 : 1;
       w.faunaChanged = true;
     } else
       w.hunt(a);
