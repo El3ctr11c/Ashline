@@ -120,7 +120,7 @@ Store::Store(string file, Game &g, int seed, bool solo) : solo(solo) {
   // sites.
   sql("CREATE TABLE IF NOT EXISTS terrain_version(v INTEGER);"
       "INSERT INTO terrain_version SELECT CASE WHEN EXISTS(SELECT 1 FROM "
-      "sqlite_master WHERE type='table' AND name='meta') THEN 1 ELSE 12 END "
+      "sqlite_master WHERE type='table' AND name='meta') THEN 1 ELSE 13 END "
       "WHERE NOT EXISTS(SELECT 1 FROM terrain_version)");
   if (sqlite3_exec(
           db, "SELECT v FROM terrain_version",
@@ -132,6 +132,7 @@ Store::Store(string file, Game &g, int seed, bool solo) : solo(solo) {
             static_cast<World *>(d)->cities = atoi(v[0]) >= 10;
             static_cast<World *>(d)->wrecks = atoi(v[0]) >= 12;
             static_cast<World *>(d)->burnt = atoi(v[0]) >= 11;
+            static_cast<World *>(d)->warZones = atoi(v[0]) >= 13;
             static_cast<World *>(d)->richTerrain = atoi(v[0]) >= 5;
             static_cast<World *>(d)->varied = atoi(v[0]) >= 4;
             static_cast<World *>(d)->biomes = atoi(v[0]) >= 3;

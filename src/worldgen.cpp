@@ -24,6 +24,7 @@ unsigned positionHash(int x, int z, int seed) {
 struct Region {
   Biome kind;
   double strength;
+  double burn = 0; // burnt forest: 1 at the city's edge, 0 where it ends
 };
 static Region region(int x, int z, int seed, bool varied, bool groves,
                      bool coasts) {
@@ -139,6 +140,39 @@ static double urbanMap(const World &w, double x, double z, double wx,
                  .28 * smoothNoise(wx, wz, 640 / 3.7, w.seed ^ 0xc17 * 7)) -
          .6 * clamp((260 - hypot(x, z)) / 80, 0., 1.);
 }
+// The urban map and how steeply it climbs (per metre of the shifted
+// coordinates the map is read at), worked out from the same noise samples.
+static double urbanSlope(const World &w, double x, double z, double wx,
+                         double wz, double &slope, double *dir = nullptr) {
+  // Smooth noise and its gradient: the smoothstep's slope is 6t(1-t).
+  auto noise = [&](double s, int salt, double &gx, double &gz) {
+    double fx = wx / s, fz = wz / s;
+    int i = floor(fx), j = floor(fz);
+    double tu = fx - i, tv = fz - j;
+    double u = tu * tu * (3 - 2 * tu), v = tv * tv * (3 - 2 * tv);
+    auto r = [&](int a, int b) {
+      return (positionHash(i + a, j + b, w.seed ^ salt) % 1000) / 1000.;
+    };
+    double r00 = r(0, 0), r10 = r(1, 0), r01 = r(0, 1), r11 = r(1, 1);
+    gx = ((r10 - r00) * (1 - v) + (r11 - r01) * v) * 6 * tu * (1 - tu) / s;
+    gz = ((r01 - r00) * (1 - u) + (r11 - r10) * u) * 6 * tv * (1 - tv) / s;
+    return lerp(lerp(r00, r10, u), lerp(r01, r11, u), v);
+  };
+  double ax, az, bx, bz;
+  double raw = .72 * noise(640, 0xc17, ax, az) +
+               .28 * noise(640 / 3.7, 0xc17 * 7, bx, bz);
+  double stretched = (raw - .5) * 1.6 + .5, gx = 0, gz = 0;
+  if (stretched > 0 && stretched < 1) // stretch() is flat where it clamps
+    gx = 1.6 * (.72 * ax + .28 * bx), gz = 1.6 * (.72 * az + .28 * bz);
+  // The fade near spawn, between 180 and 260 m out.
+  double r = hypot(x, z), spawn = (260 - r) / 80;
+  if (spawn > 0 && spawn < 1)
+    gx += .6 / 80 * x / r, gz += .6 / 80 * z / r;
+  slope = hypot(gx, gz);
+  if (dir) // the uphill direction
+    dir[0] = gx, dir[1] = gz;
+  return clamp(stretched, 0., 1.) - .6 * clamp(spawn, 0., 1.);
+}
 static double urbanAt(const World &w, double x, double z) {
   double wx = x + 50 * (smoothNoise(x, z, 61, w.seed ^ 0xc1) - .5),
          wz = z + 50 * (smoothNoise(x, z, 61, w.seed ^ 0xc2) - .5);
@@ -159,6 +193,22 @@ static bool cityUphill(const World &w, double x, double z, double edge) {
       return true;
   }
   return false;
+}
+
+// Terrain 13's quicker cityUphill: the same climb, steered by the map's
+// own slope instead of probing around each step.
+static bool cityAhead(const World &w, double x, double z, double edge) {
+  for (int step = 0; step < 6; step++) {
+    double wx = x + 50 * (smoothNoise(x, z, 61, w.seed ^ 0xc1) - .5),
+           wz = z + 50 * (smoothNoise(x, z, 61, w.seed ^ 0xc2) - .5);
+    double slope, dir[2];
+    if (urbanSlope(w, x, z, wx, wz, slope, dir) > edge)
+      return step > 0;
+    if (slope < 1e-9)
+      return false;
+    x += 25 * dir[0] / slope, z += 25 * dir[1] / slope;
+  }
+  return urbanAt(w, x, z) > edge;
 }
 
 static Region climateRegion(const World &w, double x, double z) {
@@ -220,8 +270,34 @@ static Region climateRegion(const World &w, double x, double z) {
   if (urban > CityEdge && kind != Biome::Mountain) {
     kind = Biome::City;
     margin = min(urban - CityEdge, .8 - rough);
+  } else if (w.warZones) {
+    // Terrain 13: every city is ringed all the way round by burnt forest
+    // (mountains included), BurntRing metres wide. How far a place is from
+    // the city's edge comes from the urban map: how far it is below city
+    // level, divided by how steeply the map climbs (metres = rise / slope).
+    // A rise in the map that never reaches city level has no ring, so
+    // beyond 25 m a city must be found uphill too.
+    constexpr double BurntRing = 110;
+    double ring = 0; // metres outside the city (0: a mountain inside it)
+    if (urban <= CityEdge) {
+      double slope;
+      urbanSlope(w, x, z, wx, wz, slope);
+      ring = slope > 1e-6 ? (CityEdge - urban) / slope : 1e9;
+    }
+    if (ring < 25 || (ring < BurntRing && cityAhead(w, x, z, CityEdge))) {
+      kind = Biome::Burnt;
+      // Burnt land keeps the plain rolling ground (see relief), so its
+      // margin does not matter. Its burn fades out across the ring, with
+      // a ragged edge.
+      double rag = 25 * (smoothNoise(x, z, 37, w.seed ^ 0xb2e) - .5);
+      double burn = clamp(1 - (ring + rag) / BurntRing, 0., 1.);
+      return {kind, 1, burn};
+    }
+    // Everything else fades to plain ground over the 40 m outside the
+    // ring, to meet the burnt land's plain ground.
+    margin = min(margin, .09 * (ring - BurntRing) / 40);
   } else if (w.burnt && urban > BurntEdge && kind != Biome::Mountain &&
-             cityUphill(w, x, z, CityEdge)) {
+             cityUphill(w, x, z, CityEdge)) { // terrain 11 and 12
     kind = Biome::Burnt;
     margin = min({urban - BurntEdge, CityEdge - urban, .8 - rough});
   } else if (w.cities) // fade to plain ground toward a city or burnt land
@@ -234,6 +310,12 @@ static Region climateRegion(const World &w, double x, double z) {
 static Region zoneAt(const World &w, int x, int z) {
   return w.climate ? climateRegion(w, x, z)
                    : region(x, z, w.seed, w.varied, w.groves, w.coasts);
+}
+
+double World::scorch(int x, int z) const {
+  if (!burnt || biome(x, z) != Biome::Burnt)
+    return 0;
+  return warZones ? zoneAt(*this, x, z).burn : 1;
 }
 
 Biome World::biome(int x, int z) const {
@@ -490,7 +572,12 @@ static void trees(const World &w, ChunkBuilder &chunk) {
            positionHash(a, b, w.seed) % 68))
         continue;
       auto zone = w.biome(a, b);
-      if (zone >= Biome::Savanna ||
+      // Terrain 13: in the outer part of a burnt forest, some pines live
+      // on, more of them the less burnt the ground is.
+      bool survivor = zone == Biome::Burnt && w.warZones &&
+                      positionHash(a, b, w.seed ^ 0x1e5) % 100 >=
+                          100 * w.scorch(a, b) / .55;
+      if ((zone >= Biome::Savanna && !survivor) ||
           (zone == Biome::Marsh && positionHash(a, b, w.seed ^ 79) % 4) ||
           zone == Biome::Desert || zone == Biome::Sequoia ||
           zone == Biome::Wildflowers ||
@@ -545,6 +632,8 @@ static void warmTrees(const World &w, ChunkBuilder &chunk) {
                                           : 0;
       if (!odds || roll % odds)
         continue;
+      if (palm && w.fortified(a, b))
+        continue; // shelled away (fortifiedBeach leaves the stumps)
       int h = w.height(a, b);
       if (w.water(a + .5, b + .5) || (w.rivers && w.bank(a, b) < 2))
         continue;
@@ -1149,6 +1238,11 @@ double craterDepth(const World &w, int a, int b) {
       double cx = gi * 11 + 2.5 + r / 3 % 6, cz = gj * 11 + 2.5 + r / 18 % 6;
       double radius = 2 + (r / 108 % 6) * .5;
       double d = hypot(a + .5 - cx, b + .5 - cz) / radius;
+      // Terrain 13: fewer craters toward the outside of the burnt forest
+      // (and on beaches, which are not burnt, a third of them).
+      if (d < 1 && w.warZones &&
+          r / 1000 % 100 >= 30 + 70 * w.scorch(int(cx), int(cz)))
+        continue;
       if (d < 1)
         deepest = max(deepest, (1 + radius * .35) * (1 - d * d));
     }
@@ -1187,10 +1281,14 @@ static void burntForest(const World &w, ChunkBuilder &chunk) {
       unsigned cell = positionHash(a, b, w.seed ^ 0xb47);
       FrontLine line = frontLine(w, a, b);
       double d = line.metres;
+      // Terrain 13: the front lines run through the inner, worst-burnt part
+      // of the ring only; further out the forest is just scarred.
+      if (w.warZones && w.scorch(a, b) < .4)
+        d = 1e9;
       // Pillboxes: in one 40 m stretch of line in three, a squat concrete
       // box dug in a metre, with a firing slit facing no-man's land and a
       // doorway at the back.
-      double s = line.straight;
+      double s = d < 1e8 ? line.straight : 1e9;
       double phase = fmod(fmod(line.along, 40.) + 40, 40.) - 20; // -20..20
       if (abs(phase) <= 3 && s > -2.5 && s < 3.5 &&
           positionHash(int(floor(line.along / 40)), 7, w.seed ^ 0x9b0) % 3 ==
@@ -1247,6 +1345,9 @@ static void burntForest(const World &w, ChunkBuilder &chunk) {
           abs(frontLine(w, a, b).metres) < 4 || craterDepth(w, a, b) > 0)
         continue;
       roll /= 34;
+      // Terrain 13: fewer snags toward the edge, where pines live on.
+      if (w.warZones && roll / 7 % 100 >= 25 + 75 * w.scorch(a, b))
+        continue;
       int h = w.height(a, b);
       int tall = roll % 4 == 0 ? 1 : 2 + roll / 4 % 7; // a stump, or a snag
       for (int y = 1; y <= tall; y++)
@@ -1493,6 +1594,161 @@ static void ruinedCity(const World &w, ChunkBuilder &chunk) {
     }
 }
 
+// --- Fortified beaches (terrain version 13) ---------------------------------
+// Where a beach meets a burnt forest, the war reached the sea: the beach is
+// fortified against landings, like the Atlantic Wall. Great concrete
+// bunkers stand at the back of the sand with a gun looking out to sea;
+// steel hedgehogs (tank traps) are strewn down to the waterline, barbed
+// wire runs along the top of the beach, and shells have cratered the sand.
+
+// Is the beach around (x, z) next to a burnt forest? Worked out once per
+// 8 m square (it looks around 48 m, which is slow to do per column), so the
+// fortified stretch has the same edge in every chunk.
+bool World::fortified(int x, int z) const {
+  if (!warZones || biome(x, z) != Biome::Beach)
+    return false;
+  int sx = int(floor(x / 8.)) * 8 + 4, sz = int(floor(z / 8.)) * 8 + 4;
+  if (zoneAt(*this, sx, sz).kind == Biome::Burnt)
+    return true; // the beach of a burnt stretch of coast
+  for (double r : {24., 48.})
+    for (int k = 0; k < 8; k++)
+      if (biome(int(sx + r * cos(k * .785398)),
+                int(sz + r * sin(k * .785398))) == Biome::Burnt)
+        return true;
+  return false;
+}
+
+namespace {
+// A bunker: its centre on the ground, and which way its gun faces (the
+// sea), as a unit step along x or z.
+struct Bunker {
+  int x, z, base;
+  int fx, fz; // facing
+  static constexpr int HalfWidth = 6, HalfDepth = 5;
+  // A world cell in the bunker's own frame: across (u) and toward the sea
+  // (v).
+  void local(int a, int b, int &u, int &v) const {
+    int dx = a - x, dz = b - z;
+    v = dx * fx + dz * fz;
+    u = dx * fz - dz * fx;
+  }
+};
+// A bunker centred at (x, z), if the ground there will take one.
+optional<Bunker> bunkerAt(const World &w, int x, int z) {
+  // Face the way the sea deepens fastest, along x or z.
+  double gx = w.sea(x + 8, z) - w.sea(x - 8, z),
+         gz = w.sea(x, z + 8) - w.sea(x, z - 8);
+  Bunker b{x, z, w.height(x, z), 0, 0};
+  if (abs(gx) > abs(gz))
+    b.fx = gx > 0 ? 1 : -1;
+  else
+    b.fz = gz > 0 ? 1 : -1;
+  if (b.base < WaterLevel)
+    return {};
+  for (int du : {-Bunker::HalfWidth, Bunker::HalfWidth})
+    for (int dv : {-Bunker::HalfDepth, Bunker::HalfDepth}) {
+      int a = x + dv * b.fx + du * b.fz, c = z + dv * b.fz - du * b.fx;
+      if (abs(w.height(a, c) - b.base) > 3 || w.water(a + .5, c + .5))
+        return {};
+    }
+  return b;
+}
+// The bunker of 40 m grid cell (i, j), if it has one: at the back of a
+// fortified beach, on ground flat enough, its gun toward the sea. Beaches
+// are narrow, so a few spots in the cell are tried.
+optional<Bunker> bunkerSite(const World &w, int i, int j) {
+  if (positionHash(i, j, w.seed ^ 0xb6c) % 3 == 0)
+    return {}; // a gap in the line
+  for (int trial = 0; trial < 8; trial++) {
+    unsigned roll = positionHash(i, j, w.seed ^ (0xb6d + trial));
+    int x = i * 40 + 8 + int(roll % 24), z = j * 40 + 8 + int(roll / 24 % 24);
+    double s = w.sea(x, z);
+    if (s < .2 || s > .36 || !w.fortified(x, z))
+      continue;
+    if (auto b = bunkerAt(w, x, z))
+      return b;
+  }
+  return {};
+}
+} // namespace
+
+static void fortifiedBeach(const World &w, ChunkBuilder &chunk) {
+  if (!w.warZones)
+    return;
+  int X = chunk.X, Z = chunk.Z;
+  // The bunkers that reach into this chunk.
+  vector<Bunker> bunkers;
+  for (int i = int(floor((X - 12.) / 40)); i <= int(floor((X + 28.) / 40)); i++)
+    for (int j = int(floor((Z - 12.) / 40)); j <= int(floor((Z + 28.) / 40));
+         j++)
+      if (auto b = bunkerSite(w, i, j))
+        bunkers.push_back(*b);
+  for (int z = 0; z < ChunkSize; z++)
+    for (int x = 0; x < ChunkSize; x++) {
+      int a = X + x, b = Z + z;
+      // The bunkers: thick concrete walls, a stepped double roof, a wide
+      // firing slit toward the sea with a gun barrel through it, and a
+      // door at the back. Built down to the ground so none hangs in air.
+      bool nearBunker = false;
+      for (auto &k : bunkers) {
+        int u, v;
+        k.local(a, b, u, v);
+        bool barrel =
+            u == 0 && v > Bunker::HalfDepth && v <= Bunker::HalfDepth + 4;
+        int gunY = k.base + 2; // the slit and gun, at a standing eye's height
+        if (abs(u) > Bunker::HalfWidth + 2 || v < -Bunker::HalfDepth - 2 ||
+            v > Bunker::HalfDepth + 5)
+          continue;
+        nearBunker = true;
+        if (barrel) { // the gun, poking out over the sand
+          chunk.set(x, gunY, z, Hull);
+          continue;
+        }
+        if (abs(u) > Bunker::HalfWidth || abs(v) > Bunker::HalfDepth)
+          continue; // the clear apron around it
+        int ground = w.height(a, b), top = k.base + 6;
+        for (int y = min(ground, k.base); y <= max(ground, top) + 1; y++)
+          chunk.set(x, y, z, Air);
+        for (int y = min(ground, k.base) - 1; y <= k.base; y++)
+          chunk.set(x, y, z, Concrete); // foundation and floor
+        bool wall = abs(u) == Bunker::HalfWidth || abs(v) == Bunker::HalfDepth;
+        bool slit = v == Bunker::HalfDepth && abs(u) <= 4;
+        bool door = v == -Bunker::HalfDepth && abs(u) <= 1;
+        for (int y = k.base + 1; y <= k.base + 4; y++) {
+          bool open = (slit && y == gunY) || (door && y <= k.base + 2);
+          if (wall && !open)
+            chunk.set(x, y, z, Concrete);
+        }
+        if (u == 0 && v == Bunker::HalfDepth - 1) // the gun's breech
+          chunk.set(x, gunY, z, Hull);
+        chunk.set(x, k.base + 5, z, Concrete); // the roof...
+        if (abs(u) < Bunker::HalfWidth && abs(v) < Bunker::HalfDepth)
+          chunk.set(x, k.base + 6, z, Concrete); // ...stepped and thick
+      }
+      if (nearBunker || !w.fortified(a, b))
+        continue;
+      int h = w.height(a, b);
+      unsigned cell = positionHash(a, b, w.seed ^ 0xbea);
+      double s = w.sea(a, b);
+      if (double dig = craterDepth(w, a, b); dig > .5 && h > WaterLevel) {
+        for (int y = h; y > max(h - int(round(dig)), int(WaterLevel) - 1); y--)
+          chunk.set(x, y, z, Air);
+        continue;
+      }
+      if (h + 1 < WaterLevel - 1)
+        continue; // too deep for anything to stand in
+      if (h >= WaterLevel && cell % 97 == 0) { // a shelled palm's stump
+        for (int y = 1; y <= 1 + int(cell / 97 % 3); y++)
+          chunk.set(x, h + y, z, CharredLog);
+        continue;
+      }
+      if (s > .2 && s < .25 && cell % 5) // wire along the top of the beach
+        chunk.set(x, h + 1, z, BarbedWire);
+      else if (s >= .27 && cell % 9 == 0 && (a + b) % 2 == 0) // hedgehogs
+        chunk.set(x, h + 1, z, TankTrap);
+    }
+}
+
 Chunk World::generate(ChunkKey k) const {
   ChunkBuilder chunk{{}, k[0] * ChunkSize, k[1] * ChunkSize};
   groundColumns(*this, chunk);
@@ -1505,6 +1761,7 @@ Chunk World::generate(ChunkKey k) const {
   burntForest(*this, chunk);
   if (wrecks)
     airshipWreck(*this, chunk);
+  fortifiedBeach(*this, chunk);
   resources(*this, chunk);
   return chunk.c;
 }

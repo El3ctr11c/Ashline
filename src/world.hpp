@@ -291,6 +291,7 @@ struct World {
   bool cities = false;    // terrain v10: ruined cities, with tanks
   bool wrecks = false;    // terrain v12: downed airships in burnt forests
   bool burnt = false;     // terrain v11: burnt forests around the cities
+  bool warZones = false;  // terrain v13: whole burnt rings, fortified beaches
   bool allowCreative = true;
   // Where new and respawning players appear. Custom maps choose their own
   // (Store reads it from the save's map_spawn table).
@@ -314,6 +315,11 @@ struct World {
   Biome biome(int x, int z) const;
   // Inside a ruined city, where the ground is flat and paved (terrain 10).
   bool paved(int x, int z) const;
+  // Terrain 13: how burnt the ground is, from 1 at a city's edge to 0 at
+  // the outside of its burnt forest (always 1 in older burnt forests).
+  double scorch(int x, int z) const;
+  // Terrain 13: a beach next to a burnt forest, fortified with bunkers.
+  bool fortified(int x, int z) const;
   // Where the abandoned tank of city lot (i, j) stands, if it has one.
   bool parkedTankAt(int i, int j, Point &at, double &yaw) const;
   // --- Tanks (tank.cpp) ---------------------------------------------------

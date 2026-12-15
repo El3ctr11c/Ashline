@@ -38,7 +38,8 @@ void receiveFromServer(RemoteSession &r, Game &g, ClientState &c) {
       s >> g.w.seed >> g.w.allowCreative >> g.w.rivers >> g.w.biomes >>
           g.w.varied >> g.w.richTerrain >> g.w.groves >> g.w.coasts >>
           g.w.climate >> g.w.tallPines >> g.w.cities >> g.w.burnt >>
-          g.w.spawn[0] >> g.w.spawn[1] >> g.w.spawn[2] >> g.w.wrecks;
+          g.w.spawn[0] >> g.w.spawn[1] >> g.w.spawn[2] >> g.w.wrecks >>
+          g.w.warZones;
     if (type == 'I') {
       Impact m;
       if (!(s >> m.cell[0] >> m.cell[1] >> m.cell[2] >> m.point[0] >>

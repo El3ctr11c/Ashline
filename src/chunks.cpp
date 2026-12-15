@@ -56,7 +56,24 @@ static void textures() {
     upload(b, pix);
   }
 }
+// Is the ground at column (x, z) burnt black? In older burnt forests all of
+// it is; from terrain 13 the burn breaks into patches toward the edge of
+// the forest, giving way to grass. `cache` keeps each column's answer for
+// one chunk (working out the burn is slow).
+static bool charred(World &w, int x, int z, map<pair<int, int>, bool> &cache) {
+  auto [it, fresh] = cache.try_emplace({x, z});
+  if (fresh) {
+    double burn = w.scorch(x, z);
+    // Soft patches about 15-30 m across.
+    double patch =
+        .5 + .25 * sin(x * .21 + z * .13) + .25 * sin(z * .17 - x * .09 + 1.3);
+    it->second = burn > 0 && burn * 1.3 > patch;
+  }
+  return it->second;
+}
+
 static void landscape(World &w, ChunkKey k) {
+  map<pair<int, int>, bool> burnt;
   auto faces = [&] {
     PROFILE("    surface() triangles");
     return surface(w, k);
@@ -78,7 +95,8 @@ static void landscape(World &w, ChunkKey k) {
         t.material = dryGrass;
       else if (zone == Biome::Marsh && t.material == Grass)
         t.material = bogGrass;
-      else if (zone == Biome::Burnt && t.material == Grass)
+      else if (zone == Biome::Burnt && t.material == Grass &&
+               charred(w, x, z, burnt))
         t.material = scorched;
     }
   sort(faces.begin(), faces.end(),
@@ -399,6 +417,7 @@ static void vegetation(World &w, ChunkKey k) {
     }
   glDisable(GL_TEXTURE_2D);
   mt19937 rng((unsigned)k[0] * 7757u + (unsigned)k[1] * 449u);
+  map<pair<int, int>, bool> charcoal; // charred() answers, per column
   glBegin(GL_TRIANGLES);
   for (int i = 0; i < 290; i++) {
     double x = k[0] * ChunkSize + (rng() % 1600) * .01,
@@ -420,7 +439,8 @@ static void vegetation(World &w, ChunkKey k) {
     // with brown cattail heads.
     bool dry = biome == Biome::Savanna, reeds = biome == Biome::Marsh;
     // Burnt forest: most stubble burnt away, the rest black and grey.
-    bool burnt = biome == Biome::Burnt;
+    bool burnt =
+        biome == Biome::Burnt && charred(w, floor(x), floor(z), charcoal);
     if (burnt && i % 3)
       continue;
     double tall = reeds ? .55 : dry ? .3 : .08;

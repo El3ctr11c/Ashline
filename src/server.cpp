@@ -98,7 +98,8 @@ int main(int argc, char **argv) try {
               to_string(g.w.climate) + " " + to_string(g.w.tallPines) + " " +
               to_string(g.w.cities) + " " + to_string(g.w.burnt) + " " +
               to_string(g.w.spawn[0]) + " " + to_string(g.w.spawn[1]) + " " +
-              to_string(g.w.spawn[2]) + " " + to_string(g.w.wrecks) + "\n";
+              to_string(g.w.spawn[2]) + " " + to_string(g.w.wrecks) + " " +
+              to_string(g.w.warZones) + "\n";
           c.output += "A " + wildlifeState(g.w) + "\n";
           for (auto &[pos, b] : g.w.edits)
             c.output += edit(pos, b);

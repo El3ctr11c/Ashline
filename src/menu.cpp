@@ -305,7 +305,7 @@ static void preview(int seed) {
   if (last != seed) {
     World w; // with the terrain a new world gets (store.cpp)
     w.richTerrain = w.groves = w.coasts = w.climate = w.tallPines = w.cities =
-        w.burnt = true;
+        w.burnt = w.warZones = true;
     w.seed = seed;
     last = seed;
     for (int j = 0; j < 72; ++j)

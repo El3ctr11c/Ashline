@@ -445,6 +445,54 @@ static void placeCamera(Game &g, Player &p, const Launch &l,
   }
   // Terrain 11: a front line in the nearest burnt forest. burnt: from just
   // above the parapet, out over no-man's land. trench: down in the trench.
+  // Terrain 13: a bunker on the nearest fortified beach, seen from the
+  // sand in front of it (beachhead) or from inside, out to sea (casemate).
+  if (scene == "beachhead" || scene == "casemate") {
+    p.creative = true;
+    bool found = false;
+    for (int r = 0; r < 120 && !found; r++)
+      for (int i = -r; i <= r && !found; i++)
+        for (int j = -r; j <= r && !found; j++) {
+          if (max(abs(i), abs(j)) != r)
+            continue;
+          int x = 4 * i, z = 4 * j;
+          if (!g.w.fortified(x, z))
+            continue;
+          // A bunker's gun barrel: Hull with Concrete behind it.
+          for (int dx = 0; dx < 4 && !found; dx++)
+            for (int dz = 0; dz < 4 && !found; dz++)
+              for (int y = int(WaterLevel); y < WaterLevel + 12 && !found;
+                   y++) {
+                Cell c{x + dx, y, z + dz};
+                if (g.w.get(c) != Hull)
+                  continue;
+                for (auto [fx, fz] : {pair{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                  // The barrel's tip: Hull behind, air in front, and the
+                  // bunker's wall 4 cells back.
+                  if (found || g.w.get({c[0] + fx, y, c[2] + fz}) ||
+                      g.w.get({c[0] - 4 * fx, y + 1, c[2] - 4 * fz}) !=
+                          Concrete)
+                    continue;
+                  found = true;
+                  double face = atan2(fx, -fz); // where the gun points
+                  if (scene == "beachhead") {
+                    p.x = c[0] + .5 + 16 * fx + 5 * fz;
+                    p.z = c[2] + .5 + 16 * fz - 5 * fx;
+                    p.y = g.w.height(floor(p.x), floor(p.z)) + 1.5;
+                    p.in.yaw = atan2(c[0] + .5 - p.x, -(c[2] + .5 - p.z));
+                    p.in.pitch = .02;
+                  } else {
+                    p.x = c[0] + .5 - 7 * fx + .9 * fz;
+                    p.z = c[2] + .5 - 7 * fz - .9 * fx;
+                    p.y = y - 1;
+                    p.in.yaw = face;
+                    p.in.pitch = .02;
+                  }
+                }
+              }
+        }
+    g.clock = 2800;
+  }
   if (scene == "burnt" || scene == "trench") {
     p.creative = true;
     bool found = false;
