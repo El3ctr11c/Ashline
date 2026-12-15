@@ -19,7 +19,7 @@ int main() {
        to_string(chrono::steady_clock::now().time_since_epoch().count()) +
        ".db");
   {
-    Store db(path.string(), g, 73);
+    Store db(path.string(), g, 73, true);
     auto animals = w.wildlife(9, -4, 0);
     auto it = find_if(animals.begin(), animals.end(), [](auto &a) {
       return a.species() == Species::Deer && !a.dead;
@@ -28,6 +28,54 @@ int main() {
     // A player who has not moved does not scare animals.
     g.watchPlayers();
     CHECK(w.threats.empty());
+    CHECK(validAction(int(primaryAction(Tool::Rifle))));
+    // The hunting checks below use a fully equipped Survival character.
+    for (Tool t : {Tool::Spear, Tool::Knife, Tool::Rifle})
+      p.tools |= 1u << int(t);
+    // Look down from beyond knife reach, first through a solid block.
+    p.x = it->feet[0];
+    p.z = it->feet[2];
+    p.y = it->feet[1] + 9;
+    p.in.pitch = -1.57;
+    Cell cover{int(floor(p.x)), int(floor(p.y - 2)), int(floor(p.z))};
+    int old = w.get(cover);
+    Cell adjacent{cover[0] + 1, cover[1], cover[2]};
+    int original = w.get(adjacent);
+    w.put(adjacent, Brick);
+    w.put(cover, Brick);
+    p.fieldAction(w, Action::Rifle);
+    CHECK(w.fallen.empty() && p.toolDelay == 72 && p.fx == Cue::RifleImpact);
+    CHECK(p.impact == cover && w.get(cover) == Air && w.get(adjacent) == Brick);
+    w.put(adjacent, original);
+    w.put(cover, old);
+    p.fieldAction(w, Action::Rifle);
+    CHECK(w.fallen.empty());
+    p.toolDelay = 0;
+    p.fieldAction(w, Action::Rifle);
+    CHECK(w.fallen.contains(it->id) && p.meat == 0);
+    p.toolDelay = 0;
+    p.fieldAction(w, Action::Rifle);
+    CHECK(!w.fallen.at(it->id).taken && p.meat == 0);
+    w.fallen.clear();
+    CHECK(primaryAction(Tool::Spear) == Action::Spear);
+    CHECK(validAction(int(Action::Spear)));
+    p.toolDelay = 0;
+    p.fieldAction(w, Action::Spear);
+    CHECK(w.fallen.empty() && p.fx == Cue::Spear);
+    p.y = it->feet[1] + 3.5;
+    Cell barrier{cover[0], int(floor(p.y)), cover[2]};
+    int prior = w.get(barrier);
+    w.put(barrier, Brick);
+    p.toolDelay = 0;
+    p.fieldAction(w, Action::Spear);
+    CHECK(w.get(barrier) == Brick && w.fallen.empty());
+    w.put(barrier, prior);
+    p.fieldAction(w, Action::Spear);
+    CHECK(w.fallen.empty() && p.toolDelay == 36);
+    p.toolDelay = 0;
+    p.fieldAction(w, Action::Spear);
+    CHECK(w.fallen.contains(it->id) && p.meat == 0);
+    w.fallen.clear();
     // Approach from each side in turn: a wall in the way stops the knife;
     // once it is gone the knife reaches the deer (unless a tree is in the
     // way from that side, so try another).
@@ -61,6 +109,7 @@ int main() {
     p.bag[Log] = 1;
     p.fieldAction(w, Action::Cook);
     CHECK(p.meat == 2 && p.meals == 1 && p.bag[Log] == 0);
+    w.toggleDaylight(g.clock);
     db.save(g);
     {
       // Stand near a deer, then walk at it: it backs off, but never faster
@@ -96,7 +145,8 @@ int main() {
   }
   {
     Game again;
-    Store db(path.string(), again, 73);
+    Store db(path.string(), again, 73, true);
+    CHECK(again.clock == g.clock && again.w.sunTime(again.clock) == dayTicks / 2);
     auto q = db.load("Ada");
     CHECK(q.meat == 2 && q.meals == 1 && again.w.fallen.size() == 1);
     q.food = 10;

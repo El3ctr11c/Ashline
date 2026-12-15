@@ -1,4 +1,5 @@
 #include "menu.hpp"
+#include "input.hpp"
 #include "gfx.hpp"
 #include <SDL3/SDL_opengl.h>
 #include <fstream>
@@ -12,15 +13,19 @@ void Options::load() {
     // Added later, so older settings files may not have it.
     if (!(f >> o.pixels) || o.pixels < 1 || o.pixels > 4)
       o.pixels = Options{}.pixels;
+    if (!(f >> o.creativeSpeed) || o.creativeSpeed < Input::minSpeed ||
+        o.creativeSpeed > Input::maxSpeed)
+      o.creativeSpeed = 100;
     *this = o;
   }
 }
 void Options::save() const {
   ofstream("ashline.cfg") << music << " " << effects << " " << sensitivity
-                          << " " << low << " " << fullscreen << " " << pixels
+                          << " " << low << " " << fullscreen << " " << pixels << " " << creativeSpeed
                           << "\n";
 }
 void Frontend::open(Page p) {
+  draggingSpeed = false;
   page = p;
   row = offset = 0;
   closed = false;
@@ -40,15 +45,18 @@ int Frontend::count() const {
   case Scenarios:
     return 7;
   case Paused:
-    return 4;
+    return solo ? 5 : 4;
   case Settings:
-    return 7;
+    return 8;
   default:
     return 6;
   }
 }
 static float scaleFor(int w, int h) { return min(w / 854.f, h / 540.f); }
 void Frontend::event(SDL_Event &e, SDL_Window *win) {
+  if (e.type == SDL_EVENT_MOUSE_BUTTON_UP ||
+      e.type == SDL_EVENT_WINDOW_FOCUS_LOST)
+    draggingSpeed = false;
   bool click = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
                e.button.button == SDL_BUTTON_LEFT;
   int direction = 1;
@@ -61,9 +69,20 @@ void Frontend::event(SDL_Event &e, SDL_Window *win) {
       return;
     float x = ((click ? e.button.x : e.motion.x) - w * .5f) / scale + 400;
     float y = ((click ? e.button.y : e.motion.y) - h * .5f) / scale + 240;
-    if (x < 26 || x > 425 || y < 115 || y >= 115 + 42 * count())
+    if (page == Settings && click && x >= 224 && x <= 318 &&
+        y >= 115 + 6 * rowHeight() && y < 115 + 7 * rowHeight())
+      draggingSpeed = true;
+    if (draggingSpeed) {
+      row = 6;
+      float fraction = clamp((x - 224) / 94.f, 0.f, 1.f);
+      options.creativeSpeed =
+          Input::minSpeed +
+          5 * int(fraction * ((Input::maxSpeed - Input::minSpeed) / 5) + .5f);
       return;
-    row = int(y - 115) / 42;
+    }
+    if (x < 26 || x > 425 || y < 115 || y >= 115 + rowHeight() * count())
+      return;
+    row = int(y - 115) / rowHeight();
     if (!click)
       return;
     direction = x < 322 ? -1 : 1;
@@ -159,7 +178,10 @@ void Frontend::event(SDL_Event &e, SDL_Window *win) {
       closed = true;
     else if (row == 1)
       open(Settings);
-    else if (row == 2)
+    else if (solo && row == 2) {
+      toggleDaylight = true;
+      closed = true;
+    } else if (row == count() - 2)
       toTitle = true;
     else
       quit = true;
@@ -215,7 +237,10 @@ void Frontend::event(SDL_Event &e, SDL_Window *win) {
       options.low = !options.low;
     if (row == 5)
       options.fullscreen = !options.fullscreen;
-    if (row == 6 && !adjust)
+    if (row == 6)
+      options.creativeSpeed = clamp(options.creativeSpeed + direction * 5,
+                                    Input::minSpeed, Input::maxSpeed);
+    if (row == 7 && !adjust)
       open(playing ? Paused : Home);
   }
 }
@@ -273,8 +298,11 @@ void Frontend::draw(int w, int h) const {
   if (page == Home)
     rows = {"NEW WORLD", "MY WORLDS", "SURVIVAL / MAIN SAVE",
             "SCENARIOS", "SETTINGS",  "QUIT"};
-  if (page == Paused)
+  if (page == Paused) {
     rows = {"RESUME", "SETTINGS", "QUIT TO TITLE", "QUIT GAME"};
+    if (solo)
+      rows.insert(rows.begin() + 2, night ? "SWITCH TO DAY" : "SWITCH TO NIGHT");
+  }
   if (page == Scenarios)
     rows = {"RELAY YARD", "RIVER VALLEY", "CREATIVE LAB", "WORKSHOP",
             "SKY FRONT",  "ATLAS",        "BACK"};
@@ -299,14 +327,27 @@ void Frontend::draw(int w, int h) const {
                 : "PIXELS    " + to_string(options.pixels) + "X",
             options.low ? "WEATHER   REDUCED" : "WEATHER   FULL",
             options.fullscreen ? "DISPLAY   FULLSCREEN" : "DISPLAY   WINDOWED",
+            "CREATIVE SPEED",
             "BACK"};
   for (int i = 0; i < count(); i++) {
-    int y = 115 + i * 42;
+    int y = 115 + i * rowHeight();
     if (i == row) {
-      rect(24, y, 402, 39, 0x354c47);
-      rect(24, y, 4, 39, gold);
+      rect(24, y, 402, rowHeight() - 3, 0x354c47);
+      rect(24, y, 4, rowHeight() - 3, gold);
     }
     label(41, y + 12, rows[i], i == row ? gold : paper);
+    if (page == Settings && i == 6) {
+      int speed = options.creativeSpeed;
+      float fill = 94.f * (speed - Input::minSpeed) / (Input::maxSpeed - Input::minSpeed);
+      rect(224, y + 16, 94, 5, 0x4d6769);
+      rect(224, y + 16, fill, 5, mint);
+      rect(221 + fill, y + 11, 6, 15, gold);
+      label(211, y + 12, "-", gold);
+      string digits = to_string(speed + 1000);
+      label(329, y + 12, digits.substr(1, 1) + "." + digits.substr(2) + "X",
+            paper);
+      label(397, y + 12, "+", gold);
+    }
     if (page == Settings && i < 3) {
       int value = array{options.music, options.effects, options.sensitivity}[i];
       rect(196, y + 17, 85, 5, 0x4d6769);

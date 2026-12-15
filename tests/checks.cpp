@@ -1,5 +1,6 @@
 #include "blockmesh.hpp"
 #include "game.hpp"
+#include "hotbar.hpp"
 #include "terrain.hpp"
 #include <iostream>
 using namespace std;
@@ -7,6 +8,60 @@ using namespace std;
   if (!(x))                                                                    \
   throw runtime_error(#x)
 int main() {
+  for (int speed : {Input::minSpeed, 100, 235, Input::maxSpeed}) {
+    World world;
+    Player mover;
+    mover.creative = true;
+    mover.y = 55;
+    mover.in.creativeSpeed = speed;
+    mover.in.keys = Move::Forward | Move::Sprint | Move::Up;
+    double start = mover.z;
+    mover.step(world, {});
+    CHECK(abs(start - mover.z - .124 * speed / 100.) < 1e-8);
+    CHECK(abs(mover.y - 55 - .12 * speed / 100.) < 1e-8);
+    mover.creative = false;
+    mover.in.keys = Move::Forward;
+    start = mover.z;
+    mover.step(world, {});
+    CHECK(abs(start - mover.z - .078) < 1e-8);
+  }
+  {
+    Hotbar bar;
+    bar.assign(0, item(Tool::Rifle));
+    CHECK(bar.selected() == item(Tool::Rifle) && bar.slots[9] == Soil);
+    bar.assign(9, Sequencer);
+    CHECK(bar.slots[9] == Sequencer && bar.slots[0] == item(Tool::Rifle));
+    std::stringstream saved;
+    bar.write(saved);
+    Hotbar restored;
+    CHECK(restored.read(saved, false) && restored.slots == bar.slots);
+    bar.assign(1, item(Tool::Nova));
+    std::stringstream creative;
+    bar.write(creative);
+    CHECK(!restored.read(creative, false) && restored.slots[1] == Rock);
+    creative.seekg(0);
+    CHECK(restored.read(creative, true) && restored.slots == bar.slots);
+    bar.assign(0, 0);
+    bar.assign(1, 0);
+    CHECK(!bar.selected() && pageFor(bar.inventorySelection(), false) >= 0);
+    std::stringstream cleared;
+    bar.write(cleared);
+    CHECK(restored.read(cleared, false) && restored.slots == bar.slots);
+    restored.assign(0, Log);
+    CHECK(restored.selected() == Log && !restored.slots[2]);
+    restored.assign(1, item(Tool::Knife));
+    CHECK(restored.slots[1] == item(Tool::Knife) && !restored.slots[7]);
+    std::stringstream invalid("1 1 1 1 1 1 1 1 1 1");
+    CHECK(!bar.read(invalid, false));
+    for (auto &page : catalog(true)) {
+      CHECK(page.items.size() <= 2 * InventoryLayout::columns);
+      for (int id : page.items) {
+        CHECK(itemName(id)[0]);
+        CHECK(id < 0 || isMaterial(id) || isMachine(id) || placeableFromBag(id));
+        CHECK((pageFor(id, false) < 0) == isWeapon(toolFor(id)));
+      }
+    }
+  }
   Game g;
   auto &w = g.w;
   CHECK(chunkCoord(-1) == -1 && chunkCoord(-16) == -1 && chunkCoord(-17) == -2);

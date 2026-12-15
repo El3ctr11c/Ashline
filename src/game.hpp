@@ -20,9 +20,10 @@ bool readState(std::istream &s, std::string &id, Player &p);
 class Store {
   sqlite3 *db = nullptr;
   void sql(std::string query);
+  bool solo;
 
 public:
-  Store(std::string file, Game &g, int seed);
+  Store(std::string file, Game &g, int seed, bool solo = false);
   ~Store() { sqlite3_close(db); }
   Player load(std::string id);
   void save(Game &g);

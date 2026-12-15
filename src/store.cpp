@@ -17,14 +17,16 @@ string state(const string &id, const Player &p) {
     << p.helm;
   // B2: the rest of the bag, as "count id amount id amount ...".
   vector<int> more;
-  for (int b = Items; b < Count; b++)
-    if (p.bag[b])
+  for (int b = Generator; b < Count; b++)
+    if (b != Ingot && b != Plate && p.bag[b])
       more.push_back(b);
-  if (!more.empty()) { // written only when needed: older lines stay the same
+  if (!more.empty() || p.tools) { // written only when needed: older lines stay the same
     s << " B2 " << more.size();
     for (int b : more)
       s << " " << b << " " << p.bag[b];
   }
+  if (p.tools)
+    s << " T1 " << p.tools;
   return s.str();
 }
 bool readState(istream &s, string &id, Player &p) {
@@ -75,24 +77,27 @@ bool readState(istream &s, string &id, Player &p) {
       return false;
     p.bag[b] = amount;
   }
+  if (!s.eof() && (!(s >> version >> p.tools) || version != "T1"))
+    return false;
   return true;
 }
 void Store::sql(string query) {
   if (sqlite3_exec(db, query.c_str(), nullptr, nullptr, nullptr) != SQLITE_OK)
     throw runtime_error(sqlite3_errmsg(db));
 }
-Store::Store(string file, Game &g, int seed) {
+Store::Store(string file, Game &g, int seed, bool solo) : solo(solo) {
   if (sqlite3_open(file.c_str(), &db))
     throw runtime_error("Cannot open world");
   // Keep original saves on their terrain generator to preserve excavation
   // sites.
   sql("CREATE TABLE IF NOT EXISTS terrain_version(v INTEGER);"
       "INSERT INTO terrain_version SELECT CASE WHEN EXISTS(SELECT 1 FROM "
-      "sqlite_master WHERE type='table' AND name='meta') THEN 1 ELSE 5 END "
+      "sqlite_master WHERE type='table' AND name='meta') THEN 1 ELSE 6 END "
       "WHERE NOT EXISTS(SELECT 1 FROM terrain_version)");
   if (sqlite3_exec(
           db, "SELECT v FROM terrain_version",
           [](void *d, int, char **v, char **) {
+            static_cast<World *>(d)->groves = atoi(v[0]) >= 6;
             static_cast<World *>(d)->richTerrain = atoi(v[0]) >= 5;
             static_cast<World *>(d)->varied = atoi(v[0]) >= 4;
             static_cast<World *>(d)->biomes = atoi(v[0]) >= 3;
@@ -133,6 +138,15 @@ Store::Store(string file, Game &g, int seed) {
           },
           &g.w, nullptr))
     throw runtime_error("Invalid machine save");
+  if (solo) {
+    sql("CREATE TABLE IF NOT EXISTS daylight(id INTEGER PRIMARY KEY, offset_ticks)");
+    if (sqlite3_exec(db, "SELECT offset_ticks FROM daylight WHERE id=1",
+                     [](void *d, int, char **v, char **) {
+                       static_cast<World *>(d)->sunOffset = atoi(v[0]);
+                       return 0;
+                     }, &g.w, nullptr))
+      throw runtime_error("Cannot read daylight setting");
+  }
   g.w.time = g.clock;
   sql("CREATE TABLE IF NOT EXISTS fleet(id INTEGER PRIMARY KEY,data TEXT)");
   if (g.w.richTerrain) // airships are built, not found (the save may say more)
@@ -186,6 +200,8 @@ Player Store::load(string id) {
 void Store::save(Game &g) {
   sql("BEGIN IMMEDIATE");
   sql("REPLACE INTO fleet VALUES(1,'" + fleetState(g.w) + "')");
+  if (solo)
+    sql("REPLACE INTO daylight VALUES(1," + to_string(g.w.sunOffset) + ")");
   sql("UPDATE meta SET t=" + to_string(g.clock));
   for (auto &[pos, b] : g.w.pendingEdits) {
     auto [x, y, z] = pos;
@@ -236,6 +252,8 @@ bool readMachine(istream &s, World &w) {
   Machine m;
   if (!(s >> p[0] >> p[1] >> p[2] >> m.type >> m.dir >> m.input >> m.item >>
         m.stock >> m.charge >> m.active))
+    return false;
+  if (m.type == Forge && ((m.stock || m.input) && !forgeOre(m.item)))
     return false;
   if (!isMachine(m.type) || w.get(p) != m.type || m.dir < 0 || m.dir > 3 ||
       m.input < 0 || m.input > 16 || m.stock < 0 || m.stock > 64 ||

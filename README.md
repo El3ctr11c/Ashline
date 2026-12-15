@@ -21,6 +21,35 @@ For a headless build add `-DCLIENT=OFF` to configure. For Windows use Visual Stu
 
 Launch `./build/ashline` and use Up, Down and Enter to pick a world. The five presets keep separate databases. Direct launch still works with a database name or a preset flag.
 
+### Creative movement
+
+Open **Esc → Settings → Creative Speed**. Drag the slider or use the left and right arrows to adjust walking, sprinting and flight from **0.25× to 5.00×** in 0.05× steps. The default is **1.00×**. Your preference saves automatically across worlds. Survival and airships keep their normal speeds.
+
+### Inventory and hotbar
+
+The three lines above the hotbar show health in red, hunger in amber and thirst in blue. Longer lines mean more health, food and water.
+
+**1–9** select the first nine slots. **0** selects the tenth. The default bar starts with seven building materials, then the knife, spear and rifle.
+
+Open **I** or **Tab** to change the bar. Click a category or use **Q / E**. Hover over an item or use the arrow keys, then press its destination number. Drag an item from the inventory onto a hotbar slot, or click the item and then the slot. Drag a shortcut back to the upper grid or the **Pack** tab to clear its slot. Drag between slots to rearrange them. Dropping outside the panel cancels the move. An item already on the bar swaps places with the destination. Replacing a shortcut keeps all your supplies in the pack. **Esc**, **I** or **Tab** returns to play.
+
+Survival and Creative each remember one layout across worlds on this computer. **Tools** includes wiring and hunting gear, plus extra tools in Creative. **Pack** shows materials. **Supplies** holds food, water, seeds and the pump plan. Left-click to use an equipped supply. The other tabs show building plans and their costs.
+
+### Survival crafting
+
+1. Open **I → Camp** and drag **Bench** to the hotbar. Make planks with **C**. Select the bench and right-click a surface with three planks and one rock in your pack.
+2. Aim at the bench and press **E** to rest and open crafting. Select a recipe to see how many ingredients you have and how many it needs. Click **Craft** or press **Enter**.
+3. Drag the result to the hotbar or press a slot number. In Survival, a tool shortcut showing zero is a recipe you haven't crafted yet. Tools are permanent for that character. Creative has all tools unlocked.
+4. The **Tools** tab includes the spear, field knife, iron sword, wiring tool and hunting rifle. The iron sword costs three iron ore. Machine kits stack in the pack. Placing one consumes the kit without charging for materials again. Existing building plans can still be built directly.
+
+### Smelting
+
+Craft **Forge** under **Camp** at the bench for six rock and two planks. Put it on the hotbar and right-click to place it. The primitive forge runs entirely by hand.
+
+- Select iron ore and press **E** on the forge to add one. Select a log or coal and press **E** again for fuel. A log provides four smelts and coal provides eight.
+- The forge processes one ore every three seconds while supplied. Press **T** to collect ingots. With no output waiting, **T** returns unprocessed ore.
+- With the input and output empty, **Q** spends two ingots to upgrade the forge in place. Remaining heat is lost. The **Power Forge** is the existing electric furnace and supports belts, power grids and wiring. Existing furnaces stay powered models.
+
 ### First circuit
 
 Launch **Relay Yard** with `./build/ashline --relay`. The first visit creates `relay.db` in Creative with a working two-switch AND circuit. Wiring mode starts open.
@@ -30,7 +59,7 @@ Launch **Relay Yard** with `./build/ashline --relay`. The first visit creates `r
 1. Aim at either orange switch and tap **E**. Within one second the lamp should go dark. **AND** requires both connected inputs to be high.
 2. Leave one switch on. Aim at the gate in the middle and tap **Q** to change AND to OR. The lamp should light again. Q cycles AND, OR and NOT. NOT is high when all connected inputs are low.
 3. Right-click the lamp to remove its incoming wire. Left-click the gate to select its cyan **OUT**, then left-click the lamp to connect its amber **IN**. Aim at the whole device. The cursor snaps to the right socket.
-4. Press **L** to switch between normal play and wiring. Right-click cancels a pending lead. With no pending lead it removes the last input from the aimed device. **I** opens inventory. Left and Right change pages. Choose Utilities for a lamp, switches, gates and sequencers.
+4. Assign **Wiring** from **Tools** to a slot. Select that slot to wire devices and another to leave wiring mode. Right-click cancels a pending lead. With no pending lead it removes the last input from the aimed device. **I** opens inventory. Choose **Power** for a lamp, switches, gates and sequencers.
 
 The bright green trace and travelling pulse indicate a high signal. Brown is low. Wires are free. Stand within nine blocks of each device. Connections span up to 16 blocks and can cross terrain. Each gate has two separate input terminals marked **A** and **B**. Aim down at a specific top socket to connect or remove its wire. Clicking the center chooses an available input automatically. Removing A leaves B in place. Other receivers accept one. Outputs can feed multiple receivers. Duplicate leads and cycles are rejected. An unwired gate falls back to the original face-adjacent controls.
 
@@ -44,7 +73,7 @@ Choose **River Valley** or run `./build/ashline --river` for a separate explorat
 
 The world clock drives rain, fog, lightning and delayed thunder. **F3** reduces weather effects and turns off flashes. Roofs muffle rain. Deer and circling birds follow predetermined routes. The water surface follows generated river valleys and wider lake basins. It does not spread into newly dug channels.
 
-On the Home inventory page, stack two door panels for a walk-through opening. E operates the whole stack. It will not close on a player. Window panels admit light visually. Use E on a bench to refill stamina. Q rotates individual panels or furniture.
+On the Build inventory page, stack two door panels for a walk-through opening. E operates the whole stack. It will not close on a player. Window panels admit light visually. Use E on a bench to refill stamina and open Survival crafting. Q rotates individual panels or furniture.
 
 ## Sky and wildlife
 
@@ -52,7 +81,9 @@ A full day lasts 20 minutes of simulation. Look north around midnight for the mo
 
 ![Moon over the valley](screenshots/moon.png)
 
-Press **K** for the field knife in Survival or Creative. Approach a deer and follow the hunt prompt. Aim lower at fallen wildlife and left-click to harvest once. Deer yield three meat and birds yield one. Animals return after three minutes of simulation. **I** shows meat and meals. **Y** cooks one meat using one log, free of fuel in Creative. **U** eats a meal for up to 48 food when hungry.
+After crafting the spear in Survival, select it from the hotbar (default **9**). Left-click to thrust at wildlife within five blocks. Use the knife to harvest. **F7** cycles through first person, the rear view and a close-up of your face. Mouse actions pause in the front view. Press **F7** again to return to first person.
+
+Select the hunting rifle from the hotbar (default **0**). Left-click once per shot. Within 32 blocks, a shot hunts wildlife or breaks one block with a small burst of sparks. The rifle has a 1.2-second cooldown and uses no ammo. The field knife starts in slot **8**. Approach a deer and follow the hunt prompt. Aim lower at fallen wildlife and left-click to harvest once. Deer yield three meat and birds yield one. Animals return after three minutes of simulation. **I** shows meat and meals. **Y** cooks one meat using one log, free of fuel in Creative. **U** eats a meal for up to 48 food when hungry.
 
 ![Deer in the woods](screenshots/stag.png)
 
@@ -68,6 +99,14 @@ The HUD identifies the current biome. Explore from the forest near X 0, Z 0 in t
 | East | 160 | 0 | Sandy dunes and mesas |
 | West | -160 | 0 | Steep ridges, exposed rock and snowy peaks |
 | South | 0 | 160 | Rolling meadows with scattered trees |
+| Northwest | -160 | -160 | Sequoia Grove with giant redwoods, scattered boulders and vine-covered ruins |
+| Southeast | 160 | 160 | Wildflower Vale with rolling hills and patches of colorful flowers |
+
+Both diagonal destinations appear in worlds created with terrain version 6. In Sequoia Grove, harvest redwood from the giant trunks and press **C** with redwood selected to make four planks per block. Look for mossy stone around the ruined courtyards. Both redwood and mossy stone are available in the Build tab.
+
+![Giant sequoias](screenshots/sequoia.png)
+![Vine-covered courtyard](screenshots/grove.png)
+![Wildflower Vale](screenshots/flowers.png)
 
 Beyond these starter regions the world seed determines the biome layout. Snow is a surface finish. Mining still yields the underlying material.
 
@@ -93,7 +132,7 @@ Choose **Sky Front** or run `./build/ashline --front` for a solo Creative save i
 
 ![Sky Front](screenshots/airship.png)
 
-Creative includes two fictional terrain effects, Comet and Ember. **0** cycles between them. Left-click terrain for a delayed impact. Number keys **1–7** return to building. Terrain edits persist. These effects do not damage players.
+Creative includes two fictional terrain effects, Comet and Ember. Assign either from **Tools**. Left-click terrain for a delayed impact. Select a material slot to return to building. Terrain edits persist. These effects do not damage players.
 
 ## Creative lab
 
@@ -102,8 +141,8 @@ Run `./build/ashline --lab` to start in flight above a renewable-powered product
 ![Creative engineering lab](screenshots/lab.png)
 
 - **F2** toggles Creative and Survival. In Creative, Space ascends, left Ctrl descends, Shift accelerates and collision stays on. Survival needs pause. Building, planting and loading inputs are free. Dismantling in Creative deletes contents. Land before returning to Survival because normal gravity and fall damage resume. Players retain their inventory and world changes.
-- **Z**, **X** and **V** equip the fictional Pulse, Nova and Blast Orb effects in Creative. Left-click affects scenery. Number keys restore normal building controls. These arcade effects leave permanent holes and can erase machines, stored items and supports. They do not target characters.
-- **I**, then **Right**, opens Utilities. Up and Down select a plan, Enter equips it, right-click builds. The second page is available in both modes.
+- Assign Pulse, Nova and Blast Orb from **Tools** in Creative. Left-click affects scenery. Switch to a block slot to build. These arcade effects leave permanent holes and can erase machines, stored items and supports. They do not target characters.
+- Open **Power** in the inventory and assign a plan to a slot. Right-click to build.
 - **J** mutes generated effects. **M** mutes music. **N** advances the playlist. The game synthesizes stereo wind, machine and water ambience, material-dependent footsteps, building impacts, menu cues and arcade sounds. [Listen to the effects preview](effects-preview.mp3).
 - Dedicated servers default to Survival. Run `./build/ash-server lab-server.db 4177 73 --creative` to allow **every connected player** to toggle Creative. Only enable this in a trusted sandbox. Use matching client and server versions. Creative permissions are enforced by the server.
 
@@ -131,8 +170,8 @@ The line runs left to right. Aim at the last crate and press **T** to collect pl
 
 ![Field inventory](screenshots/inventory.png)
 
-- **I** or **Tab** opens the inventory. Use **Up / Down** and **Enter** to equip a machine plan. Right-click an empty face to spend the ingredients and build. Each kit count shows how many of that plan the current materials can fund independently. Escape closes the menu. Survival and machines keep running.
-- **1–7** select building materials. **8** selects ingots and **9** selects plates for storage. Press **E** on a crate to deposit one selected material. A crate holds 64 units of a single material.
+- **I** or **Tab** opens the inventory. Assign a machine plan to a numbered slot. Right-click an empty face to spend the ingredients and build. Escape closes the menu. Survival and machines keep running.
+- Assign ingots or plates from **Pack** for storage. Press **E** on a crate to deposit one selected material. A crate holds 64 units of a single material.
 - **E** loads one appropriate ingredient into a generator, furnace or press. **T** takes the output stack, or withdraws unused input if output is empty. Shared machines are accessible to everyone.
 - **Q** turns a belt clockwise. Its arrow points toward the destination. The initial direction follows your view. Belts pull from behind and push forward on separate ticks. Use a belt between each pair of processing machines. Full destinations stop transfers.
 - Left-click a machine to dismantle it and recover its building materials, remaining inputs and output. Stored electrical charge and partly burned logs are lost.
@@ -140,7 +179,7 @@ The line runs left to right. Aim at the last crate and press **T** to collect pl
 ### Build a production line in survival
 
 1. Gather logs, rock and iron ore. Use **C** to make planks. Iron in the hotbar means raw ore.
-2. Build a generator and a furnace touching on a face. Feed the generator logs and the furnace ore. Take the ingots. Basic factory machines conduct electricity through their six faces. Cable bridges gaps.
+2. Build a generator and a Power Forge touching on a face. Feed the generator logs and the furnace ore. Take the ingots. Basic factory machines conduct electricity through their six faces. Cable bridges gaps.
 3. Build a drill above an ore deposit. It extracts one actual ore cell every three seconds from a 5×5 footprint up to 16 cells deep. It does not generate free material. Use a belt to send ore to the furnace.
 4. Route furnace output through another belt to a press. Two ingots make one plate. Add a belt and a crate to collect the result. Build a battery with a plate and two ore.
 5. One log supplies 60 energy units. Generators and batteries deliver up to 12 units per second each. Batteries store 120 units. Transferring an item costs one unit per belt step, smelting or pressing costs three, and drilling costs four. Production can continue in unloaded regions while the game or server runs.
@@ -170,7 +209,7 @@ The updated client and server must run the same build. Older profiles receive st
 
 ## First expedition
 
-Move with WASD, look with the mouse and jump with Space. Hold left mouse to mine within five blocks. Aim at a trunk to gather logs. Press C once per log for four planks, or B to turn two rocks into two bricks. Actions share a short cooldown. Select a material with 1–7 and right-click an exposed face to build. Stand clear of the destination. Cut a hillside recess, frame a doorway and extend a plank roof. H toggles help. F5 saves solo play. Escape opens the pause menu: Resume, Settings, Quit to Title or Quit Game. Quitting saves solo play or disconnects from the server.
+Move with WASD, look with the mouse and jump with Space. Hold left mouse to mine within five blocks. Aim at a trunk to gather logs. Press C once per log for four planks, or B to turn two rocks into two bricks. Actions share a short cooldown. Select a material with 1–9 or 0 and right-click an exposed face to build. Stand clear of the destination. Cut a hillside recess, frame a doorway and extend a plank roof. H toggles help. F5 saves solo play. Press Escape to pause. In solo play, choose **Switch to Night** or **Switch to Day** to resume at midnight or noon. The normal cycle continues, and the change saves with the world. Quitting saves solo play or disconnects from the server.
 
 Solo defaults to `solo.db` in the working directory. Run `./build/ashline valley.db 42` for a separate world. Seeds apply only on creation. Solo saves every five seconds and on normal exit. Keep one process per database. Back up the database after shutdown. The special argument `capture` writes a disposable offscreen-test frame to frame.ppm using the default seed.
 
@@ -186,7 +225,7 @@ Use distinct names of 1–16 ASCII letters, digits or underscores. Reuse a name 
 
 ## Scope and tests
 
-The world spans ±30,000 horizontal blocks and 64 vertical layers with an immutable bottom. Seeded hills, trees, caves, ore, a fixed ruin, collision, gathering, two recipes, seven material slots, day/night shading and edits work in the prototype. The server runs at a target 60 ticks/s with 20 snapshots/s and a 16-connection ceiling. This ceiling is not a measured capacity.
+The world spans ±30,000 horizontal blocks and 64 vertical layers with an immutable bottom. Seeded hills, trees, caves, ore, a fixed ruin, collision, gathering, two recipes, ten customizable slots, day/night shading and edits work in the prototype. The server runs at a target 60 ticks/s with 20 snapshots/s and a 16-connection ceiling. This ceiling is not a measured capacity.
 
 The renderer builds chunks on the main thread within a 4 ms budget per frame. Terrain uses 16×64×16 columns and a 9×9 render neighborhood. Edits remain resident. Every joining client receives the full edit history by cell and all clients receive every profile. Blocking SQLite commits, TCP backlog and synchronous mesh rebuilding need profiling. There is no prediction, interest filtering or general save migration yet. Temperature, PvP, large structure simulation, general purpose scripting, advanced farming, factions, voice, trade, broad biome variety and large-scale operation remain planned.
 

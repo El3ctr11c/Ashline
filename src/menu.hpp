@@ -7,6 +7,7 @@
 // Player preferences, kept in ashline.cfg.
 struct Options {
   int music = 35, effects = 100, sensitivity = 100;
+  int creativeSpeed = 100;
   int pixels = 3; // retro look: screen pixels per scene pixel, 1 = off
   bool low = false, fullscreen = false;
   void load();
@@ -21,7 +22,10 @@ struct Frontend {
   Page page = Home;
   Options options;
   int row = 0, offset = 0, activeSeed = 0;
+  bool draggingSpeed = false;
+  int rowHeight() const { return page == Settings ? 37 : 42; }
   bool playing = false; // true: this is the pause menu of a running game
+  bool solo = false, night = false, toggleDaylight = false;
   bool closed = false;  // pause menu: resume the game
   bool toTitle = false; // pause menu: save and go back to the title menu
   bool quit = false;    // close the program (after saving)

@@ -55,10 +55,10 @@ enum class Action : int {
   FireNova = 14,
   FireBlastOrb = 15,
 
-  // Wiring mode (L). Wires carry on/off signals between machines.
+  // Wiring mode. Wires carry on/off signals between machines.
   WireConnect = 16,    // LMB: pick an output, then click an input
   WireDisconnect = 17, // RMB: remove the last wire into this input
-  WireCancel = 18,     // L or Esc: leave wiring mode / drop the held lead
+  WireCancel = 18,     // Drop the held lead
   WireUse = 19,        // E: toggle a switch or sequencer bit
   WireRotate = 20,     // Q: step a sequencer or change gate type
 
@@ -73,7 +73,11 @@ enum class Action : int {
   Helm = 26,     // F4: board the nearest airship, or leave it
   DropBomb = 27, // F6: Sky Front supply drop (raids only)
 
-  Last = DropBomb // keep equal to the highest action above
+  Rifle = 28,
+  Spear = 29,
+  Craft = 30, // slot carries the selected bench recipe for this tick
+  Sword = 31,
+  Last = Sword // keep equal to the highest action above
 };
 
 inline bool validAction(int n) { return n >= 0 && n <= int(Action::Last); }
@@ -81,22 +85,50 @@ inline bool validAction(int n) { return n >= 0 && n <= int(Action::Last); }
 // What the player holds in their hands. This lives only on the client: it
 // changes what the mouse buttons send, and what the HUD and the first-person
 // view model show. The simulation only ever sees the resulting Action.
+inline constexpr double RifleRange = 32., SpearRange = 5.;
+
+enum class CameraView { FirstPerson, Behind, Front };
+
 enum class Tool {
-  None,        // bare hands: mine and build
-  Wiring,      // L
-  Knife,       // K
-  Pulse,       // Z (creative)
-  Nova,        // X (creative)
-  BlastOrb,    // V (creative)
-  CometRocket, // 0 (creative), press again for the ember rocket
+  None, // bare hands: mine and build
+  Wiring,
+  Knife,
+  Rifle,
+  Spear,
+  Pulse,
+  Nova,
+  BlastOrb,
+  CometRocket,
   EmberRocket,
+  Berries,
+  Flask,
+  Seeds,
+  Meat,
+  Meal,
+  PumpPlan,
+  Sword,
 };
+
+// Negative recipe IDs distinguish tools from blocks in the crafting menu.
+constexpr int item(Tool t) { return -int(t); }
+constexpr Tool toolFor(int id) { return id < 0 ? Tool(-id) : Tool::None; }
+constexpr bool benchTool(int id) {
+  return id == item(Tool::Knife) || id == item(Tool::Spear) ||
+         id == item(Tool::Rifle) || id == item(Tool::Wiring) ||
+         id == item(Tool::Sword);
+}
 
 // The action a left click sends while holding `tool`.
 inline Action primaryAction(Tool tool) {
   switch (tool) {
   case Tool::Wiring:
     return Action::WireConnect;
+  case Tool::Sword:
+    return Action::Sword;
+  case Tool::Spear:
+    return Action::Spear;
+  case Tool::Rifle:
+    return Action::Rifle;
   case Tool::Knife:
     return Action::Knife;
   case Tool::Pulse:
@@ -109,6 +141,18 @@ inline Action primaryAction(Tool tool) {
     return Action::CometRocket;
   case Tool::EmberRocket:
     return Action::EmberRocket;
+  case Tool::Berries:
+    return Action::EatBerries;
+  case Tool::Flask:
+    return Action::Drink;
+  case Tool::Seeds:
+    return Action::Plant;
+  case Tool::Meat:
+    return Action::Cook;
+  case Tool::Meal:
+    return Action::EatMeal;
+  case Tool::PumpPlan:
+    return Action::BuildPump;
   case Tool::None:
     break;
   }
@@ -123,8 +167,10 @@ inline bool isWeapon(Tool tool) {
 
 // Everything the client sends for one tick.
 struct Input {
+  static constexpr int minSpeed = 25, maxSpeed = 500;
   int keys = 0;              // Move:: bits
   double yaw = 0, pitch = 0; // look direction in radians
   Action action = Action::None;
-  int slot = 1; // selected block or machine id (a Block value)
+  int slot = 1; // selected block, or recipe ID for Action::Craft
+  int creativeSpeed = 100; // percent of normal free movement
 };

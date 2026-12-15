@@ -110,7 +110,7 @@ void Player::fly(World &w, const map<string, Player> &people) {
     // A boarding lift needs a clear vertical path to the cabin.
     for (int k = floor(y + 1.8); k < s.y - 4; k++) {
       int block = w.get({int(floor(x)), k, int(floor(z))});
-      if (block && block != PineLeaves)
+      if (block && !isLeaves(block))
         return;
     }
     Player seat = *this;

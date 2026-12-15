@@ -71,7 +71,18 @@ ClientState initialClientState(const Launch &l, const Scenario &s) {
   c.help = !s.tutorial && !s.startLab && l.choice != "--lab" &&
            l.choice != "--workshop" && l.choice != "--front" && !l.capture &&
            l.scene != "factory";
-  c.thirdPerson = l.scene == "self"; // capture: see your own character
+  if (l.scene == "self" || l.scene == "self-spear")
+    c.camera = CameraView::Behind;
+  if (l.scene == "face")
+    c.camera = CameraView::Front;
+  if (l.scene == "bench") {
+    c.atBench = true;
+    c.menu = item(Tool::Sword);
+  }
+  if (l.scene == "sword")
+    c.tool = Tool::Sword;
+  if (l.scene == "spear" || l.scene == "self-spear")
+    c.tool = Tool::Spear;
   return c;
 }
 
@@ -255,6 +266,15 @@ static void placeCamera(Game &g, Player &p, const Launch &l,
     p.in.pitch = scene == "mountains" ? -.11 : -.27;
     g.clock = 3800;
   }
+  if (scene == "grove" || scene == "sequoia" || scene == "flowers") {
+    p.creative = true;
+    p.x = scene == "flowers" ? 151 : scene == "grove" ? -159.5 : -157;
+    p.z = scene == "flowers" ? 163 : scene == "grove" ? -144 : -147;
+    p.y = g.w.height(floor(p.x), floor(p.z)) + (scene == "sequoia" ? 8 : 2);
+    p.in.yaw = scene == "sequoia" ? 1.45 : 0;
+    p.in.pitch = scene == "grove" ? .16 : scene == "flowers" ? -.18 : .46;
+    g.clock = 2800;
+  }
   if (scene == "stag") {
     p.creative = true;
     p.x = 9;
@@ -268,7 +288,7 @@ static void placeCamera(Game &g, Player &p, const Launch &l,
 
 void startLocalGame(Game &g, unique_ptr<Store> &db, const Launch &l,
                     const Scenario &s, const string &id) {
-  db = make_unique<Store>(s.file, g, l.seed);
+  db = make_unique<Store>(s.file, g, l.seed, true);
   auto &p = g.people[id];
   p = db->load(id);
   if (p.helm >= 0)
@@ -281,6 +301,24 @@ void startLocalGame(Game &g, unique_ptr<Store> &db, const Launch &l,
     setupFactory(g, p, s.startLab);
     db->save(g);
   }
+  if (l.capture && (l.scene == "bench" || l.scene == "sword" || l.scene == "forge")) {
+    p.x = p.z = .5;
+    p.y = 19;
+    p.in.pitch = -.37;
+    p.bag[IronOre] = 4;
+    p.bag[Sticks] = p.bag[Rock] = 2;
+    g.w.put({0,19,-2}, Bench);
+    g.w.put({1,19,-2}, Forge);
+    auto &forge = g.w.machines.at({1,19,-2});
+    forge.input = 6;
+    forge.item = Ingot;
+    forge.charge = 8;
+    forge.active = 1;
+    if (l.scene == "sword")
+      p.tools |= 1u << int(Tool::Sword);
+  }
+  if (l.capture && (l.scene == "spear" || l.scene == "self-spear"))
+    p.tools |= 1u << int(Tool::Spear);
   if (l.scene == "pit")
     digTestPit(g, p);
   g.w.raids = l.choice == "--front" || l.scene == "airship"; // Sky Front

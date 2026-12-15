@@ -45,9 +45,16 @@ int patchColor(World &w, int x, int z, int &top) {
       return 0x3d7fae; // river water
     if (b == Grass)
       return w.snowy(x, z, y) ? 0xe8eef0 : 0x6f9446;
+    if (b == Redwood || b == SequoiaLeaves)
+      return 0x204d37;
+    if (b == MossStone) return 0x68764d;
     if (b == PineLeaves)
       return 0x2f5a3c;
-    return palette[b];
+    if (isMachine(b))
+      return finishes[b - Generator];
+    if (b == Pump)
+      return 0x458392;
+    return b <= Sand ? palette[b] : 0x887969;
   }
   return 0x3d7fae; // nothing solid: open water or a deep hole
 }

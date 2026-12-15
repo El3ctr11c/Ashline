@@ -103,5 +103,112 @@ int main() {
   p.in.action = Action::Primary;
   p.step(sandbox, {});
   CHECK(sandbox.machines.empty() && p.bag[IronOre] == 2 && p.bag[Rock] == 6);
+  {
+    Game session;
+    Store db(":memory:", session, 73, true);
+    auto &world = session.w;
+    Player &builder = session.people["maker"];
+    builder.y = 19;
+    builder.in.pitch = -.37;
+    builder.bag[Sticks] = 2;
+    builder.bag[Rock] = 12;
+    builder.bag[Plank] = 6;
+    builder.bag[IronOre] = 6;
+    auto craft = [&](int id) {
+      builder.in.action = Action::Craft;
+      builder.in.slot = id;
+      builder.step(world, session.people);
+    };
+    CHECK(!builder.hasTool(Tool::Spear));
+    builder.fieldAction(world, Action::Spear);
+    CHECK(!builder.toolDelay);
+    craft(item(Tool::Spear));
+    CHECK(!builder.hasTool(Tool::Spear) && builder.bag[Sticks] == 2);
+    world.put({0, 19, -2}, Bench);
+    CHECK(builder.facingBench(world));
+    CHECK(!builder.craft(world, item(Tool::Nova)) &&
+          !builder.craft(world, Air));
+    CHECK(!builder.craft(world, Battery));
+    craft(item(Tool::Spear));
+    CHECK(builder.hasTool(Tool::Spear) && !builder.bag[Sticks]);
+    craft(item(Tool::Sword));
+    craft(item(Tool::Sword));
+    CHECK(builder.hasTool(Tool::Sword) && builder.bag[IronOre] == 3);
+    builder.fieldAction(world, Action::Sword);
+    CHECK(builder.fx == Cue::Sword && builder.toolDelay > 0);
+    craft(Forge);
+    craft(Generator);
+    CHECK(builder.bag[Forge] == 1 && builder.bag[Generator] == 1);
+    db.save(session);
+    auto restored = db.load("maker");
+    CHECK(restored.tools == builder.tools && restored.bag == builder.bag);
+
+    // A prepared machine uses its kit even if no raw materials remain.
+    world.put({0, 19, -2}, Air);
+    restored.bag[Rock] = restored.bag[Plank] = 0;
+    restored.in = {0, 0, -.66, Action::Place, Forge};
+    restored.step(world, {});
+    CHECK(!restored.bag[Forge] && world.machines.size() == 1);
+    Cell pos = world.machines.begin()->first;
+    auto &station = world.machines.at(pos);
+    CHECK(station.type == Forge);
+    auto load = [&](int b) {
+      restored.in.slot = b;
+      restored.operateMachine(world, pos, Action::Use);
+    };
+    restored.bag[IronOre] = 2;
+    restored.bag[Log] = 1;
+    restored.bag[Copper] = 1;
+    load(Copper);
+    CHECK(!station.input && restored.bag[Copper] == 1);
+    load(IronOre);
+    load(IronOre);
+    world.runFactory(180);
+    CHECK(station.input == 2 && !station.stock);
+    load(Log);
+    CHECK(station.charge == 4 && !restored.bag[Log]);
+    world.runFactory(360);
+    CHECK(station.input == 1 && station.stock == 1 && station.charge == 3);
+    World copy;
+    copy.put(pos, Forge);
+    istringstream saved(machineState(pos, station));
+    CHECK(readMachine(saved, copy) && copy.machines.at(pos) == station);
+    restored.bag[Ingot] = 2;
+    restored.operateMachine(world, pos, Action::Rotate);
+    CHECK(world.get(pos) == Forge && restored.bag[Ingot] == 2);
+    restored.operateMachine(world, pos, Action::Take);
+    CHECK(restored.bag[Ingot] == 3 && station.input == 1);
+    world.runFactory(540);
+    restored.operateMachine(world, pos, Action::Take);
+    CHECK(restored.bag[Ingot] == 4 && !station.input && !station.stock);
+    restored.operateMachine(world, pos, Action::Rotate);
+    CHECK(world.get(pos) == Furnace && restored.bag[Ingot] == 2);
+  }
+  {
+    // Powered belts cannot load or extract from a primitive forge.
+    World line;
+    Cell left{-1, 32, 0}, right{1, 32, 0}, hearth{0, 32, 0};
+    line.put(hearth, Forge);
+    line.put(left, Belt);
+    line.put(right, Belt);
+    line.put({-1, 32, 1}, Solar);
+    line.put({1, 32, 1}, Solar);
+    auto &input = line.machines.at(left), &output = line.machines.at(right);
+    input.dir = output.dir = 1;
+    input.item = IronOre;
+    input.stock = 1;
+    auto &forge = line.machines.at(hearth);
+    forge.item = Ingot;
+    forge.stock = 1;
+    line.runFactory(60);
+    CHECK(input.stock == 1 && !output.stock && forge.stock == 1 &&
+          !forge.input);
+    line.put(hearth, Furnace);
+    auto &powered = line.machines.at(hearth);
+    powered.item = Ingot;
+    powered.stock = 1;
+    line.runFactory(120);
+    CHECK(!input.stock && output.stock == 1 && powered.stock == 1);
+  }
   cout << "Factory passed\n";
 }

@@ -6,7 +6,7 @@ const Recipe recipes[] = {
     {Plank, 1, IronOre, 1, "LINK POWER GRIDS"},
     {Plate, 1, IronOre, 2, "STORE 120 POWER"},
     {Ingot, 2, Rock, 4, "EXTRACT ORE BELOW"},
-    {Rock, 6, Plank, 2, "ORE TO INGOT"},
+    {Rock, 6, Plank, 2, "POWERED FORGE / ORE TO INGOT / BELT INPUT AND OUTPUT"},
     {Plank, 2, IronOre, 1, "TRANSFER ONE ITEM"},
     {Ingot, 3, Plank, 2, "2 INGOTS TO PLATE"},
     {Plank, 4, Rock, 1, "STORE 64 OF ONE ITEM"},
@@ -21,10 +21,10 @@ const Recipe recipes[] = {
     {Plate, 1, Rock, 4, "STORE 24 WATER / E REFILL"},
     {Plank, 2, Rock, 1, "WALKABLE SLOPE / Q ROTATE"},
     {Plank, 1, Rock, 1, "HALF HEIGHT PLATFORM"},
-    {IronOre, 1, Plank, 1, "L FOR WIRING / SIGNAL INDICATOR"},
+    {IronOre, 1, Plank, 1, "WIRING TOOL / SIGNAL INDICATOR"},
     {Plank, 2, IronOre, 1, "STACK TWO / E OPEN / Q ROTATE"},
     {Sand, 2, Plank, 1, "WINDOW / Q ROTATE"},
-    {Plank, 3, Rock, 1, "E REST AND RECOVER STAMINA"},
+    {Plank, 3, Rock, 1, "E CRAFT AND REST"},
     {}, // coal and copper are mined, not built
     {},
     {Rock, 1, Air, 0, "ROUGH STONE"},
@@ -35,28 +35,102 @@ const Recipe recipes[] = {
     {}, // sticks and stones are picked up
     {},
     {Sticks, 4, Rock, 3, "E ADD FUEL / COOK MEAT / LIGHT"},
-    {Plate, 6, Copper, 4, "FEED 24 PLATES BY BELT TO BUILD AN AIRSHIP"}};
+    {Plate, 6, Copper, 4, "FEED 24 PLATES BY BELT TO BUILD AN AIRSHIP"},
+    {Rock, 6, Plank, 2, "SMELT IRON WITH LOGS OR COAL"}};
 static_assert(std::size(recipes) == Count - Generator,
               "every block from Generator on needs a recipe entry");
+const Recipe &recipeFor(int id) {
+  static constexpr Recipe sword{IronOre, 3, Air, 0, "IRON SWORD / REUSABLE"};
+  if (id == item(Tool::Sword))
+    return sword;
+  static constexpr Recipe spear{Sticks, 2, Rock, 1, "HUNT WILDLIFE / REUSABLE"};
+  static constexpr Recipe knife{Plank, 1, Rock, 1, "HARVEST MEAT / REUSABLE"};
+  static constexpr Recipe wiring{IronOre, 2, Plank, 1,
+                                 "CONNECT SIGNAL DEVICES"};
+  static constexpr Recipe rifle{Plate, 4, Copper, 2,
+                                "HUNTING RIFLE / REUSABLE"};
+  if (id == item(Tool::Spear))
+    return spear;
+  if (id == item(Tool::Knife))
+    return knife;
+  if (id == item(Tool::Wiring))
+    return wiring;
+  if (id == item(Tool::Rifle))
+    return rifle;
+  return recipes[id - Generator];
+}
 string cost(int type) {
-  auto r = recipes[type - Generator];
+  auto r = recipeFor(type);
   string s = to_string(r.firstCount) + " " + blockNames[r.firstItem];
   if (r.secondCount)
     s += " + " + to_string(r.secondCount) + " " + blockNames[r.secondItem];
   return s;
 }
 bool hasRecipe(int type) {
-  return type >= Generator && type < Count &&
-         recipes[type - Generator].firstCount > 0;
+  return benchTool(type) || (type >= Generator && type < Count &&
+                             recipes[type - Generator].firstCount > 0);
 }
 bool Player::affordable(int type) const {
   if (!hasRecipe(type))
     return false;
   if (creative)
     return true;
-  auto r = recipes[type - Generator];
+  auto r = recipeFor(type);
   return bag[r.firstItem] >= r.firstCount && bag[r.secondItem] >= r.secondCount;
 }
+bool Player::facingBench(World &w) const {
+  Cell hit, before;
+  return helm < 0 && target(w, hit, before) && w.get(hit) == Bench;
+}
+bool Player::craft(World &w, int id) {
+  // Check the target and materials again on the simulation tick. The bench
+  // may have been removed, or the player may have moved since opening it.
+  if (creative || !affordable(id) || !facingBench(w))
+    return false;
+  if (benchTool(id)) {
+    if (hasTool(toolFor(id)))
+      return false;
+    tools |= 1u << int(toolFor(id));
+  } else {
+    ++bag[id];
+  }
+  const Recipe &r = recipeFor(id);
+  bag[r.firstItem] -= r.firstCount;
+  if (r.secondCount)
+    bag[r.secondItem] -= r.secondCount;
+  emit(Cue::Click, feet());
+  return true;
+}
+// A forge holds one batch at a time. Its saved item is the output type,
+// even while all the ore is still waiting to smelt.
+struct Smelt {
+  int ore, product;
+};
+static constexpr Smelt smelting[] = {{IronOre, Ingot}};
+int forgeOre(int product) {
+  for (auto r : smelting)
+    if (r.product == product)
+      return r.ore;
+  return Air;
+}
+static bool loadForge(Machine &m, int id) {
+  if (id == Coal || id == Log) {
+    int heat = id == Coal ? 8 : 4;
+    if (m.charge + heat > 64)
+      return false;
+    m.charge += heat;
+    return true;
+  }
+  for (auto r : smelting)
+    if (r.ore == id && m.input < 16 &&
+        (!(m.input || m.stock) || m.item == r.product)) {
+      m.item = r.product;
+      ++m.input;
+      return true;
+    }
+  return false;
+}
+
 // The fuel or raw material a machine is loaded with by hand (E).
 static int feed(int b) {
   return b == Generator  ? Log
@@ -93,6 +167,24 @@ void Player::operateMachine(World &w, Cell p, Action action) {
     w.checkSupport(p);
     return;
   }
+  if (m.type == Forge && action == Action::Rotate) {
+    // Upgrade in place only after the player has collected the batch.
+    if (!m.input && !m.stock && (creative || bag[Ingot] >= 2)) {
+      if (!creative)
+        bag[Ingot] -= 2;
+      w.put(p, Furnace);
+    }
+    return;
+  }
+  if (m.type == Forge && action == Action::Use) {
+    if ((creative || (isMaterial(in.slot) && bag[in.slot] > 0)) &&
+        loadForge(m, in.slot)) {
+      if (!creative)
+        --bag[in.slot];
+      w.machineChanges.insert(p);
+    }
+    return;
+  }
   if (action == Action::Use && m.type == Bench) {
     energy = 100;
     rest = 0;
@@ -117,7 +209,7 @@ void Player::operateMachine(World &w, Cell p, Action action) {
     if (m.stock)
       bag[m.item] += m.stock;
     if (m.input)
-      bag[feed(m.type)] += m.input;
+      bag[m.type == Forge ? forgeOre(m.item) : feed(m.type)] += m.input;
     w.put(p, Air);
     w.checkSupport(p);
     return;
@@ -141,10 +233,13 @@ void Player::operateMachine(World &w, Cell p, Action action) {
     if (m.stock) {
       bag[m.item] += m.stock;
       m.stock = 0;
-      m.item = Air;
+      if (m.type != Forge || !m.input)
+        m.item = Air;
     } else if (m.input) {
-      bag[feed(m.type)] += m.input;
+      bag[m.type == Forge ? forgeOre(m.item) : feed(m.type)] += m.input;
       m.input = 0;
+      if (m.type == Forge)
+        m.item = Air;
     }
   }
   w.machineChanges.insert(p);
@@ -180,7 +275,8 @@ void World::runFactory(int clock) {
     }
   auto connected = [](const Machine &m) {
     // Pipes, tanks, building parts and campfires are not electrical.
-    if ((m.type >= Pipe && m.type <= Bench) || m.type == Campfire || !m.enabled)
+    if ((m.type >= Pipe && m.type <= Bench) || m.type == Campfire ||
+        m.type == Forge || !m.enabled)
       return false;
     if (m.type >= Switch && m.type <= Sequencer)
       return m.active != 0; // a switch only joins grids while on
@@ -242,7 +338,8 @@ void World::runFactory(int clock) {
         continue;
       auto &src = machines.at(from);
       auto &dest = machines.at(to);
-      if (!pushing && src.type == Belt)
+      if (src.type == Forge || dest.type == Forge ||
+          (!pushing && src.type == Belt))
         continue;
       if (insertItem(dest, src.item)) {
         --outgoing[from];
@@ -368,12 +465,19 @@ void World::utilities(int clock) {
       bool sky = true;
       for (int y = p[1] + 1; y < WorldHeight && sky; y++)
         sky = get({p[0], y, p[2]}) == Air;
-      m.charge =
-          !sky ? 0
-          : m.type == Solar
-              ? int(round(max(0., 10 * cos(clock * 6.283185307 / 72000))))
-              : int(round(5 + 3 * sin(clock * 6.283185307 / 3600)));
+      m.charge = !sky ? 0
+                 : m.type == Solar
+                     ? int(round(max(
+                           0., 10 * cos(sunTime(clock) * 6.283185307 / 72000))))
+                     : int(round(5 + 3 * sin(clock * 6.283185307 / 3600)));
       m.active = m.charge > 0;
+    } else if (m.type == Forge) {
+      m.active = m.input > 0 && m.charge > 0 && m.stock < 16;
+      if (m.active && clock % (3 * TicksPerSecond) == 0) {
+        --m.input;
+        --m.charge;
+        ++m.stock;
+      }
     } else if (m.type == Campfire) {
       // charge = seconds of burning left; each fuel item lasts 90 s.
       if (!m.charge && m.input) {

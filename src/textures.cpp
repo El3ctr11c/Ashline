@@ -199,6 +199,41 @@ void paint(int b, Canvas &c, mt19937 &rng) {
       crack(c, r, rng, rng() % N, rng() % N, 4 + rng() % 4);
     break;
   }
+  case redwoodEnd: {
+    Ramp r(0xc07540);
+    for(int y=0;y<N;y++)
+      for(int x=0;x<N;x++) {
+        double d=hypot(x-7.1,y-8.2);
+        c.at(x,y)=d>7.5 ? 0x723926 : r[1+int(d*1.5)%3];
+      }
+    break;
+  }
+  case Redwood: {
+    Ramp r(0x974429);
+    for (int x = 0; x < N; x++) {
+      int ridge = x % 5 == 0 ? 0 : x % 5 == 1 ? 1 : x % 5 == 2 ? 3 : 2;
+      for (int y = 0; y < N; y++)
+        c.at(x, y) = r[ridge + int(rng() % 3) - 1];
+    }
+    for (int i = 0; i < 6; i++) {
+      int x = rng() % 16, y = rng() % 16;
+      for (int j = 0; j < 5; j++)
+        c.at(x, y + j) = r[0];
+    }
+    break;
+  }
+  case MossStone: {
+    masonry(c, Ramp(0x898675), rng, 12, 7, 6, 0x393e39);
+    Ramp moss(0x587037);
+    for (int x = 0; x < N; x++)
+      for (int y = 0; y < N; y++)
+        if (y > 12 + 2 * sin(x * .53) || rng() % 8 == 0)
+          c.at(x, y) = moss[1 + rng() % 3];
+    break;
+  }
+  case SequoiaLeaves:
+    needles(c, Ramp(0x2f6343), rng);
+    break;
   case Log: { // bark: deep vertical grooves between rough ridges
     Ramp r(0x6e4630);
     for (int x = 0; x < N; x++) {

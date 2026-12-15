@@ -64,7 +64,17 @@ void updateParticles(Game &g, const Player &eye) {
     if (first || it->second == p.serial)
       continue;
     it->second = p.serial;
-    if (p.fx == Cue::Break)
+    if (p.fx == Cue::RifleImpact) {
+      auto [x, y, z] = p.impact;
+      Point center{x + .5, y + .5, z + .5};
+      particles.push_back({center, {}, 0, .12f, .3f, 0xffdb88, 0, true});
+      for (int i = 0; i < 14; ++i)
+        particles.push_back({center,
+                             {random(-3, 3), random(-2, 3), random(-3, 3)},
+                             0, random(.16, .32), random(.04, .09),
+                             i % 2 ? 0xff963a : 0xffefb5, 5, true});
+      debris(p.impact, 0x957460, 7);
+    } else if (p.fx == Cue::Break)
       debris(p.impact, rng() % 2 ? 0x7d7a73 : 0x6e4d34, 14);
     else if (p.fx == Cue::Wood)
       debris(p.impact, 0x9a6b3f, 10);
@@ -99,7 +109,7 @@ void updateParticles(Game &g, const Player &eye) {
   }
 
   // Ambient specks around the camera: pollen by day, fireflies at night.
-  bool night = cos(g.clock * 6.283185307 / dayTicks) < -.2;
+  bool night = cos(g.w.sunTime(g.clock) * 6.283185307 / dayTicks) < -.2;
   if (random(0, 1) < dt * (night ? 3 : 5)) {
     Point at{eye.x + random(-12, 12), eye.y + random(.5, 4),
              eye.z + random(-12, 12)};

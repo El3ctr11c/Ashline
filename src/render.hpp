@@ -15,6 +15,7 @@
 //    creatures.cpp     deer and birds
 //    sky.cpp           sky dome, sun, moon, clouds, fog colour
 #include "game.hpp"
+#include "hotbar.hpp"
 
 struct Frontend;
 
@@ -22,9 +23,12 @@ struct Frontend;
 struct ViewOptions {
   bool help = false;        // the controls panel (H)
   bool minimap = false;     // the map in the corner (O)
-  bool thirdPerson = false; // camera behind the player (F7)
-  int menu = 0;             // 0, or the machine selected in the open inventory
+  CameraView camera = CameraView::FirstPerson; // F7
+  int menu = 0; // highlighted item, or 0 when closed
   Tool tool = Tool::None; // what the player holds (changes HUD and view model)
+  Hotbar bar;
+  InventoryDrag drag;
+  bool atBench = false;
   bool titleView = false; // the title screen backdrop: no HUD, no view model
 };
 
@@ -32,13 +36,6 @@ struct ViewOptions {
 // if not null, is a menu drawn instead of the HUD.
 void draw(Game &g, std::string id, int width, int height,
           const ViewOptions &view, const Frontend *panel);
-
-// Everything the player can build, in the inventory's tabs (hud.cpp).
-struct BuildPage {
-  const char *name;
-  std::vector<int> items; // block ids
-};
-const std::vector<BuildPage> &buildCatalog();
 
 // F3: reduce rain and lightning effects.
 void setWeather(bool low);

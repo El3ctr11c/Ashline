@@ -28,7 +28,7 @@ void World::checkSupport(Cell removed) {
           }
           if (checked.insert(q).second)
             island.push_back(q);
-        } else if (j == 2 && (isNatural(b) || b == Log || isMachine(b))) {
+        } else if (j == 2 && (isNatural(b) || b == Log || b == Redwood || isMachine(b))) {
           supported = true;
           break;
         }

@@ -8,6 +8,9 @@
 using namespace std;
 
 static string machineInfo(const Machine &m) {
+  if (m.type == Forge)
+    return "FORGE / ORE " + to_string(m.input) + " / HEAT " +
+           to_string(m.charge) + " / OUT " + to_string(m.stock);
   string s = blockNames[m.type];
   s += m.active == 0 ? " / OFF" : m.active == 1 ? " / RUN" : " / GRID";
   if ((m.type >= Door && m.type <= Bench) || m.type == Campfire)
@@ -96,7 +99,7 @@ static void wirePanel(World &w, const Player &p, int cx, int cy, int height,
                       Cell hit, bool found) {
   constexpr int black = 0x0c191d, cyan = 0x60e2ec, gold = 0xffb655,
                 white = 0xfff4de;
-  int y = height - 105;
+  int y = height - 208;
   rect(cx - 308, y, 616, 88, black, .96);
   bool pending = p.lead[1] >= 0;
   label(cx - 290, y + 11,
@@ -104,7 +107,8 @@ static void wirePanel(World &w, const Player &p, int cx, int cy, int height,
                 : "1  CLICK SOURCE   /   CYAN OUT",
         pending ? gold : cyan);
   label(cx - 290, y + 36,
-        pending ? "RMB CANCEL   /   L EXIT" : "RMB REMOVE INPUT   /   L EXIT",
+        pending ? "RMB CANCEL   /   CHANGE SLOT TO EXIT"
+                : "RMB REMOVE INPUT   /   CHANGE SLOT TO EXIT",
         white);
   static const char *notes[] = {"E SWITCH   Q GATE   /   SIGNAL ONLY",
                                 "AIM AT A DEVICE WITHIN 9 BLOCKS",
@@ -139,17 +143,6 @@ static void wirePanel(World &w, const Player &p, int cx, int cy, int height,
   }
 }
 
-const vector<BuildPage> &buildCatalog() {
-  static const vector<BuildPage> pages{
-      {"BUILD",
-       {Cobble, StoneBrick, Timber, Thatch, Plaster, Ramp, Slab, Door, Window}},
-      {"CAMP", {Campfire, Bench, Crate, Pipe, Tank}},
-      {"FACTORY",
-       {Generator, Cable, Battery, Drill, Furnace, Belt, Press, Shipyard}},
-      {"POWER", {Solar, Wind, Switch, Logic, Sequencer, Lamp}}};
-  return pages;
-}
-
 // A small coloured square standing for block `b`.
 static int swatch(int b) {
   if (b == Ingot)
@@ -179,131 +172,6 @@ static int swatch(int b) {
     return 0x83603a;
   default:
     return 0x6f6d68;
-  }
-}
-
-// The inventory: what you carry on the left, what you can build on the
-// right (one tab at a time), and details of the highlighted entry below.
-static void inventory(const Player &p, int selected, int width, int height) {
-  const int ink = 0x0d1719, dim = 0x7d908d, cream = 0xf6efd9, gold = 0xffb64e,
-            green = 0x89d6ab;
-  rect(0, 0, width, height, 0x050b0d, .55);
-  float scale = min({1.f, width / 860.f, height / 470.f});
-  glPushMatrix();
-  glTranslatef(width / 2.f - 410 * scale, height / 2.f - 210 * scale, 0);
-  glScalef(scale, scale, 1);
-  rect(0, 0, 820, 420, ink, .97);
-  rect(0, 0, 820, 4, gold);
-  label(24, 22, "INVENTORY", cream, 3);
-  label(690, 26, "I  CLOSE", dim);
-
-  // Carried items: only the ones we have, four to a row.
-  label(24, 74, "PACK", gold);
-  int n = 0;
-  for (int b = 1; b < Count; b++) {
-    if (!p.bag[b])
-      continue;
-    int x = 24 + (n % 2) * 128, y = 98 + (n / 2) * 40;
-    rect(x, y, 30, 30, swatch(b));
-    label(x + 36, y + 2, to_string(p.bag[b]), cream);
-    label(x + 36, y + 17, string(blockNames[b]).substr(0, 7), dim);
-    n++;
-  }
-  if (!n)
-    label(24, 100, "EMPTY", dim);
-  label(24, 368,
-        "FOOD " + to_string(p.berries + p.meat + p.meals) + "   WATER " +
-            to_string(p.flask) + "/3",
-        green);
-
-  // Build tabs.
-  auto &pages = buildCatalog();
-  int page = 0;
-  for (int i = 0; i < int(pages.size()); i++)
-    if (ranges::count(pages[i].items, selected))
-      page = i;
-  rect(286, 66, 1, 320, 0x34494b);
-  for (int i = 0; i < int(pages.size()); i++) {
-    int x = 308 + i * 124;
-    if (i == page)
-      rect(x - 8, 68, 112, 24, 0x34423d);
-    label(x, 74, pages[i].name, i == page ? gold : dim);
-  }
-  auto &items = pages[page].items;
-  for (int i = 0; i < int(items.size()); i++) {
-    int b = items[i], y = 106 + 26 * i;
-    bool can = p.creative || p.affordable(b) || p.bag[b] > 0;
-    if (b == selected) {
-      rect(300, y - 6, 500, 24, 0x34423d);
-      rect(300, y - 6, 3, 24, gold);
-    }
-    rect(312, y - 1, 13, 13, swatch(b));
-    label(336, y, blockNames[b], b == selected ? gold : can ? cream : dim);
-    label(540, y, p.bag[b] ? "HAVE " + to_string(p.bag[b]) : cost(b),
-          can ? green : dim);
-  }
-  label(308, 346, recipes[selected - Generator].description, gold);
-  label(308, 372, "ARROWS CHOOSE   ENTER HOLD   RMB PLACE", cream);
-  glPopMatrix();
-}
-
-// --- Status icons
-// ------------------------------------------------------------- Little
-// pixel-art pictures, one string per row: '#' is the main colour,
-// '+' a highlight, 'b' bone, '.' empty. Each pixel is drawn 3x3.
-const char *heartIcon[] = {".##.##.", "#+#####", "#######",
-                           ".#####.", "..###..", "...#..."};
-const char *foodIcon[] = {"...###.", "..#+###", "..#####", "..####.",
-                          ".b###..", "b.b....", ".b....."};
-const char *waterIcon[] = {"...#...", "..###..", "..#+#..", ".##+##.",
-                           ".#####.", ".#####.", "..###.."};
-constexpr int IconPixel = 3, IconSize = 7 * IconPixel;
-
-// Draw one icon at (x, y), filled `fill` of the way (0, .5 or 1) from the
-// left; the rest is drawn in `empty`. A dark outline goes round it all.
-template <size_t Rows>
-static void icon(const char *(&rows)[Rows], int x, int y, double fill, int full,
-                 int empty) {
-  for (int pass : {0, 1}) // 0: outline, 1: colour
-    for (size_t r = 0; r < Rows; r++)
-      for (int c = 0; rows[r][c]; c++) {
-        char ch = rows[r][c];
-        if (ch == '.')
-          continue;
-        int px = x + c * IconPixel, py = y + r * IconPixel;
-        if (pass == 0) {
-          rect(px - 1, py - 1, IconPixel + 2, IconPixel + 2, 0x0b0f10, .85);
-          continue;
-        }
-        bool lit = c < fill * 7 + .01;
-        int tint = !lit ? empty : ch == 'b' ? 0xeee3cf : full;
-        if (ch == '+' && lit)
-          tint = 0xffffff;
-        rect(px, py, IconPixel, IconPixel, tint);
-      }
-}
-
-// A row of ten icons for a 0..100 stat: each icon is 10 points. Rows on
-// the right of the hotbar fill from right to left, as in Minecraft.
-template <size_t Rows>
-static void statRow(const char *(&rows)[Rows], int x, int y, double value,
-                    int full, int empty, bool fromRight, double shake) {
-  for (int i = 0; i < 10; i++) {
-    double left = value - i * 10, fill = left >= 9.5 ? 1 : left >= 4.5 ? .5 : 0;
-    int slot = fromRight ? 9 - i : i;
-    // Low stats shake, so they catch your eye.
-    int dy = shake > 0 ? int(round(2 * sin(shake * 13 + i * 1.7))) : 0;
-    if (fromRight && fill == .5) { // a half icon is filled on its right
-      icon(rows, x + slot * (IconSize + 3), y + dy, 1, empty, empty);
-      for (size_t r = 0; r < Rows; r++)
-        for (int c = 4; rows[r][c]; c++)
-          if (rows[r][c] != '.')
-            rect(x + slot * (IconSize + 3) + c * IconPixel,
-                 y + dy + r * IconPixel, IconPixel, IconPixel,
-                 rows[r][c] == 'b' ? 0xeee3cf : full);
-      continue;
-    }
-    icon(rows, x + slot * (IconSize + 3), y + dy, fill, full, empty);
   }
 }
 
@@ -348,6 +216,278 @@ static void shadowed(int x, int y, const string &text, int c, int s = 2) {
   label(x, y, text, c, s);
 }
 
+// Icons share the block textures and the colours of the held tools.
+static void itemIcon(const Player &p, int id, int x, int y) {
+  int n = quantity(p, id);
+  if (id == Bench) {
+    for (int side : {-1, 1})
+      rect(x + side * 14 - 3, y - 3, 6, 20, 0x9c6437);
+    rect(x - 20, y - 8, 40, 8, 0xdfa15c);
+    rect(x - 13, y - 12, 15, 6, 0x75b5ce);
+    rect(x + 6, y - 16, 9, 8, 0xb6bec1);
+    return;
+  }
+  if (id == Forge || id == Furnace) {
+    int stone = id == Forge ? 0x9b765b : 0x769094;
+    rect(x - 19, y - 9, 38, 26, stone);
+    rect(x - 14, y - 15, 28, 7, stone);
+    rect(x - 9, y - 20, 18, 6, 0x675951);
+    rect(x - 11, y - 5, 22, 19, 0x3c2b26);
+    rect(x - 8, y + 5, 16, 7, 0xfc702d);
+    rect(x - 3, y, 6, 11, 0xffc041);
+    if (id == Furnace)
+      rect(x - 19, y - 11, 38, 4, 0x7ae2d6);
+    return;
+  }
+  if (id > 0) {
+    blockIcon(id, x, y, 21, n == 0 && !p.affordable(id) ? .4f : 1.f);
+    if (!blockTexture(id)) {
+      string tag = string(itemName(id)).substr(0, 3);
+      shadowed(x - 10, y - 4, tag, 0xfff4d8, 1);
+    }
+    return;
+  }
+  Tool tool = toolFor(id);
+  glPushMatrix();
+  glTranslated(x, y, 0);
+  int steel = 0xc9dedd, brown = 0x99542f, gold = 0xffb64e;
+  if (tool == Tool::Sword) {
+    glRotated(45, 0, 0, 1);
+    rect(-3, 10, 6, 14, brown);
+    rect(-5, -21, 10, 31, steel);
+    rect(-5, -21, 4, 31, 0xfaffef);
+    rect(-3, -26, 6, 6, steel);
+    rect(-13, 7, 26, 5, gold);
+    rect(-5, 22, 10, 5, gold);
+  } else if (tool == Tool::Spear || tool == Tool::Knife ||
+             tool == Tool::Rifle) {
+    glRotated(45, 0, 0, 1);
+    if (tool == Tool::Rifle) {
+      rect(-4, -24, 5, 28, 0x889599);
+      rect(-6, -7, 11, 20, brown);
+      rect(-7, 10, 15, 14, 0x79432c);
+      rect(-6, -6, 11, 4, gold);
+      rect(4, 1, 5, 6, 0x4e5e60);
+    } else if (tool == Tool::Knife) {
+      rect(-4, 4, 8, 17, brown);
+      rect(-6, -15, 12, 18, steel);
+      rect(-6, -21, 6, 6, steel);
+      rect(-6, -15, 4, 18, 0xf7f8e9);
+      rect(-10, 2, 20, 4, gold);
+    } else {
+      rect(-3, -14, 6, 40, brown);
+      rect(-4, -10, 8, 6, gold);
+      for (int i = 0; i < 4; i++)
+        rect(-2 - i * 2, -26 + i * 4, 4 + i * 4, 4, steel);
+      rect(-7, -11, 14, 3, 0xbf482a);
+    }
+  } else if (tool == Tool::Wiring || tool == Tool::Flask ||
+             tool == Tool::PumpPlan) {
+    rect(-10, -10, 20, 27, 0x458392);
+    rect(-10, -6, 20, 5, 0x89dfd3);
+    rect(-6, -16, 12, 6, steel);
+    if (tool == Tool::Wiring)
+      for (int dx : {-7, 3})
+        rect(dx, -22, 4, 12, gold);
+    if (tool == Tool::PumpPlan)
+      rect(-16, -20, 34, 6, brown);
+  } else if (tool == Tool::Berries || tool == Tool::Seeds ||
+             tool == Tool::Meat || tool == Tool::Meal) {
+    int tint = tool == Tool::Seeds  ? 0x9fcb70
+               : tool == Tool::Meal ? gold
+                                    : 0xe56348;
+    rect(-15, -5, 30, 16, tint);
+    rect(-10, -10, 20, 26, tint);
+    rect(-8, -6, 8, 5, 0xffcb88);
+    if (tool == Tool::Berries || tool == Tool::Seeds)
+      rect(0, -16, 12, 6, 0x72a958);
+    else
+      rect(-14, 10, 28, 5, 0x8a4730);
+  } else {
+    int tint = tool == Tool::Pulse || tool == Tool::CometRocket ? 0x64f4ff
+               : tool == Tool::Nova                             ? 0xcb95ff
+                                                                : 0xff9944;
+    if (tool == Tool::BlastOrb) {
+      rect(-15, -10, 30, 20, tint);
+      rect(-10, -15, 20, 30, tint);
+      rect(-8, -9, 8, 8, 0xffefae);
+    } else {
+      glRotated(45, 0, 0, 1);
+      rect(-9, -16, 18, 32, 0x687375);
+      rect(-7, -19, 14, 7, tint);
+      int bands = tool == Tool::Nova ? 3 : tool == Tool::Pulse ? 2 : 1;
+      for (int i = 0; i < bands; i++)
+        rect(-9, -7 + i * 6, 18, 3, tint);
+      if (bands == 1)
+        rect(-12, 9, 24, 6, steel);
+    }
+  }
+  glPopMatrix();
+}
+
+static void slotBox(const Player &p, const Hotbar &bar, int i, int x, int y,
+                    int size) {
+  bool active = i == bar.active;
+  rect(x, y, size, size, active ? 0xffb64e : 0x50605b, .95);
+  int edge = active ? 3 : 1;
+  rect(x + edge, y + edge, size - 2 * edge, size - 2 * edge,
+       active ? 0x34382e : 0x111b1d, .98);
+  int id = bar.slots[i], n = quantity(p, id);
+  if (id)
+    itemIcon(p, id, x + size / 2, y + size / 2);
+  if (benchTool(id) && !p.hasTool(toolFor(id)))
+    rect(x + edge, y + edge, size - 2 * edge, size - 2 * edge, 0x101719, .55);
+  shadowed(x + 6, y + 6, to_string((i + 1) % 10), active ? 0xffc86b : 0xb1c2bb,
+           1);
+  if (n >= 0) {
+    auto text = to_string(n);
+    int scale = text.size() > 4 ? 1 : 2;
+    shadowed(x + size - 5 - int(text.size()) * 6 * scale,
+             y + size - 5 - 7 * scale, text, n ? 0xfff4d8 : 0x92978b, scale);
+  }
+}
+
+static void hotbar(const Player &p, const Hotbar &bar, int width, int height) {
+  glPushMatrix();
+  float scale = min(1.f, width / 680.f);
+  glTranslatef(width * .5f - 320 * scale, height - 92, 0);
+  glScalef(scale, scale, 1);
+  // Three continuous meters aligned with the ten slots.
+  auto meter = [](int x, double value, int tint) {
+    rect(x - 1, -18, 207, 10, 0x0a1113, .94);
+    rect(x, -17, 205, 8, 0x303a39);
+    rect(x, -17, round(205 * clamp(value, 0., 100.) / 100), 8, tint);
+  };
+  meter(1, p.health, 0xf05c52);
+  meter(217, p.food, 0xf2af48);
+  meter(433, p.water, 0x52bffa);
+  for (int i = 0; i < 10; i++)
+    slotBox(p, bar, i, i * 64 + 1, 0, 61);
+  glPopMatrix();
+}
+
+static void inventory(const Player &p, const Hotbar &bar,
+                      const InventoryDrag &drag, bool atBench, int selected,
+                      int width, int height) {
+  InventoryLayout ui(width, height);
+  constexpr int gold = 0xffb64e, cream = 0xf6efd9, dim = 0xa1b3ad,
+                mint = 0x89d6ab;
+  rect(0, 0, width, height, 0x050b0d, .66);
+  glPushMatrix();
+  glTranslatef(ui.x, ui.y, 0);
+  glScalef(ui.scale, ui.scale, 1);
+  rect(0, 0, ui.width, ui.height, 0x0d1719, .98);
+  rect(0, 0, ui.width, 4, gold);
+  label(24, 22, atBench ? "CRAFTING BENCH" : "INVENTORY", cream, 3);
+  label(475, 28, "Q / E  TABS     ESC  CLOSE", dim);
+  auto &pages = catalog(p.creative);
+  int page = pageFor(selected, p.creative);
+  if (page < 0)
+    page = 0;
+  for (int i = 0; i < int(pages.size()); i++) {
+    int x = ui.left + i * ui.tabWidth;
+    rect(x, ui.tabs, ui.tabWidth - 4, 32, i == page ? 0x34463e : 0x18292b);
+    string title = pages[i].name;
+    label(x + ui.tabWidth / 2 - 6 * int(title.size()) - 2, ui.tabs + 9, title,
+          i == page ? gold : dim);
+  }
+  bool dragging = drag.moving && drag.id;
+  if (dragging && drag.source >= 0 && drag.overPack)
+    rect(ui.left - 3, ui.grid - 3, ui.columns * ui.cellWidth, 2 * ui.cellHeight,
+         mint);
+  auto &ids = pages[page].items;
+  for (int i = 0; i < ui.columns * 2; i++) {
+    int x = ui.left + i % ui.columns * ui.cellWidth,
+        y = ui.grid + i / ui.columns * ui.cellHeight;
+    bool focus = i < int(ids.size()) && ids[i] == selected;
+    rect(x, y, 126, 82, focus ? gold : 0x253638);
+    rect(x + 2, y + 2, 122, 78, focus ? 0x35423b : 0x142225);
+    if (i >= int(ids.size()))
+      continue;
+    int id = ids[i], n = quantity(p, id);
+    itemIcon(p, id, x + 63, y + 33);
+    string title = itemName(id);
+    int scale = title.size() > 9 ? 1 : 2;
+    label(x + 63 - int(title.size()) * 3 * scale, y + 65 - 3 * scale, title,
+          focus ? gold : cream, scale);
+    if (benchTool(id) && !p.creative)
+      label(x + 7, y + 8,
+            p.hasTool(toolFor(id)) ? "OWNED"
+            : p.affordable(id)     ? "READY"
+                                   : "LOCKED",
+            p.hasTool(toolFor(id)) ? mint
+            : p.affordable(id)     ? gold
+                                   : dim,
+            1);
+    else if (n >= 0)
+      label(x + 7, y + 8, to_string(n), n ? mint : dim, 1);
+    auto pos = ranges::find(bar.slots, id);
+    if (pos != bar.slots.end()) {
+      rect(x + 101, y + 4, 21, 18, 0x394744);
+      label(x + 109, y + 9, to_string((pos - bar.slots.begin() + 1) % 10), gold,
+            1);
+    }
+  }
+  string info = itemName(selected);
+  if (hasRecipe(selected)) {
+    const auto &r = recipeFor(selected);
+    if (atBench) {
+      auto ingredient = [&](int b, int need) {
+        return string(b == IronOre ? "IRON ORE" : blockNames[b]) + " " +
+               to_string(p.bag[b]) + "/" + to_string(need);
+      };
+      info += "   " + ingredient(r.firstItem, r.firstCount);
+      if (r.secondCount)
+        info += "   " + ingredient(r.secondItem, r.secondCount);
+      bool owned = benchTool(selected) && p.hasTool(toolFor(selected));
+      bool ready = !owned && p.affordable(selected);
+      string text = owned   ? "OWNED"
+                    : ready ? "CRAFT  /  ENTER"
+                            : "NEED MATERIALS";
+      rect(ui.craftX, ui.craftY, ui.craftW, ui.craftH, ready ? gold : 0x34463e);
+      label(ui.craftX + ui.craftW / 2 - int(text.size()) * 6, ui.craftY + 13,
+            text, ready ? 0x111b1d : cream);
+    } else if (benchTool(selected) && p.hasTool(toolFor(selected)))
+      info += "   /   AVAILABLE";
+    else {
+      info += "   /   " + cost(selected);
+      if (!p.creative && (benchTool(selected) || selected == Forge))
+        info += "   /   AT BENCH";
+    }
+  } else if (selected == item(Tool::Meat))
+    info += "   /   LMB COOK";
+  else if (selected == item(Tool::PumpPlan))
+    info += "   /   4 ROCK + 2 IRON";
+  else if (selected > 0)
+    info += "   /   " + to_string(p.bag[selected]) + " IN PACK";
+  label(24, 296, info, gold);
+  if (hasRecipe(selected))
+    label(24, 318, recipeFor(selected).description, dim, 1);
+  label(24, 337, "HOTBAR", cream);
+  label(180, 337,
+        dragging && drag.source >= 0
+            ? "DROP ABOVE TO REMOVE   /   DROP ON SLOT TO SWAP"
+            : "DRAG TO A SLOT   /   PRESS 1-9 OR 0",
+        mint);
+  for (int i = 0; i < 10; i++) {
+    int x = ui.left + i * ui.slotWidth;
+    if (dragging && drag.target == i)
+      rect(x - 2, ui.bar - 2, 78, 78, mint);
+    slotBox(p, bar, i, x, ui.bar, 74);
+    if (dragging && drag.source == i)
+      rect(x, ui.bar, 74, 74, 0x0d1719, .72);
+  }
+  label(24, 457,
+        "DRAG BACK TO THE PACK TO CLEAR A SLOT     ARROWS SELECT     CLICK "
+        "ITEM THEN SLOT",
+        dim, 1);
+  if (dragging) {
+    rect(drag.x - 25, drag.y - 25, 50, 50, 0x0d1719, .88);
+    itemIcon(p, drag.id, drag.x, drag.y);
+  }
+  glPopMatrix();
+}
+
 void drawHud(const HudView &v) {
   // Unpack the view so the code below can use short local names.
   Game &g = v.g;
@@ -362,6 +502,16 @@ void drawHud(const HudView &v) {
   const Cell hit = v.hit;
   int cx = width / 2, cy = height / 2, ink = 0x111b1d, cream = 0xfff4d8,
       gold = 0xffb64e;
+  if (menu) {
+    inventory(p, v.bar, v.drag, v.atBench, menu, width, height);
+    return;
+  }
+  if (v.front) {
+    if (v.cameraBlocked)
+      shadowed(cx - 168, cy, "STEP BACK OR PRESS F7 TO EXIT", cream);
+    hotbar(p, v.bar, width, height);
+    return;
+  }
   if (p.helm >= 0) {
     auto &s = w.ships[p.helm];
     // Project the simulated terrain selection through either camera.
@@ -419,8 +569,6 @@ void drawHud(const HudView &v) {
                     ? "    RECHARGE " + to_string((w.dropDelay + 59) / 60)
                     : "    F6 DROP";
     label(34, height - 26, status, gold);
-    if (menu)
-      inventory(p, menu, width, height);
     return;
   }
   int dock = p.nearbyShip(w);
@@ -434,7 +582,8 @@ void drawHud(const HudView &v) {
               to_string(dock + 1),
           gold);
   }
-  if (tool == Tool::Wiring) {
+  if (tool == Tool::Wiring && p.hasTool(tool) &&
+      !(found && w.get(hit) == Bench)) {
     rect(20, 20, 236, 160, ink, 1);
     label(36, 35, "WIRING", cream, 3);
     label(36, 73, "OUT   CYAN", 0x60e2ec);
@@ -444,20 +593,22 @@ void drawHud(const HudView &v) {
     rect(cx - 1, cy - 10, 2, 20, cream);
     deviceTags(w, p, cx, cy);
     wirePanel(w, p, cx, cy, height, hit, found);
+    hotbar(p, v.bar, width, height);
     return;
   }
   // Top left: where and when. Everything else is at the bottom, or in
   // the H field guide.
   const int compact = height < 550;
   {
-    int min = (720 + g.clock / 50) % 1440;
+    int min = (720 + w.sunTime(g.clock) / 50) % 1440;
     auto num = [](int v) { return (v < 10 ? "0" : "") + to_string(v); };
     auto [x, y, z] = p.feet();
     rect(20, 20, 220, 74, ink, .8);
     rect(20, 20, 4, 74, gold);
     label(34, 29,
           num(min / 60) + "." + num(min % 60) + "  " +
-              (snow && rain > .06 ? "SNOW" : weatherName(g.clock)),
+              (snow && rain > .06 ? "SNOW"
+                                  : weatherName(g.clock, w.isNight(g.clock))),
           cream);
     label(34, 52, region, 0xa6efd8);
     label(34, 75,
@@ -466,39 +617,7 @@ void drawHud(const HudView &v) {
           p.creative ? 0x76eaca : 0x9aa7a2, 1);
   }
 
-  // Bottom: hearts (health) on the left over the hotbar, food on the
-  // right with water above it, and a stamina bar while it is not full.
-  const int barLeft = cx - 252, barRight = cx + 249, barTop = height - 92;
-  const int rowWidth = 10 * IconSize + 9 * 3;
-  double shake = g.clock / 60.;
-  statRow(heartIcon, barLeft, barTop - 30, p.health, 0xe8402f, 0x3a2423, false,
-          p.health < 25 ? shake : 0);
-  statRow(foodIcon, barRight - rowWidth, barTop - 30, p.food, 0xb8743a,
-          0x3a3026, true, p.food < 20 ? shake : 0);
-  statRow(waterIcon, barRight - rowWidth, barTop - 56, p.water, 0x4fb4e8,
-          0x243238, true, p.water < 20 ? shake : 0);
-  if (p.energy < 99.5) {
-    rect(barLeft, barTop - 6, 501, 4, 0x1c2526, .9);
-    rect(barLeft, barTop - 6, 501 * clamp(p.energy, 0., 100.) / 100, 4,
-         p.energy < 15 ? 0xff7a4a : 0x9ad36e);
-  }
-  // Supplies beside the hotbar.
-  {
-    int l = barRight + 14, t = barTop + 4;
-    vector<pair<string, int>> supplies{
-        {"F BERRY " + to_string(p.berries), 0xff9773},
-        {"R FLASK " + to_string(p.flask) + "/3", 0x82def0},
-        {"G SEEDS " + to_string(p.seeds), 0xc7dd85}};
-    if (p.meat)
-      supplies.push_back({"Y COOK " + to_string(p.meat) + " MEAT", gold});
-    if (p.meals)
-      supplies.push_back({"U EAT " + to_string(p.meals) + " MEAL", gold});
-    rect(l - 6, t - 6, 140, 4 + 21 * supplies.size() - 1, ink, .8);
-    for (auto &[text, tint] : supplies) {
-      label(l, t, text, tint);
-      t += 21;
-    }
-  }
+  const int barTop = height - 92;
   int strip = barTop - 64;
   string warning = p.notice       ? "RESPAWNED / HALF SUPPLIES LOST"
                    : p.water < 20 ? "LOW WATER / FIND BLUE PUMP"
@@ -513,7 +632,18 @@ void drawHud(const HudView &v) {
   rect(cx - 9, cy - 1, 18, 2, cream);
   rect(cx - 1, cy - 9, 2, 18, cream);
   Animal animal;
-  if (tool == Tool::Knife && p.findAnimal(w, 3, animal)) {
+  if (p.hasTool(tool) &&
+      (tool == Tool::Rifle || tool == Tool::Spear || tool == Tool::Sword) &&
+      p.findAnimal(w,
+                   tool == Tool::Spear   ? SpearRange
+                   : tool == Tool::Sword ? 3.5
+                                         : RifleRange,
+                   animal)) {
+    rect(cx - 138, cy + 22, 276, 28, ink, .92);
+    label(cx - 124, cy + 29, animal.dead ? "KNIFE TO HARVEST" : "LMB HUNT",
+          cream);
+  } else if (tool == Tool::Knife && p.hasTool(tool) &&
+             p.findAnimal(w, 3, animal)) {
     rect(cx - 138, cy + 22, 276, 28, ink, .92);
     label(cx - 124, cy + 29, animal.dead ? "LMB HARVEST MEAT" : "LMB HUNT",
           cream);
@@ -531,23 +661,29 @@ void drawHud(const HudView &v) {
                          : "G  PLANT / P  PUMP";
     if (isMachine(type)) {
       n = machineInfo(w.machines.at(hit));
-      string hints = type == Door        ? "E OPEN/CLOSE Q ROTATE"
-                     : type == Window    ? "Q ROTATE"
-                     : type == Bench     ? "E REST  Q ROTATE"
-                     : type == Switch    ? "E TOGGLE"
-                     : type == Logic     ? "Q CHANGE GATE"
-                     : type == Sequencer ? "Q STEP  E TOGGLE BIT"
-                     : type == Tank      ? "E REFILL"
-                     : type == Ramp      ? "Q ROTATE"
-                     : type == Campfire  ? "E ADD FUEL  Y COOK"
-                     : type == Shipyard  ? "E LOAD PLATE"
-                     : type >= Solar     ? "LMB DISMANTLE"
-                     : type == Belt      ? "Q TURN  T TAKE"
-                     : type == Generator ? "E ADD LOG  T TAKE"
-                     : type == Crate     ? "E LOAD SELECTED  T TAKE"
-                     : type == Press     ? "E LOAD INGOT  T TAKE"
-                     : type == Furnace   ? "E LOAD ORE  T TAKE"
-                                         : "T TAKE  LMB DISMANTLE";
+      string hints =
+          type == Door     ? "E OPEN/CLOSE Q ROTATE"
+          : type == Window ? "Q ROTATE"
+          : type == Bench
+              ? (p.creative ? "E REST  Q ROTATE" : "E CRAFT AND REST  Q ROTATE")
+          : type == Forge
+              ? (w.machines.at(hit).stock || w.machines.at(hit).input
+                     ? "E LOAD IRON / LOG / COAL   T TAKE"
+                     : "E LOAD IRON / LOG / COAL   Q UPGRADE 2 INGOTS")
+          : type == Switch    ? "E TOGGLE"
+          : type == Logic     ? "Q CHANGE GATE"
+          : type == Sequencer ? "Q STEP  E TOGGLE BIT"
+          : type == Tank      ? "E REFILL"
+          : type == Ramp      ? "Q ROTATE"
+          : type == Campfire  ? "E ADD FUEL  Y COOK"
+          : type == Shipyard  ? "E LOAD PLATE"
+          : type >= Solar     ? "LMB DISMANTLE"
+          : type == Belt      ? "Q TURN  T TAKE"
+          : type == Generator ? "E ADD LOG  T TAKE"
+          : type == Crate     ? "E LOAD SELECTED  T TAKE"
+          : type == Press     ? "E LOAD INGOT  T TAKE"
+          : type == Furnace   ? "E LOAD ORE  T TAKE"
+                              : "T TAKE  LMB DISMANTLE";
       rect(cx - 160, cy + 49, 320, 27, ink, .9);
       label(cx - int(hints.size()) * 6, cy + 55, hints, gold);
       const auto &device = w.machines.at(hit);
@@ -583,62 +719,42 @@ void drawHud(const HudView &v) {
     rect(cx - half - 9, cy + 22, half * 2 + 18, 26, ink, .85);
     label(cx - half, cy + 28, n, cream);
   }
-  for (int i = 1; i <= 7; i++) {
-    int b = i == 7 ? Sand : i;
-    int l = cx - 252 + (i - 1) * 72, t = height - 92;
-    bool active = p.in.slot == b;
-    rect(l, t, 69, 70, ink, .85);
-    if (active) { // a bright frame round the selected slot
-      rect(l - 2, t - 2, 73, 3, gold);
-      rect(l - 2, t + 69, 73, 3, gold);
-      rect(l - 2, t, 3, 70, gold);
-      rect(l + 68, t, 3, 70, gold);
-    }
-    // Just the picture and how many: empty slots are dimmed, no number.
-    int have = p.creative ? 1 : p.bag[b];
-    blockIcon(b, l + 34.5f, t + 33, 21, have ? 1 : .35f);
-    if (!p.creative && have) {
-      string n = to_string(have);
-      shadowed(l + 64 - 12 * int(n.size()), t + 50, n, cream);
-    }
-  }
+  hotbar(p, v.bar, width, height);
   // When you pick another slot, its name shows above the hotbar for a
   // moment and then goes away.
   {
     static int shownSlot = -1;
     static Uint64 changedAt = 0;
     Uint64 now = SDL_GetTicks();
-    if (p.in.slot != shownSlot) {
-      shownSlot = p.in.slot;
+    if (v.bar.selected() != shownSlot) {
+      shownSlot = v.bar.selected();
       changedAt = now;
     }
-    if (now - changedAt < 1500 && tool == Tool::None && p.in.slot > 0 &&
-        p.in.slot < Count) {
-      string n = blockNames[p.in.slot];
+    if (shownSlot && now - changedAt < 1500 && warning.empty() &&
+        (!hasRecipe(shownSlot) || (benchTool(shownSlot) && p.hasTool(tool)))) {
+      string n = itemName(shownSlot);
       int half = 6 * n.size();
       rect(cx - half - 8, barTop - 92, 2 * half + 16, 24, ink, .75);
       label(cx - half, barTop - 87, n, cream);
     }
   }
-  if (tool != Tool::None) {
-    rect(cx - 155, strip - 36, 310, 28, ink, .91);
-    label(cx - 139, strip - 29,
-          tool == Tool::Knife         ? "FIELD KNIFE / 1-7 EXIT"
-          : tool == Tool::CometRocket ? "COMET ROCKET"
-          : tool == Tool::EmberRocket ? "EMBER ROCKET"
-          : tool == Tool::Pulse       ? "PULSE / 1-7 UNEQUIP"
-          : tool == Tool::Nova        ? "NOVA / 1-7 UNEQUIP"
-                                      : "BLAST ORB / 1-7 UNEQUIP",
-          gold);
-  } else if (isMachine(p.in.slot) || p.in.slot >= Ingot) {
+  if ((!p.hasTool(tool) || (tool == Tool::None && p.in.slot == Forge &&
+                            !p.creative && !p.bag[Forge])) &&
+      warning.empty()) {
+    string hint =
+        string(itemName(v.bar.selected())) + " / CRAFT AT BENCH IN CAMP";
+    int half = 6 * hint.size();
+    rect(cx - half - 10, strip - 35, 2 * half + 20, 28, ink, .95);
+    label(cx - half, strip - 28, hint, gold);
+  } else if (tool == Tool::None && hasRecipe(p.in.slot) && warning.empty()) {
     string n = blockNames[p.in.slot];
-    if (isMachine(p.in.slot) && p.creative)
+    if (p.creative)
       n += " / RMB BUILD FREE";
-    else if (isMachine(p.in.slot))
+    else if (!p.bag[p.in.slot])
       n += (p.affordable(p.in.slot) ? " / RMB BUILD / " : " / NEED / ") +
            cost(p.in.slot);
     else
-      n += " / " + to_string(p.bag[p.in.slot]) + " / E STORE";
+      n += " / " + to_string(p.bag[p.in.slot]) + " / RMB BUILD";
     int half = 6 * n.size();
     rect(cx - half - 10, strip - 35, half * 2 + 20, 28, ink, .95);
     label(cx - half, strip - 28, n, gold);
@@ -655,14 +771,13 @@ void drawHud(const HudView &v) {
     rect(l, guideTop, 290, compact ? 166 : 279, ink, .86);
     label(l + 14, guideTop + 14, "FIELD GUIDE     H HIDE", gold);
     int t = guideTop + (compact ? 34 : 42);
-    for (auto line :
-         {"WASD MOVE  SPACE JUMP", "LMB MINE   RMB BUILD",
-          "1-7 SELECT  ESC MENU", "I INVENTORY  L WIRING", "SHIFT SPRINT",
-          "E  HARVEST OR REFILL", "G  SEED + WATER", "K KNIFE  Y COOK",
-          p.creative        ? "F2 SURVIVAL  Z X V 0"
-          : w.allowCreative ? "F2 CREATIVE  U MEAL"
-                            : "U EAT MEAL",
-          "C 1 LOG / 4 PLANK", "O MAP  F7 VIEW"}) {
+    for (auto line : {"WASD MOVE  SPACE JUMP", "LMB MINE   RMB BUILD",
+                      "1-9 AND 0 SELECT", "I INVENTORY", "SHIFT SPRINT",
+                      "E  HARVEST OR REFILL", "G GROW Y COOK", "ESC PAUSE",
+                      p.creative        ? "F2 SURVIVAL"
+                      : w.allowCreative ? "F2 CREATIVE  U MEAL"
+                                        : "U EAT MEAL",
+                      "C 1 LOG / 4 PLANK", "O MAP  F7 VIEW"}) {
       label(l + 14, t, line, cream, compact ? 1 : 2);
       t += compact ? 11 : 21;
     }
@@ -685,6 +800,4 @@ void drawHud(const HudView &v) {
     rect(cx - 142, 18, 284, 30, ink, .86);
     label(cx - 125, 26, "SPACE SURFACE / CTRL", 0x89ddf2);
   }
-  if (menu)
-    inventory(p, menu, width, height);
 }

@@ -93,29 +93,38 @@ int main(int argc, char **argv) try {
           c.output =
               "W " + to_string(g.w.seed) + " " + to_string(g.w.allowCreative) +
               " " + to_string(g.w.rivers) + " " + to_string(g.w.biomes) + " " +
-              to_string(g.w.varied) + " " + to_string(g.w.richTerrain) + "\n";
+              to_string(g.w.varied) + " " + to_string(g.w.richTerrain) + " " + to_string(g.w.groves) + "\n";
           c.output += "A " + wildlifeState(g.w) + "\n";
           for (auto &[pos, b] : g.w.edits)
             c.output += edit(pos, b);
           for (auto &[pos, m] : g.w.machines)
             c.output += "M " + machineState(pos, m) + "\n";
         } else {
-          // One tick of input: "<keys> <yaw> <pitch> <action> <slot>".
+          // One tick of input: "<keys> <yaw> <pitch> <action> <slot> [speed]".
           // Never trust a client: reject anything out of range.
           Input i;
           int action;
           if (!(s >> i.keys >> i.yaw >> i.pitch >> action >> i.slot) ||
               !(abs(i.yaw) < 1e6 && abs(i.pitch) <= 1.56) ||
               !validAction(action) || i.keys < 0 || i.keys > Move::All ||
-              i.slot < 1 || (!isMaterial(i.slot) && !isMachine(i.slot))) {
+              (action == int(Action::Craft)
+                   ? !hasRecipe(i.slot)
+                   : !isMaterial(i.slot) && !isMachine(i.slot) &&
+                         !placeableFromBag(i.slot))) {
             ok = false;
             break;
           }
+          int speed;
+          if (s >> speed)
+            i.creativeSpeed = clamp(speed, Input::minSpeed, Input::maxSpeed);
           i.action = Action(action);
           auto &old = g.people[c.id].in;
           // Keep an action the simulation hasn't consumed yet.
-          if (i.action == Action::None)
+          if (i.action == Action::None) {
             i.action = old.action;
+            if (old.action == Action::Craft)
+              i.slot = old.slot;
+          }
           old = i;
           silent[c.id] = 0;
         }

@@ -23,10 +23,10 @@ inline double rainfall(int clock) {
   return front(155, 78, 1) + front(429, 56, .52) + front(876, 98, .96);
 }
 inline bool thunderstorm(int clock) { return rainfall(clock) > .86; }
-inline const char *weatherName(int t) {
+inline const char *weatherName(int t, bool night) {
   if (thunderstorm(t))
     return "STORM";
   if (rainfall(t) > .06)
     return "RAIN";
-  return std::cos(t * 6.283185307 / 72000) < -.2 ? "NIGHT" : "CLEAR";
+  return night ? "NIGHT" : "CLEAR";
 }

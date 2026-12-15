@@ -44,6 +44,12 @@ struct Player {
   // --- Machines and wiring (factory.cpp, wiring.cpp) ----------------------
   Cell lead = noPin; // wire being dragged from this output, or noPin
   int feedback = 0;  // wiring-mode message code for the HUD
+  unsigned tools = 0; // permanent Survival unlocks, one bit per crafted tool
+  bool hasTool(Tool t) const {
+    return creative || !benchTool(item(t)) || (tools & (1u << int(t)));
+  }
+  bool facingBench(World &w) const;
+  bool craft(World &w, int id);
   bool affordable(int type) const; // can the player pay for machine `type`?
   void operateMachine(World &w, Cell p, Action action);
   void wiringAction(World &w, Action action);

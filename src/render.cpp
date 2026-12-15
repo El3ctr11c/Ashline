@@ -32,7 +32,7 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
   wasTitle = titleView;
 
   bool under = w.swimming(p.x, p.y, p.z) && p.y + 1.6 < 17;
-  Atmosphere sky(g.clock, reduced, under);
+  Atmosphere sky(g.clock, w.sunTime(g.clock), reduced, under);
   float light = sky.light;
   double rain = sky.rain;
   auto &fog = sky.fog;
@@ -67,18 +67,22 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
       eye.y++;
     pitch = atan2(p.y + 5 - eye.y, hypot(eye.x - p.x, eye.z - p.z)) - .065;
   }
-  const bool behind = view.thirdPerson && p.helm < 0 && !titleView;
-  if (behind) {
-    // Third person: back away along the view direction,
-    // up to 4 m, stopping short of anything solid so walls and hills
-    // never come between the camera and you.
+  bool external =
+      view.camera != CameraView::FirstPerson && p.helm < 0 && !titleView;
+  const bool front = external && view.camera == CameraView::Front;
+  if (external) {
+    if (front) {
+      yaw += 3.14159265;
+      pitch = -.16 - clamp(p.in.pitch, -.8, .8) * .6;
+    }
+    // Trace from the shoulder or upper chest toward the camera.
     double dir[3] = {sin(yaw) * cos(pitch), sin(pitch), -cos(yaw) * cos(pitch)};
-    // Start over the right shoulder, so the crosshair is not hidden by
-    // your own head.
-    double head[3] = {p.x + .55 * cos(yaw), p.y + 1.85, p.z + .55 * sin(yaw)},
-           back = 0;
-    while (back < 4) {
-      double next = back + .1;
+    double offset = front ? 0 : .55;
+    double head[3] = {p.x + offset * cos(yaw), p.y + (front ? 1.43 : 1.85),
+                      p.z + offset * sin(yaw)};
+    double back = 0, distance = front ? 1.05 : 4;
+    while (back < distance) {
+      double next = min(distance, back + .05);
       Cell c{int(floor(head[0] - dir[0] * next)),
              int(floor(head[1] - dir[1] * next)),
              int(floor(head[2] - dir[2] * next))};
@@ -86,10 +90,18 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
         break;
       back = next;
     }
-    back = max(0., back - .3);
-    eye.x = head[0] - dir[0] * back;
-    eye.y = head[1] - dir[1] * back - 1.6;
-    eye.z = head[2] - dir[2] * back;
+    if (back < distance)
+      back = max(0., back - .18);
+    if (front && back < .55) {
+      // There is no space between the face and a wall.
+      external = false;
+      yaw = p.in.yaw;
+      pitch = p.in.pitch;
+    } else {
+      eye.x = head[0] - dir[0] * back;
+      eye.y = head[1] - dir[1] * back - 1.6;
+      eye.z = head[2] - dir[2] * back;
+    }
   }
   glRotated(-pitch * 57.29578, 1, 0, 0);
   glRotated(yaw * 57.29578, 0, 1, 0);
@@ -146,11 +158,11 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
   {
     PROFILE("machines + wires");
     machinery(w, p, g.clock);
-    wires(w, p, g.clock, tool == Tool::Wiring);
+    wires(w, p, g.clock, tool == Tool::Wiring && p.hasTool(tool));
   }
   for (auto &[name, b] : g.people)
-    if ((name != id || behind) && b.helm < 0)
-      survivor(name, b, g.clock);
+    if ((name != id || external) && b.helm < 0)
+      survivor(name, b, g.clock, name == id ? tool : Tool::None, name == id);
   {
     PROFILE("particles");
     updateParticles(g, eye);
@@ -159,14 +171,16 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
   if (!reduced && rain && !under && !w.sheltered(p.feet()))
     rainLines(eye, g.clock, rain, snow);
   glDisable(GL_FOG);
-  if (!titleView && tool != Tool::Wiring && !behind)
+  if (!titleView && p.helm < 0 && !external && !front)
     arcadeView(p, g.clock, tool); // what you hold, in first person
-  Cell hit, q;
+  Cell hit{}, q;
   PROFILE("target + hud");
-  bool found = p.helm < 0 && p.target(w, hit, q,
-                                      tool == Tool::Wiring              ? 9
-                                      : tool != Tool::None || titleView ? 32
-                                                                        : 5);
+  bool found = !front && p.helm < 0 &&
+               p.target(w, hit, q,
+                        tool == Tool::Spear               ? SpearRange
+                        : tool == Tool::Wiring            ? 9
+                        : tool != Tool::None || titleView ? 32
+                                                          : 5);
   if (found && !isNatural(w.get(hit)) && w.get(hit) != Log &&
       w.get(hit) != PineLeaves && w.get(hit) < Sprout) {
     glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
@@ -188,8 +202,17 @@ void draw(Game &g, string id, int width, int height, const ViewOptions &view,
   if (panel)
     panel->draw(width, height);
   else
-    drawHud({g, p, width, height, view.help, view.minimap, view.menu, tool,
-             titleView, eye, yaw, pitch, chase, region, snow, rain, found,
+    drawHud({g,         p,
+             width,     height,
+             view.help, view.minimap,
+             view.menu, view.bar,
+             view.drag, view.atBench,
+             tool,      titleView,
+             front,     front && !external,
+             eye,       yaw,
+             pitch,     chase,
+             region,    snow,
+             rain,      found,
              hit});
   glDisable(GL_BLEND);
 }

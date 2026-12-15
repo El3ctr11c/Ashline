@@ -65,7 +65,7 @@ void Effects::update(Game &g, string id) {
   for (auto &[name, player] : g.people) {
     auto [it, fresh] = last.try_emplace(name, player.serial);
     if (!fresh && it->second != player.serial) {
-      auto [pan, gain] = spatial(player.impact);
+      auto [pan, gain] = spatial(player.fx == Cue::RifleImpact ? player.feet() : player.impact);
       cue(player.fx, pan, name == id ? 1 : gain);
       it->second = player.serial;
     }
@@ -89,7 +89,7 @@ void Effects::update(Game &g, string id) {
 
   // Ambience: which background sounds fit this place and time.
   {
-    double sky = cos(g.clock * 6.283185307 / dayTicks),
+    double sky = cos(g.w.sunTime(g.clock) * 6.283185307 / dayTicks),
            day = clamp((sky + .18) * 2.2, 0., 1.), wet = rainfall(g.clock);
     int ground = g.w.height(floor(p.x), floor(p.z));
     bool snowy = g.w.snowy(floor(p.x), floor(p.z), ground),
@@ -178,6 +178,13 @@ void Effects::update(Game &g, string id) {
                .25 * wind) *
               exp(-8 * t);
           break;
+        case Cue::RifleImpact:
+        case Cue::Rifle:
+          a = .55 * white * exp(-65 * t) +
+              (.38 * noise + .22 * sin(tau * 88 * t)) * exp(-12 * t);
+          break;
+        case Cue::Sword:
+        case Cue::Spear:
         case Cue::Knife:
           a = .32 * noise * sin(min(3.14159, t * 19)) * exp(-6 * t);
           break;

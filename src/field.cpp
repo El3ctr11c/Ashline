@@ -246,7 +246,7 @@ static bool clearPath(World &w, Point a, Point b) {
     }
     int v = w.get(c);
     if (isNatural(v) ? density(w, p) > 0
-                     : v && !isCrop(v) && v != PineLeaves &&
+                     : v && !isCrop(v) && !isLeaves(v) &&
                            !(v == Door && w.machines.at(c).charge))
       return false;
   }
@@ -313,6 +313,45 @@ void Player::fieldAction(World &w, Action action) {
   }
   if (toolDelay)
     return;
+  if (action == Action::Sword) {
+    if (!hasTool(Tool::Sword))
+      return;
+    Animal animal;
+    if (findAnimal(w, 3.5, animal) && !animal.dead)
+      w.hunt(animal);
+    toolDelay = 26;
+    emit(Cue::Sword, feet());
+    return;
+  }
+  if ((action == Action::Spear && !hasTool(Tool::Spear)) ||
+      (action == Action::Knife && !hasTool(Tool::Knife)) ||
+      (action == Action::Rifle && !hasTool(Tool::Rifle)))
+    return;
+  if (action == Action::Spear) {
+    Animal animal;
+    if (findAnimal(w, SpearRange, animal) && !animal.dead)
+      w.hunt(animal);
+    toolDelay = 36;
+    emit(Cue::Spear, feet());
+    return;
+  }
+  if (action == Action::Rifle) {
+    Animal animal;
+    Cell hit, before;
+    toolDelay = 72;
+    if (findAnimal(w, RifleRange, animal)) {
+      if (!animal.dead)
+        w.hunt(animal);
+    } else if (target(w, hit, before, RifleRange) && hit[1] > 0 &&
+               hit[1] < WorldHeight && w.get(hit) != Air) {
+      // A blast can collapse nearby structures. Only edit the struck cell.
+      w.put(hit, Air);
+      emit(Cue::RifleImpact, hit);
+      return;
+    }
+    emit(Cue::Rifle, feet());
+    return;
+  }
   if (action == Action::Knife) {
     Animal a;
     if (!findAnimal(w, 3., a))

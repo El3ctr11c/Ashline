@@ -251,6 +251,29 @@ void machinery(World &w, Player &p, int clock) {
     int b = m.type, c = finishes[b - Generator],
         led = m.active ? 0x78ffbc : 0xef5b39;
     double t = clock % 60 / 60.;
+    if (b == Forge) {
+      // Stone hearth, recessed firebox, glowing coals and a low flue.
+      part(0, 0, 0, .98, .16, .98, 0x534c47);
+      part(0, .16, 0, .78, .45, .78, 0x292526);
+      for (int i = 0; i < 4; ++i) {
+        glRotated(90, 0, 1, 0);
+        for (int j = 0; j < 3; ++j)
+          part(.365, .16 + j * .15, .365, .21, .143, .21,
+               (i + j) % 2 ? 0x817167 : 0x706562);
+        part(0, .18, .4, .51, .26, .04, m.active ? 0xcd4617 : 0x211819);
+        for (int j = -2; j <= 2; ++j)
+          part(j * .092, .18, .43, .08,
+               m.active ? .14 + .07 * sin(clock * .18 + j * 4) : .06, .05,
+               m.active ? 0xffbd44 : 0x493830);
+        part(0, .47, .4, .54, .14, .14, 0x92614c);
+      }
+      part(0, .61, 0, .97, .1, .97, 0x615854);
+      part(0, .71, 0, .69, .13, .69, 0x897464);
+      part(0, .84, 0, .52, .14, .52, 0x554945);
+      part(0, .98, 0, .36, .01, .36, 0x282127);
+      glPopMatrix();
+      continue;
+    }
     if (b == Campfire || b == Shipyard) {
       if (b == Campfire)
         campfire(m, clock);
@@ -263,10 +286,19 @@ void machinery(World &w, Player &p, int clock) {
       if (b == Door || b == Window || b == Bench) {
         glRotated(90 * m.dir, 0, 1, 0);
         if (b == Bench) {
-          part(0, .42, 0, 1, .1, .72, 0xb98d55);
-          part(0, .62, -.32, 1, .23, .09, 0x95673c);
-          for (int s : {-1, 1})
-            part(s * .4, 0, 0, .09, .43, .65, black);
+          for (int side : {-1, 1}) {
+            for (int end : {-1, 1})
+              part(side * .38, 0, end * .29, .13, .72, .13, 0x744428);
+            part(0, .16, side * .29, .84, .1, .08, 0x895031);
+          }
+          for (int i = -1; i <= 1; ++i)
+            part(0, .69, i * .3, 1, .115, .294, i ? 0xb47a42 : 0xc48e51);
+          part(-.14, .806, 0, .48, .012, .51, 0x365475);
+          for (int i = -1; i <= 1; ++i)
+            part(-.14, .819, .115 * i, .32, .005, .018, 0xe1d5ab);
+          part(.29, .806, 0, .22, .1, .32, steel);
+          part(.29, .906, 0, .14, .06, .22, black);
+          part(0, .805, -.39, .98, .11, .08, 0x72462b);
         } else {
           for (int s : {-1, 1})
             part(s * .47, 0, 0, .06, 1, .15, steel);
@@ -524,6 +556,157 @@ void wires(World &w, const Player &p, int clock, bool editing) {
     glEnd();
   }
 }
+// Both cameras use the same grip origin and item geometry.
+struct HandMotion {
+  double thrust = 0, kick = 0, swing = 0;
+};
+static HandMotion handMotion(const Player &p, int clock, Tool tool) {
+  static int serial = -1, start = -1;
+  if (serial != p.serial) {
+    start = serial < 0 ? -1 : clock;
+    serial = p.serial;
+  }
+  HandMotion pose;
+  if (start < 0)
+    return pose;
+  double t = age(clock, start) / double(TicksPerSecond);
+  if (t >= .55) {
+    start = -1;
+    return pose;
+  }
+  auto pulse = [t](double peak, double duration) {
+    if (t >= duration)
+      return 0.;
+    if (t < peak)
+      return sin(1.570796 * t / peak);
+    return .5 + .5 * cos(3.141593 * (t - peak) / (duration - peak));
+  };
+  if (tool == Tool::Spear && p.fx == Cue::Spear)
+    pose.thrust = pulse(.13, .48);
+  if (tool == Tool::Rifle && (p.fx == Cue::Rifle || p.fx == Cue::RifleImpact))
+    pose.kick = pulse(.04, .3);
+  if ((tool == Tool::Sword && p.fx == Cue::Sword) ||
+      (tool == Tool::Knife && p.fx == Cue::Knife) ||
+      (tool == Tool::None &&
+       (p.fx == Cue::Break || p.fx == Cue::Place || p.fx == Cue::Wood)))
+    pose.swing = pulse(.09, .32);
+  return pose;
+}
+
+static void heldItem(const Player &p, Tool tool, HandMotion pose) {
+  if (!p.hasTool(tool))
+    return;
+  if (tool == Tool::None) {
+    int b = p.in.slot;
+    if (b <= Air || b >= Count || (!p.creative && !hasRecipe(b) && !p.bag[b]))
+      return;
+    glRotated(22, 0, 1, 0);
+    if (b == Ingot || b == Plate) {
+      part(0, .06, 0, .26, b == Plate ? .04 : .11, .16,
+           b == Plate ? 0x829aa5 : 0xdad1bb);
+    } else if (b == Sticks) {
+      for (int i = -1; i <= 1; i++)
+        part(.034 * i, -.12, 0, .032, .33 + i * .03, .035, 0x98623d);
+    } else if (isMachine(b)) {
+      // The selected construction plan, folded over the palm.
+      part(0, .06, 0, .24, .028, .3, 0x365475);
+      part(0, .09, 0, .16, .01, .19, 0xe4dbbb);
+      part(0, .101, 0, .12, .01, .15, finishes[b - Generator]);
+    } else {
+      part(0, .05, 0, .19, .19, .19, 0xffffff, blockTexture(b));
+    }
+  } else if (tool == Tool::Sword) {
+    glScaled(.82, .82, .82);
+    glRotated(25 + 27 * pose.swing, 1, 0, 0);
+    glRotated(-13 + 56 * pose.swing, 0, 0, 1);
+    part(0, -.16, 0, .056, .3, .054, 0x744332);
+    part(0, -.18, 0, .078, .048, .078, 0xbd8743);
+    part(0, .11, 0, .245, .043, .075, 0xe6a952);
+    part(0, .09, 0, .074, .081, .089, 0x327d78);
+    part(0, .153, 0, .09, .59, .04, 0x91adbe);
+    part(-.028, .153, 0, .026, .59, .048, 0xeff6eb);
+    for (int i = 0; i < 3; i++)
+      part(0, .743 + .034 * i, 0, .075 - .024 * i, .035, .035, 0xe2eeee);
+  } else if (tool >= Tool::Berries) {
+    if (tool == Tool::Flask || tool == Tool::PumpPlan) {
+      part(0, -.04, 0, .13, .21, .11, 0x458392);
+      part(0, .12, 0, .14, .035, .12, 0x89dfd3);
+      part(0, .17, 0, .07, .04, .07, 0xc9dedd);
+      if (tool == Tool::PumpPlan)
+        part(0, .21, 0, .22, .04, .06, 0x99542f);
+    } else {
+      int tint = tool == Tool::Seeds  ? 0x9fcb70
+                 : tool == Tool::Meal ? 0xffb64e
+                                      : 0xe56348;
+      part(0, .04, 0, .17, .1, .14, tint);
+      part(0, .14, 0, .11, .04, .09, tint);
+      if (tool == Tool::Berries || tool == Tool::Seeds)
+        part(.035, .18, 0, .09, .03, .04, 0x72a958);
+    }
+  } else if (tool == Tool::Wiring) {
+    part(0, -.05, 0, .11, .23, .09, 0x2c4243);
+    part(0, .12, 0, .116, .04, .096, 0x5de6cc);
+    for (int side : {-1, 1})
+      part(.032 * side, .18, 0, .025, .085, .025, 0xefa750);
+  } else if (tool == Tool::Spear) {
+    glRotated(29 - 21 * pose.thrust, 1, 0, 0);
+    part(0, -.024, -.35, .048, .048, 1.84, 0x99542f);
+    part(0, -.027, -.35, .052, .009, 1.82, 0x583423);
+    for (int i = 0; i < 5; ++i)
+      part(0, -.033, -1.08 - i * .038, .066, .066, .032,
+           i % 2 ? 0x63342b : 0xe0ad62);
+    part(0, -.04, -1.04, .08, .08, .04, 0xb5392e);
+    for (int i = 0; i < 6; ++i) {
+      double w = .024 * (6 - i);
+      part(0, -.025, -1.29 - i * .045, w, .05, .046, 0x869ea7);
+      part(0, .025, -1.29 - i * .045, w * .48, .014, .046, 0xe2f1ef);
+    }
+  } else if (tool == Tool::Rifle) {
+    glRotated(8 + 9 * pose.kick, 1, 0, 0);
+    glTranslated(0, .07, -.07);
+    part(0, -.04, .04, .105, .14, .48, 0x78432c);
+    part(0, -.01, -.34, .085, .08, .36, 0xa66439);
+    part(0, .045, -.36, .055, .055, .92, 0x303940);
+    part(0, .055, -.09, .081, .08, .22, 0x48525a);
+    part(0, .056, -.19, .084, .085, .025, 0xdca85b);
+    part(0, .09, -.77, .017, .035, .025, 0xdca85b);
+  } else if (tool == Tool::Knife) {
+    glTranslated(0, .1, 0);
+    part(0, -.20, 0, .06, .23, .055, 0x805637);
+    part(0, .02, 0, .12, .03, .055, 0xb2a18e);
+    color(0xacc8cd);
+    glBegin(GL_QUADS);
+    glVertex3d(-.04, .04, 0);
+    glVertex3d(.04, .04, 0);
+    glVertex3d(.035, .23, 0);
+    glVertex3d(-.038, .31, 0);
+    glEnd();
+  } else if (tool == Tool::CometRocket || tool == Tool::EmberRocket) {
+    int c = tool == Tool::CometRocket ? 0x72faff : 0xff974d;
+    for (int i = 0; i < 10; i++) {
+      glRotated(36, 0, 0, 1);
+      part(0, .125, 0, .087, .036, .58, i % 2 ? 0x44474b : 0x35343a);
+      part(0, .161, -.18, .078, .018, .082, c);
+      part(0, .161, .18, .078, .017, .046, c);
+    }
+    part(0, -.11, .28, .24, .22, .044, 0x192125);
+    part(0, -.03, .31, .12, .06, .02, c);
+  } else if (tool == Tool::BlastOrb) {
+    for (int i = 0; i < 3; i++) {
+      glRotated(57, 1, 1, 0);
+      part(0, -.066, 0, .13, .132, .13, i == 1 ? 0xf8b144 : 0x67422d);
+    }
+  } else {
+    part(0, -.12, 0, .17, .18, .39, 0x293539);
+    part(0, .06, .03, .156, .064, .28, 0xc5c7ae);
+    int c = tool == Tool::Pulse ? 0x64f4ff : 0xcb95ff;
+    part(0, .035, 0, .181, .028, .34, c);
+    for (int i = 0; i < (tool == Tool::Pulse ? 2 : 4); i++)
+      part(0, -.055, -.19 - i * .042, .135, .135, .028, c);
+    part(0, -.025, .20, .095, .055, .025, c);
+  }
+}
+
 // First-person view model of the held tool, plus the flash of its last shot.
 void arcadeView(const Player &p, int clock, Tool tool) {
   static int last = -1, birth = 0;
@@ -564,51 +747,32 @@ void arcadeView(const Player &p, int clock, Tool tool) {
           i % 3 ? accent(kind) : 0xffefce);
     }
   }
-  if (tool == Tool::None)
-    return;
+  HandMotion pose = handMotion(p, clock, tool);
+  double step = p.in.keys & Move::Walking ? sin(clock * .16) : 0;
+  double bob = .007 * sin(clock * .055) + .017 * abs(step);
   glClear(GL_DEPTH_BUFFER_BIT);
   glPushMatrix();
   glLoadIdentity();
-  glTranslated(.31, -.29, -.61 + (kind != Cue::None && t < .14 ? .045 : 0));
-  glRotated(17, 0, 1, 0);
-  if (tool == Tool::Knife) {
-    part(0, -.20, 0, .06, .23, .055, 0x805637);
-    part(0, .02, 0, .12, .03, .055, 0xb2a18e);
-    color(0xacc8cd);
-    glBegin(GL_QUADS);
-    glVertex3d(-.04, .04, 0);
-    glVertex3d(.04, .04, 0);
-    glVertex3d(.035, .23, 0);
-    glVertex3d(-.038, .31, 0);
-    glEnd();
-  } else if (tool == Tool::CometRocket || tool == Tool::EmberRocket) {
-    int c = tool == Tool::CometRocket ? 0x72faff : 0xff974d;
-    for (int i = 0; i < 10; i++) {
-      glRotated(36, 0, 0, 1);
-      part(0, .125, 0, .087, .036, .58, i % 2 ? 0x44474b : 0x35343a);
-      part(0, .161, -.18, .078, .018, .082, c);
-      part(0, .161, .18, .078, .017, .046, c);
-    }
-    part(0, -.11, .28, .24, .22, .044, 0x192125);
-    part(0, -.03, .31, .12, .06, .02, c);
-  } else if (tool == Tool::BlastOrb) {
-    for (int i = 0; i < 3; i++) {
-      glRotated(57, 1, 1, 0);
-      part(0, -.066, 0, .13, .132, .13, i == 1 ? 0xf8b144 : 0x67422d);
-    }
-  } else {
-    part(0, -.12, 0, .17, .18, .39, 0x293539);
-    part(0, .06, .03, .156, .064, .28, 0xc5c7ae);
-    int c = accent(tool == Tool::Pulse ? Cue::Pulse : Cue::Nova);
-    part(0, .035, 0, .181, .028, .34, c);
-    for (int i = 0; i < (tool == Tool::Pulse ? 2 : 4); i++)
-      part(0, -.055, -.19 - i * .042, .135, .135, .028, c);
-    part(0, -.025, .20, .095, .055, .025, c);
-  }
+  double recoil = kind != Cue::None && t < .14 ? .045 : 0;
+  glTranslated(.34 + .018 * step - .18 * pose.thrust - .09 * pose.swing,
+               -.32 + bob + .095 * pose.thrust + .025 * pose.kick,
+               -.64 + recoil + .085 * pose.kick - .31 * pose.thrust -
+                   .12 * pose.swing);
+  glRotated(14 - 10 * pose.thrust, 0, 1, 0);
+  glRotated(-35 * pose.swing, 1, 0, 0);
+  glPushMatrix();
+  glRotated(24, 1, 0, 0);
+  part(0, -.095, .29, .16, .16, .44, 0x97502f);
+  part(0, -.09, .12, .17, .16, .09, 0x53392b);
+  glPopMatrix();
+  part(0, -.075, 0, .16, .15, .19, 0x392e29);
+  part(-.068, .012, -.025, .056, .07, .1, 0x604638);
+  heldItem(p, tool, pose);
   glPopMatrix();
 }
 
-void survivor(const string &name, const Player &b, int clock) {
+void survivor(const string &name, const Player &b, int clock, Tool tool,
+              bool local) {
   struct Gait {
     double x = 0, z = 0, phase = 0;
     int moved = -100;
@@ -622,13 +786,27 @@ void survivor(const string &name, const Player &b, int clock) {
     s.x = b.x;
     s.z = b.z;
   }
-  double arm = clock - s.moved < 10 ? sin(s.phase) * 30 : 0;
+  double arm = s.moved >= 0 && age(clock, s.moved) < 10 ? sin(s.phase) * 30 : 0;
+  HandMotion pose = local ? handMotion(b, clock, tool) : HandMotion{};
+  double breath = .009 * sin(clock * .055);
+  bool carry = local && b.hasTool(tool) && b.in.slot != Air &&
+               (tool != Tool::None || b.creative || isMachine(b.in.slot) ||
+                b.bag[b.in.slot]);
   glPushMatrix();
   glTranslated(b.x, b.y, b.z);
   glRotated(-b.in.yaw * 57.29578, 0, 1, 0);
-  part(0, .74, 0, .51, .66, .36, 0xb9713e);
+  part(0, .74, 0, .51, .66 + breath, .36, 0xb9713e);
   part(0, .75, 0, .55, .12, .4, 0x3f3934);
   part(0, .94, .22, .43, .44, .21, 0x40514a);
+  // Shoulder straps and jacket trim visible in the front view.
+  part(0, .87, -.186, .024, .51 + breath, .02, 0x713e2b);
+  part(0, 1.34 + breath, -.184, .29, .075, .055, 0x82452e);
+  for (int side : {-1, 1}) {
+    part(side * .185, .94, -.19, .068, .468 + breath, .046, 0x394940);
+    part(side * .185, 1.385 + breath, 0, .068, .03, .4, 0x394940);
+    part(side * .185, 1.105, -.22, .081, .056, .026, 0xcb9753);
+    part(side * .185, 1.119, -.236, .054, .028, .01, 0x34423d);
+  }
   for (int side : {-1, 1}) {
     glPushMatrix();
     glTranslated(side * .14, .77, 0);
@@ -637,16 +815,63 @@ void survivor(const string &name, const Player &b, int clock) {
     part(0, -.77, -.04, .23, .16, .34, 0x282723);
     glPopMatrix();
     glPushMatrix();
-    glTranslated(side * .335, 1.35, 0);
-    glRotated(-side * arm, 1, 0, 0);
-    part(0, -.48, 0, .15, .5, .25, 0x97502f);
-    part(0, -.65, 0, .15, .18, .2, 0x342c27);
+    bool holding = side == 1 && carry;
+    glTranslated(side * .335, 1.35 + breath, 0);
+    if (holding)
+      glRotated(18, 0, 0, 1);
+    double shoulder = holding
+                          ? 20 - arm * .2 + b.in.pitch * 32 + 55 * pose.thrust +
+                                28 * pose.swing - 9 * pose.kick
+                          : -side * arm;
+    double elbow = holding ? 62 - 47 * pose.thrust + 12 * pose.kick : 8;
+    glRotated(shoulder, 1, 0, 0);
+    part(0, -.30, 0, .16, .33, .21, 0x97502f);
+    glTranslated(0, -.28, 0);
+    glRotated(elbow, 1, 0, 0);
+    part(0, -.25, 0, .15, .29, .18, 0xb9713e);
+    part(0, -.29, 0, .16, .075, .19, 0x53392b);
+    glTranslated(0, -.34, 0);
+    part(0, -.085, 0, .16, .18, .19, 0x392e29);
+    if (holding) {
+      glRotated(-shoulder - elbow + b.in.pitch * 55 - arm * .15 -
+                    32 * pose.swing,
+                1, 0, 0);
+      glRotated(-18, 0, 0, 1);
+      // Fan the resting item out past the shoulder in the chase view.
+      if (tool == Tool::Spear) {
+        glRotated(-23 * (1 - pose.thrust), 0, 1, 0);
+        glRotated(15 * (1 - pose.thrust), 1, 0, 0);
+      }
+      heldItem(b, tool, pose);
+    }
     glPopMatrix();
   }
-  glTranslated(0, 1.43, 0);
+  glTranslated(0, 1.43 + breath, 0);
   glRotated(b.in.pitch * 36, 1, 0, 0);
-  part(0, 0, 0, .37, .31, .38, 0xb18b69);
-  part(0, .105, -.2, .39, .116, .06, 0x172b31);
-  part(0, .22, 0, .43, .14, .45, 0x44504a);
+  // The face points along local -Z. Keep the features large enough to
+  // read at the retro renderer's reduced resolution.
+  part(0, 0, 0, .37, .31, .38, 0xd6a17b);
+  part(0, .065, .137, .38, .20, .14, 0x49332b);
+  bool blink = clock % 257 < 7 && clock > 7;
+  for (int side : {-1, 1}) {
+    part(side * .19, .082, 0, .059, .085, .082, 0xbc8060);
+    part(side * .17, .143, -.07, .042, .107, .22, 0x50362b);
+    part(side * .084, .181, -.198, .084, .022, .022, 0x4c3329);
+    if (!blink) {
+      part(side * .081, .114, -.197, .072, .05, .02, 0xffedd1);
+      part(side * .075, .11, -.211, .039, .056, .014, 0x233235);
+      part(side * .075 - .007, .146, -.22, .014, .016, .009, 0xffffff);
+    } else
+      part(side * .081, .13, -.2, .066, .014, .018, 0x47342b);
+    part(side * .123, .082, -.195, .052, .018, .014, 0xc78064);
+  }
+  part(0, .075, -.196, .042, .036, .045, 0xc58965);
+  part(0, .035, -.196, .079, .014, .018, 0x7b4134);
+  // Folded cap with a brass badge and a short brim.
+  part(0, .225, 0, .416, .134, .425, 0x51635a);
+  part(0, .222, 0, .426, .049, .438, 0x344841);
+  part(0, .213, -.235, .4, .022, .104, 0x40544b);
+  part(0, .243, -.221, .067, .057, .016, 0xe8ad53);
+  part(0, .255, -.232, .036, .031, .009, 0x855831);
   glPopMatrix();
 }

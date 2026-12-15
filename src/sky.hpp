@@ -4,7 +4,7 @@ struct Atmosphere {
   float fog[4]{0, 0, 0, 1};
   double light, rain, day, dusk, flash;
   int time;
-  Atmosphere(int tick, bool low, bool submerged);
+  Atmosphere(int tick, int solarTick, bool low, bool submerged);
   void draw() const;
   // Turns on OpenGL lighting for the world: a directional light from the
   // sun (or moon) plus a sky-coloured ambient light for the shadow side.

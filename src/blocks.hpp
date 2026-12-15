@@ -89,17 +89,22 @@ enum Block {
   Stones,     //
   Campfire,   // machine: burns sticks, logs or coal; cooks meat
   Shipyard,   // machine: turns plates into an airship (flight.cpp)
+  Forge,      // fuel-powered smelting station
+  Redwood,    // full cube, with cut ends and deeply furrowed bark
+  SequoiaLeaves,
+  MossStone,   // vine-covered masonry
   Count       // number of block types; not a real block
 };
 inline const char *blockNames[] = {
     "AIR",     "SOIL",    "ROCK",      "LOG",    "PLANK",       "BRICK",
     "IRON",    "TURF",    "PINE",      "SAND",   "SPROUT",      "GROWING",
     "BERRIES", "PUMP",    "GENERATOR", "CABLE",  "BATTERY",     "DRILL",
-    "FURNACE", "BELT",    "PRESS",     "CRATE",  "INGOT",       "PLATE",
+    "POWER FORGE", "BELT",    "PRESS",     "CRATE",  "INGOT",       "PLATE",
     "SOLAR",   "WIND",    "SWITCH",    "LOGIC",  "SEQUENCER",   "PIPE",
     "TANK",    "RAMP",    "SLAB",      "LAMP",   "DOOR",        "WINDOW",
     "BENCH",   "COAL",    "COPPER",    "COBBLE", "STONE BRICK", "TIMBER",
-    "THATCH",  "PLASTER", "STICKS",    "STONES", "CAMPFIRE",    "SHIPYARD"};
+    "THATCH",  "PLASTER", "STICKS",    "STONES", "CAMPFIRE",    "SHIPYARD", "FORGE",
+    "REDWOOD", "BOUGHS", "MOSS STONE"};
 static_assert(std::size(blockNames) == Count, "a block is missing its name");
 // Which chunk a coordinate falls in. C++ integer division rounds toward
 // zero, so -1 / 16 == 0; we need floor division so that -1 is in chunk -1.
@@ -115,23 +120,24 @@ inline bool isCrop(int b) { return b >= Sprout && b <= Berry; }
 // include every later block are an easy way to make bugs.
 inline bool isMachine(int b) {
   return (b >= Generator && b <= Crate) || (b >= Solar && b <= Bench) ||
-         b == Campfire || b == Shipyard;
+         b == Campfire || b == Shipyard || b == Forge;
 }
 // Raw materials: carried, stored in crates and moved by belts.
 inline bool isMaterial(int b) {
   return (b >= Soil && b <= IronOre) || b == Sand || b == Ingot || b == Plate ||
-         b == Coal || b == Copper || b == Sticks;
+         b == Coal || b == Copper || b == Sticks || b == Redwood || b == MossStone;
 }
 // Plain cubes, meshed by blockmesh.cpp. Cubes hide each other's faces.
+inline bool isLeaves(int b) { return b == PineLeaves || b == SequoiaLeaves; }
 inline bool isCube(int b) {
-  return b == Plank || b == Brick || (b >= Cobble && b <= Plaster);
+  return b == Redwood || b == MossStone || b == SequoiaLeaves || b == Plank || b == Brick || (b >= Cobble && b <= Plaster);
 }
 // Small things lying on the ground. Like crops they are not solid.
 inline bool isLitter(int b) { return b == Sticks || b == Stones; }
 // Blocks placed straight from the bag (others are built from a recipe).
 inline bool placeableFromBag(int b) {
   return (b >= Soil && b <= IronOre && b != Grass) || b == Sand || b == Coal ||
-         b == Copper || isCube(b);
+         b == Copper || (isCube(b) && !isLeaves(b));
 }
 // Signal wiring: which blocks can send, and which can receive, a signal.
 inline bool hasOutputPin(int b) {

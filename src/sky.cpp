@@ -3,13 +3,14 @@
 #include <random>
 using namespace std;
 constexpr double tau = 6.283185307179586;
-Atmosphere::Atmosphere(int tick, bool low, bool submerged) : time(tick) {
+Atmosphere::Atmosphere(int tick, int solarTick, bool low, bool submerged)
+    : time(solarTick) {
   double elevation = cos(time * tau / 72000);
   day = clamp((elevation + .18) * 2.2, 0., 1.);
   dusk = pow(max(0., 1 - abs(elevation) * 3.), 2);
-  rain = rainfall(time);
+  rain = rainfall(tick);
   flash =
-      !low && thunderstorm(time) ? max(0., 1 - (time % 1800) / 18.) * .37 : 0;
+      !low && thunderstorm(tick) ? max(0., 1 - (tick % 1800) / 18.) * .37 : 0;
   light =
       (.24 + .53 * day + .23 * max(0., elevation)) * (1 - .31 * rain) + flash;
   // Fog (and the horizon) colour: a hazy blue-grey by day, deep blue at

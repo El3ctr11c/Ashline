@@ -77,13 +77,19 @@ const int finishes[] = {
     // Coal .. Stones are not machines
     0, 0, 0, 0, 0, 0, 0, 0, 0,
     0xe0662a,  // campfire
-    0x6f8fa8}; // shipyard
+    0x6f8fa8,  // shipyard
+    0xbb6742,  // forge
+    0x98482d, 0x28583f, 0x65764a}; // redwood, boughs and moss stone
 static_assert(std::size(finishes) == Count - Generator);
 void part(double x, double y, double z, double w, double h, double depth,
-          int c) {
+          int c, GLuint texture) {
   glPushMatrix();
   glTranslated(x - w / 2, y, z - depth / 2);
   glScaled(w, h, depth);
+  if (texture) {
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, texture);
+  }
   for (int d = 0; d < 3; d++)
     for (int side = 0; side < 2; side++) {
       color(c, d == 1 ? 1 : d == 2 ? .83 : .62);
@@ -93,9 +99,13 @@ void part(double x, double y, double z, double w, double h, double depth,
         v[d] = side;
         v[(d + 1) % 3] = i == 1 || i == 2;
         v[(d + 2) % 3] = i >= 2;
+        if (texture)
+          glTexCoord2i(v[d == 0 ? 2 : 0], v[d == 1 ? 2 : 1]);
         glVertex3iv(v);
       }
       glEnd();
     }
+  if (texture)
+    glDisable(GL_TEXTURE_2D);
   glPopMatrix();
 }

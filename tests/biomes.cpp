@@ -34,9 +34,50 @@ int main() {
   {
     Game g;
     Store db(file.string(), g, 73);
-    CHECK(g.w.biomes);
+    auto &world = g.w;
+    CHECK(world.biomes && world.groves);
+    CHECK(world.biome(-160, -160) == Biome::Sequoia);
+    CHECK(world.biome(160, 160) == Biome::Wildflowers);
+    int base = world.height(-160, -160);
+    for (int x : {-161, -160}) {
+      CHECK(world.get({x, base + 8, -156}) == MossStone);
+      CHECK(world.get({x, base + 2, -156}) == Air);
+    }
+    int tallest = 0, leaves = 0, rocks = 0, seams = 0;
+    for (int x = -192; x < -128; x++)
+      for (int z = -192; z < -128; z++) {
+        int wood = 0;
+        for (int y = world.height(x, z) + 1; y < WorldHeight; y++) {
+          int b = world.get({x, y, z});
+          wood += b == Redwood;
+          leaves += b == SequoiaLeaves;
+          rocks += b == Rock;
+          if (b == Redwood && x % ChunkSize == 0 &&
+              world.get({x - 1, y, z}) == Redwood)
+            seams++;
+        }
+        tallest = max(tallest, wood);
+      }
+    CHECK(tallest >= 29 && leaves > 1000 && rocks > 100 && seams > 0);
+    Player p;
+    p.bag[Redwood] = 1;
+    p.in.action = Action::CraftPlanks;
+    p.step(world, g.people);
+    CHECK(p.bag[Plank] == 4 && !p.bag[Redwood]);
   }
   sqlite3 *handle = nullptr;
+  CHECK(sqlite3_open(file.string().c_str(), &handle) == SQLITE_OK);
+  CHECK(sqlite3_exec(handle, "UPDATE terrain_version SET v=5", nullptr, nullptr,
+                     nullptr) == SQLITE_OK);
+  sqlite3_close(handle);
+  {
+    Game previous;
+    Store db(file.string(), previous, 73);
+    CHECK(previous.w.richTerrain && !previous.w.groves);
+    World expected;
+    expected.richTerrain = true;
+    CHECK(previous.w.generate({-10, -10}) == expected.generate({-10, -10}));
+  }
   CHECK(sqlite3_open(file.string().c_str(), &handle) == SQLITE_OK);
   CHECK(sqlite3_exec(handle, "UPDATE terrain_version SET v=2", nullptr, nullptr,
                      nullptr) == SQLITE_OK);

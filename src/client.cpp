@@ -254,6 +254,7 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
   RemoteSession remote;
   Scenario scenario = describeScenario(launch); // before any file is opened
   ClientState c = initialClientState(launch, scenario);
+  c.saveBar = !launch.capture;
   if (launch.online)
     connectToServer(remote, launch);
   else {
@@ -261,6 +262,7 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
     if (startCreative)
       g.people[c.id].creative = true;
     c.in = g.people[c.id].in;
+    c.syncBar(g.people[c.id].creative);
   }
   g.w.time = g.clock;
   g.w.chase = launch.scene == "chase";
@@ -289,18 +291,27 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
         if (e.type == SDL_EVENT_QUIT)
           c.running = false;
         menuEvent(menu, e, platform, music, effects);
-      } else
+      } else {
+        bool inventoryOpen = c.menu != 0;
         handleEvent(e, c, g, music, effects, db.get());
+        if (inventoryOpen != (c.menu != 0))
+          SDL_SetWindowRelativeMouseMode(platform.window, !c.menu);
+      }
     }
     if (c.pauseRequested && !launch.capture) {
       c.pauseRequested = false;
       paused = true;
       menu.playing = true;
+      menu.solo = !launch.online;
+      menu.night = g.w.isNight(g.clock);
       menu.activeSeed = g.w.seed;
       menu.open(Frontend::Paused);
       SDL_SetWindowRelativeMouseMode(platform.window, false);
     }
     if (paused && menu.closed) { // resume
+      if (menu.toggleDaylight && !launch.online)
+        g.w.toggleDaylight(g.clock);
+      menu.toggleDaylight = false;
       paused = false;
       menu.closed = false;
       SDL_SetWindowRelativeMouseMode(platform.window, true);
@@ -318,7 +329,11 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
       }
     }
     auto &player = g.people.at(c.id);
+    c.in.creativeSpeed = menu.options.creativeSpeed;
+    c.syncBar(player.creative);
     followHelmChanges(c, player, g, launch);
+    if (player.helm < 0 && c.tool != toolFor(c.bar.selected()))
+      c.selectSlot(c.bar.active);
     if (player.helm >= 0)
       c.tool = Tool::None; // hands are on the controls
     SDL_MouseButtonFlags buttons = 0;
@@ -342,15 +357,25 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
       PROFILE("simulation tick");
       prepareTickAction(c, buttons);
       player.in = c.in;
+      if (player.in.action == Action::Craft)
+        player.in.slot = c.craftId;
       if (launch.online)
-        sendInput(remote, c.in);
+        sendInput(remote, player.in);
       else {
         beforeLastTick = recordMotion(g);
         simulateTick(g, player, *db);
       }
       c.in.action = Action::None; // each action is sent once
     }
+    c.syncBar(player.creative);
     player.in = c.in; // look direction for drawing, even between ticks
+    if (c.atBench && (player.creative || !player.facingBench(g.w))) {
+      c.atBench = false;
+      c.menu = 0;
+      c.drag = {};
+      c.waitRelease = true;
+      SDL_SetWindowRelativeMouseMode(platform.window, true);
+    }
 
     int width, height;
     SDL_GetWindowSizeInPixels(platform.window, &width, &height);
@@ -370,8 +395,9 @@ static SessionEnd playSession(const Launch &launch, bool startCreative,
       if (blend)
         blendMotion(g, beforeLastTick, latest,
                     accumulator * TicksPerSecond); // fraction of a tick
-      ViewOptions view{c.help, c.minimap, c.thirdPerson,
-                       c.menu, c.tool,    launch.scene == "title"};
+      ViewOptions view{c.help, c.minimap, c.camera,
+                       c.menu, c.tool,    c.bar,
+                       c.drag, c.atBench, launch.scene == "title"};
       draw(g, c.id, width, height, view, paused ? &menu : nullptr);
       if (blend)
         restoreMotion(g, latest); // the simulation continues from here

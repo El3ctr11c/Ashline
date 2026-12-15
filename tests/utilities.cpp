@@ -45,6 +45,12 @@ int main() {
   p.operateMachine(w, b, Action::Use);
   w.runFactory(60);
   CHECK(w.machines[c].charge == 10);
+  w.toggleDaylight(120);
+  CHECK(w.isNight(120) && w.sunTime(120) == dayTicks / 2);
+  w.runFactory(120);
+  CHECK(w.machines[c].charge == 10);
+  w.toggleDaylight(120);
+  CHECK(!w.isNight(120) && w.sunTime(121) == 1);
   w.runFactory(36000);
   CHECK(w.machines[c].charge == 10);
   w.put({15, 45, 0}, Rock);

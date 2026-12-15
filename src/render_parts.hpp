@@ -21,7 +21,8 @@ void rainLines(const Player &p, int clock, double rain, bool snow);
 void machinery(World &w, Player &p, int clock);
 void wires(World &w, const Player &p, int clock, bool editing);
 void arcadeView(const Player &p, int clock, Tool tool); // held tool
-void survivor(const std::string &name, const Player &b, int clock);
+void survivor(const std::string &name, const Player &b, int clock, Tool tool,
+              bool local);
 // Where a machine's signal socket is drawn (wires attach there).
 Point socketPoint(Cell p, bool output, int pin = -1);
 
@@ -37,8 +38,11 @@ struct HudView {
   bool help;
   bool minimap;
   int menu;
+  const Hotbar &bar;
+  const InventoryDrag &drag;
+  bool atBench;
   Tool tool;
-  bool titleView;
+  bool titleView, front, cameraBlocked;
   const Player &eye; // camera position (differs from player in chase view)
   double yaw, pitch; // camera direction
   bool chase;        // airship chase camera

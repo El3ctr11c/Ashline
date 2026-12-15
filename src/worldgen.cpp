@@ -24,14 +24,18 @@ struct Region {
   Biome kind;
   double strength;
 };
-static Region region(int x, int z, int seed, bool varied) {
+static Region region(int x, int z, int seed, bool varied, bool groves) {
   if (abs(x) < 54 && abs(z) < 54)
     return {Biome::Forest, 1};
   double phase = (unsigned(seed) % 1000) * .00628;
   double u = x + 12 * sin(z * .034 + phase) + 4 * sin(z * .071);
   double v = z + 12 * cos(x * .027 - phase) + 4 * sin(x * .066);
   int i = round(u / 160), j = round(v / 160);
-  Biome kind = Biome(positionHash(i, j, seed ^ 837) % 5);
+  Biome kind = Biome(positionHash(i, j, seed ^ 837) % (groves ? 7 : 5));
+  if (groves && i == -1 && j == -1)
+    kind = Biome::Sequoia;
+  if (groves && i == 1 && j == 1)
+    kind = Biome::Wildflowers;
   if (!i && !j)
     kind = Biome::Forest;
   if (!i && j == -1)
@@ -74,7 +78,7 @@ double World::bank(double x, double z) const {
   return abs(remainder(x - channel(z), 144.)) - riverWidth(z);
 }
 Biome World::biome(int x, int z) const {
-  return biomes ? region(x, z, seed, varied).kind : Biome::Forest;
+  return biomes ? region(x, z, seed, varied, groves).kind : Biome::Forest;
 }
 // The top solid cell of column (x, z).
 int World::height(int x, int z) const { return int(round(relief(x, z))); }
@@ -98,7 +102,7 @@ double World::relief(int x, int z) const {
              clamp((hypot(x + 6, z + 14) - 8) / 15., 0., 1.);
   double ground = 18 + d * (23 * noise(48) + 6 * noise(11) - 12);
   if (biomes) {
-    auto [kind, f] = region(x, z, seed, varied);
+    auto [kind, f] = region(x, z, seed, varied, groves);
     if (kind == Biome::Mountain) {
       double ridge = 1 - abs(sin(.052 * x + .021 * z + 1.9 * noise(43)));
       ground = lerp(ground,
@@ -112,6 +116,10 @@ double World::relief(int x, int z) const {
                     f);
     } else if (kind == Biome::Snow)
       ground = lerp(ground, 17 + 12 * noise(55) + 4 * noise(17), f);
+    else if (kind == Biome::Sequoia)
+      ground = lerp(ground, 17 + 6 * noise(48) + 2 * noise(12), f);
+    else if (kind == Biome::Wildflowers)
+      ground = lerp(ground, 16 + 3 * noise(24) + 8 * pow(sin(.045 * x + .026 * z + noise(30)), 2), f);
     else if (kind == Biome::Meadow)
       ground = lerp(ground, 16 + 6 * noise(72) + 2 * noise(16), f);
   }
@@ -254,7 +262,7 @@ static void trees(const World &w, ChunkBuilder &chunk) {
            positionHash(a, b, w.seed) % 68))
         continue;
       auto zone = w.biome(a, b);
-      if (zone == Biome::Desert ||
+      if (zone == Biome::Desert || zone == Biome::Sequoia || zone == Biome::Wildflowers ||
           (zone == Biome::Meadow && positionHash(a, b, w.seed ^ 78) % 10))
         continue;
       int h = w.height(a, b);
@@ -317,6 +325,8 @@ static void railDepots(const World &w, ChunkBuilder &chunk) {
         sz = w.richTerrain ? positionHash(7, 2, w.seed) % 112 : 0;
     int hub = round((X + 8 + 32 - sx) / 144.) * 144 - 32 + sx;
     int rail = round((Z + 8 + 24 - sz) / 112.) * 112 - 24 + sz;
+    if (w.groves && w.biome(hub, rail) == Biome::Sequoia)
+      return;
     for (int wing : {-1, 1}) {
       int cx = hub + wing * 6, cz = rail + (wing < 0 ? 5 : -4);
       int floorY = w.height(cx, cz) + 1;
@@ -479,6 +489,8 @@ static void ruins(const World &w, ChunkBuilder &chunk) {
         continue; // an empty cell
       int cx = gx * RuinGrid + 16 + int(roll / 100 % (RuinGrid - 32)),
           cz = gz * RuinGrid + 16 + int(roll / 9973 % (RuinGrid - 32));
+      if (w.groves && w.biome(cx, cz) == Biome::Sequoia)
+        continue;
       if (hypot(cx, cz) < 30 || (w.rivers && w.bank(cx, cz) < 6))
         continue; // keep spawn and rivers clear
       int g = w.height(cx, cz) + 1;
@@ -505,6 +517,203 @@ static void ruins(const World &w, ChunkBuilder &chunk) {
     }
 }
 
+// Terrain 6. Each feature is reconstructed from its world-space anchor by
+// every chunk it touches. Never call World::get while generating a chunk.
+static bool groveSite(const World &w, int x, int z, double clearance) {
+  return w.biome(x, z) == Biome::Sequoia &&
+         (!w.rivers || w.bank(x + .5, z + .5) > clearance);
+}
+
+// One sanctuary per dry 80 m cell. Keep the northwest landmark on dry
+// ground even on seeds where the river winds across the cell centre.
+static Cell sanctuary(const World &w, int i, int j) {
+  int x = i * 80, z = j * 80;
+  if (w.biome(x, z) != Biome::Sequoia)
+    return noPin;
+  for (int shift : {0, -26, 26}) {
+    int a = x + shift;
+    if (!groveSite(w, a, z, 15))
+      continue;
+    return {a, w.height(a, z), z};
+  }
+  return noPin;
+}
+
+static void lostCourt(RuinBuilder &b, Cell site) {
+  auto [cx, base, cz] = site;
+  // Open courtyard with a broken tiled floor and sunken foundations.
+  for (int x = -7; x <= 7; x++)
+    for (int z = -6; z <= 6; z++) {
+      int X = cx + x, Z = cz + z;
+      int h = b.w.height(X, Z);
+      unsigned roll = positionHash(X, Z, b.salt);
+      for (int y = base + 1; y <= max(h, base + 10); y++)
+        b.set(X, y, Z, Air);
+      for (int y = min(h, base); y < base; y++)
+        b.set(X, y, Z, Cobble);
+      b.set(X, base, Z,
+            roll % 5 == 0   ? Grass
+            : roll % 3 == 0 ? Cobble
+                            : StoneBrick);
+      if (abs(x) == 7 || z == -6) {
+        int height = b.standing(X, Z, 5, 4);
+        if (z == -6 && abs(x) < 2)
+          height = 0;
+        for (int y = 1; y <= height; y++)
+          b.set(X, base + y, Z,
+                y == height || roll % 4 == 0 ? MossStone : StoneBrick);
+      }
+    }
+  // Two stepped arches, aligned so the trail continues through both.
+  for (int z : {4, -3}) {
+    for (int x = -4; x <= 4; x++) {
+      int bottom = abs(x) >= 3 ? 1 : abs(x) == 2 ? 5 : abs(x) == 1 ? 6 : 7;
+      int top = (abs(x) <= 1 ? 8 : 7);
+      for (int y = bottom; y <= top; y++)
+        for (int d = 0; d < 2; d++) {
+          int block =
+              y == top || y == bottom + 1 || y == 4 ? MossStone : StoneBrick;
+          b.set(cx + x, base + y, cz + z + d, block);
+        }
+    }
+    for (int side : {-1, 1})
+      for (int y : {1, 4, 7})
+        for (int dx = 2; dx <= 5; dx++)
+          b.set(cx + side * dx, base + y, cz + z + 2,
+                y == 1 ? Cobble : MossStone);
+  }
+  for (int side : {-1, 1})
+    for (int z : {-4, 0, 4}) {
+      int h = b.standing(cx + side * 6, cz + z, 7, 4);
+      for (int y = 1; y <= h; y++)
+        b.set(cx + side * 6, base + y, cz + z, y == h ? MossStone : Cobble);
+    }
+}
+
+static void giantTree(const World &w, ChunkBuilder &chunk, int x, int z,
+                      unsigned seed) {
+  int ground = w.height(x, z);
+  int height = min(29 + int(seed % 11), WorldHeight - ground - 2);
+  if (height < 21)
+    return;
+  auto put = [&](int dx, int y, int dz, int block) {
+    int X = x + dx - chunk.X, Z = z + dz - chunk.Z;
+    if (X < 0 || X >= ChunkSize || Z < 0 || Z >= ChunkSize || y < 1 ||
+        y >= WorldHeight)
+      return;
+    auto &cell = chunk.c[(y * ChunkSize + Z) * ChunkSize + X];
+    if (!cell || isLeaves(cell))
+      cell = block;
+  };
+  // Buttressed roots taper into a four-to-six metre bole. Stop each
+  // column at its own ground height so the tree hugs slopes.
+  double radius = 1.85 + (seed / 11 % 9) * .09;
+  for (int dx = -4; dx <= 4; dx++)
+    for (int dz = -4; dz <= 4; dz++) {
+      double r = hypot(dx, dz);
+      double rib = .5 + .5 * cos(7 * atan2(double(dz), double(dx)) + seed % 13);
+      if (r > radius + 1.9 * rib)
+        continue;
+      int floorY = w.height(x + dx, z + dz);
+      for (int y = floorY + 1; y < ground + height - 2; y++) {
+        double t = max(0, y - ground - 1);
+        double trunk =
+            radius * (1 - .66 * t / height) + 1.9 * rib * max(0., 1 - t / 6.);
+        if (r > trunk)
+          break;
+        put(dx, y, dz, Redwood);
+      }
+    }
+  // Staggered fans of branches with overlapping sprays of needles.
+  auto spray = [&](int X, int Y, int Z, double width) {
+    if (x + X + 3 < chunk.X || x + X - 3 >= chunk.X + ChunkSize ||
+        z + Z + 3 < chunk.Z || z + Z - 3 >= chunk.Z + ChunkSize)
+      return;
+    for (int dx = -3; dx <= 3; dx++)
+      for (int dz = -3; dz <= 3; dz++)
+        for (int dy = -1; dy <= 2; dy++) {
+          double edge = (mix3(x + X + dx, Y + dy, z + Z + dz, seed) % 10) * .18;
+          if (dx * dx + dz * dz + dy * dy * 1.55 <= width * width - edge)
+            put(X + dx, Y + dy, Z + dz, SequoiaLeaves);
+        }
+  };
+  for (int n = 0; n < 27; n++) {
+    double a = seed % 17 + n * 2.39996;
+    int y = ground + height - 4 - n * height / 63;
+    int reach = 2 + min(3, n / 5) + int((seed >> (n % 24)) & 1);
+    for (int step = 1; step <= reach; step++) {
+      int dx = round(cos(a) * step), dz = round(sin(a) * step);
+      int rise = step * 2 / reach;
+      put(dx, y + rise, dz, Redwood);
+      if (step >= reach - 1)
+        spray(dx, y + rise + 1, dz, 2.1 + (n % 3) * .32);
+    }
+  }
+  spray(0, ground + height - 1, 0, 2.45);
+}
+
+static void sequoiaGrove(const World &w, ChunkBuilder &chunk) {
+  // Cache nearby courts for spacing. The largest shifted footprint is
+  // 26 + 7 m from its grid point, plus the reach of nearby trees.
+  vector<Cell> sites;
+  for (int i = floor((chunk.X - 48.) / 80);
+       i <= floor((chunk.X + ChunkSize + 48.) / 80); i++)
+    for (int j = floor((chunk.Z - 48.) / 80);
+         j <= floor((chunk.Z + ChunkSize + 48.) / 80); j++) {
+      auto site = sanctuary(w, i, j);
+      if (site != noPin)
+        sites.push_back(site);
+    }
+  auto nearCourt = [&](int x, int z, int margin) {
+    for (auto p : sites)
+      if (abs(p[0] - x) <= margin && abs(p[2] - z) <= margin)
+        return true;
+    return false;
+  };
+  // Jitter one giant per grid square. A canopy reaches at most 9 m.
+  for (int i = chunk.X / ChunkSize - 1; i <= chunk.X / ChunkSize + 1; i++)
+    for (int j = chunk.Z / ChunkSize - 1; j <= chunk.Z / ChunkSize + 1; j++) {
+      unsigned h = positionHash(i, j, w.seed ^ 0x7e31);
+      int x = i * 16 + 4 + int(h % 9), z = j * 16 + 4 + int(h / 9 % 9);
+      if (groveSite(w, x, z, 6) && !nearCourt(x, z, 11))
+        giantTree(w, chunk, x, z, h);
+    }
+  // Lopsided outcrops. Rock uses the smooth terrain mesh and can be mined.
+  for (int i = floor((chunk.X - 5.) / 11);
+       i <= floor((chunk.X + ChunkSize + 5.) / 11); i++)
+    for (int j = floor((chunk.Z - 5.) / 11);
+         j <= floor((chunk.Z + ChunkSize + 5.) / 11); j++) {
+      unsigned h = positionHash(i, j, w.seed ^ 0x6b45);
+      int x = i * 11 + int(h % 10), z = j * 11 + int(h / 13 % 10);
+      if (h % 3 == 0 || !groveSite(w, x, z, 4) || nearCourt(x, z, 10))
+        continue;
+      int base = w.height(x, z);
+      double r = 1.4 + (h / 101 % 15) * .13;
+      for (int dx = -4; dx <= 4; dx++)
+        for (int dz = -4; dz <= 4; dz++) {
+          int X = x + dx - chunk.X, Z = z + dz - chunk.Z;
+          if (X < 0 || X >= ChunkSize || Z < 0 || Z >= ChunkSize)
+            continue;
+          int floorY = w.height(x + dx, z + dz);
+          for (int y = floorY; y <= base + 4 && y < WorldHeight; y++) {
+            double dy = (y - base - .6) * 1.18;
+            if (dx * dx + dz * dz * .82 + dy * dy >
+                r * r + (mix3(x + dx, y, z + dz, h) % 11) * .13)
+              continue;
+            auto &cell = chunk.c[(y * ChunkSize + Z) * ChunkSize + X];
+            if (cell == Grass || cell == Air)
+              cell = Rock;
+          }
+        }
+    }
+  for (auto site : sites) {
+    if (abs(site[0] - chunk.X - 8) > 16 || abs(site[2] - chunk.Z - 8) > 16)
+      continue;
+    RuinBuilder b{chunk, w, positionHash(site[0], site[2], w.seed)};
+    lostCourt(b, site);
+  }
+}
+
 // Water pumps and berry bushes on open grass, plus a fixed pump and two
 // bushes beside spawn. Keep the starting trail clear.
 static void resources(const World &w, ChunkBuilder &chunk) {
@@ -529,7 +738,7 @@ static void resources(const World &w, ChunkBuilder &chunk) {
         else if (w.richTerrain) { // sticks under trees, stones anywhere
           unsigned litter = positionHash(a, b, w.seed ^ 0x5717);
           auto zone = w.biome(a, b);
-          bool wooded = zone == Biome::Forest || zone == Biome::Snow;
+          bool wooded = zone == Biome::Forest || zone == Biome::Snow || zone == Biome::Sequoia;
           if (litter % (wooded ? 45 : 140) == 0)
             chunk.set(x, h + 1, z, Sticks);
           else if (litter % (zone == Biome::Mountain ? 40 : 90) == 1)
@@ -543,6 +752,8 @@ Chunk World::generate(ChunkKey k) const {
   ChunkBuilder chunk{{}, k[0] * ChunkSize, k[1] * ChunkSize};
   groundColumns(*this, chunk);
   trees(*this, chunk);
+  if (groves)
+    sequoiaGrove(*this, chunk);
   pumpingStation(*this, chunk);
   railDepots(*this, chunk);
   ruins(*this, chunk);

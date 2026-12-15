@@ -56,7 +56,7 @@ bool Player::blocked(World &w) const {
         if (block == Ramp || block == Slab) {
           if (y + 1e-6 < j + shapeHeight(w, p, x, z))
             return true;
-        } else if (block && !isNatural(block) && block != PineLeaves &&
+        } else if (block && !isNatural(block) && !isLeaves(block) &&
                    !isCrop(block) && !isLitter(block))
           return true;
       }
@@ -181,7 +181,9 @@ void Player::walk(World &w) {
          strafe = !!(keys & Move::Right) - !!(keys & Move::Left);
   // Metres per tick; dividing by the length keeps diagonals the same speed.
   double speed = (sprint ? .124 : .078) / max(1., hypot(forward, strafe));
-  if (!creative && w.swimming(x, y, z))
+  if (creative)
+    speed *= in.creativeSpeed / 100.;
+  else if (w.swimming(x, y, z))
     speed *= .65;
   // Turn "forward/strafe" into world x/z using the look direction (yaw).
   slide(w, x, speed * (forward * sin(in.yaw) + strafe * cos(in.yaw)));
@@ -220,8 +222,9 @@ void Player::slide(World &w, double &axis, double delta) {
 // Creative mode: no gravity; Up and Down keys fly.
 void Player::flyFreely(World &w) {
   double old = y;
-  y = clamp(y + .12 * (!!(in.keys & Move::Up) - !!(in.keys & Move::Down)), 1.,
-            double(WorldHeight + 12));
+  y = clamp(y + .12 * (in.creativeSpeed / 100.) *
+                    (!!(in.keys & Move::Up) - !!(in.keys & Move::Down)),
+            1., double(WorldHeight + 12));
   if (blocked(w))
     y = old;
   vy = 0;
@@ -280,6 +283,10 @@ bool Player::fallOrSwim(World &w) {
 void Player::act(World &w, Action a, const map<string, Player> &people) {
   // Hand the specialised actions to their own systems. These checks rely
   // on the numbering in input.hpp: each group occupies a contiguous range.
+  if (a == Action::Craft) {
+    craft(w, in.slot);
+    return;
+  }
   if (a >= Action::Knife) { // knife, rockets, cooking (field.cpp)
     fieldAction(w, a);
     return;
@@ -357,8 +364,8 @@ bool Player::useInventory(Action a) {
     }
     return true;
   case Action::CraftPlanks: // 1 log -> 4 planks
-    if (bag[Log]) {
-      bag[Log]--;
+    if (bag[Log] || bag[Redwood]) {
+      --bag[bag[Redwood] && (in.slot == Redwood || !bag[Log]) ? Redwood : Log];
       bag[Plank] += 4;
     }
     return true;
@@ -394,7 +401,7 @@ void Player::mine(World &w, Cell p, int b) {
   if (energy < 2)
     return; // too tired
   energy -= 2;
-  emit(b == Log || b == Plank ? Cue::Wood : Cue::Break, p);
+  emit(b == Log || b == Redwood || b == Plank ? Cue::Wood : Cue::Break, p);
   rest = 35;
   if (isCrop(b)) {
     if (b == Berry)
@@ -415,7 +422,7 @@ void Player::mine(World &w, Cell p, int b) {
     return;
   }
   clearAbove(w, p);
-  if (b != PineLeaves)
+  if (!isLeaves(b))
     bag[b == Grass ? Soil : b]++;
   w.put(p, Air);
   w.checkSupport(p); // trees and blocks left floating may fall
@@ -453,7 +460,11 @@ void Player::place(World &w, Cell q, int slot,
                    const map<string, Player> &people) {
   if (slot <= Air || slot >= Count)
     return;
-  bool haveBlock = placeableFromBag(slot) && (creative || bag[slot]);
+  // Placing a prepared kit never charges the recipe a second time.
+  bool haveBlock = (placeableFromBag(slot) || isMachine(slot)) && bag[slot] > 0;
+  haveBlock |= creative && placeableFromBag(slot);
+  if (slot == Forge && !creative && !haveBlock)
+    return; // a forge is assembled at the crafting bench
   if (!(haveBlock || affordable(slot)) || q[1] <= 0 || q[1] >= WorldHeight ||
       w.get(q) || overlaps(q))
     return;

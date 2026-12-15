@@ -10,6 +10,7 @@
 //    remote.cpp     playing on a server: reading its messages
 //  Drawing lives in the renderer files (see render.hpp).
 #include "game.hpp"
+#include "hotbar.hpp"
 #include <SDL3/SDL.h>
 #include <memory>
 
@@ -39,10 +40,18 @@ struct ClientState {
   std::string id = "solo"; // our player's name in Game::people
   Input in;                // being built up for the next simulation tick
   Tool tool = Tool::None;
-  int menu = 0;        // 0, or the machine highlighted in the open inventory
+  Hotbar bar;
+  InventoryDrag drag;
+  bool atBench = false;
+  int craftId = 0; // recipe requested for the upcoming tick
+  int menu = 0; // highlighted inventory item, or 0 when closed
+  bool creativeBar = false, barReady = false, waitRelease = false;
+  bool saveBar = true, pinned = false;
+  void syncBar(bool creative);
+  void selectSlot(int index);
   bool help = true;    // show the controls panel
   bool minimap = true; // show the map in the corner
-  bool thirdPerson = false;    // camera behind the player, to see yourself
+  CameraView camera = CameraView::FirstPerson; // F7
   bool running = true;         // false ends the game loop
   bool pauseRequested = false; // Esc was pressed: open the pause menu
   double mouseSpeed = 1;       // mouse look sensitivity, from Settings

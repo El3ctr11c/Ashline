@@ -18,7 +18,7 @@
 #include <random>
 using namespace std;
 
-static GLuint tex[Count]; // one texture per block id (+ finishes)
+static GLuint tex[Count+1]; // one texture per block id (+ finishes)
 
 static void upload(int b, const unsigned char *pix) {
   glBindTexture(GL_TEXTURE_2D, tex[b]);
@@ -28,13 +28,20 @@ static void upload(int b, const unsigned char *pix) {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 }
 
-GLuint blockTexture(int b) { return b > 0 && b < Count ? tex[b] : 0; }
+GLuint blockTexture(int b) {
+  // Generated texture names also include unpainted items and terrain finishes.
+  return (b >= Soil && b <= Sand) || (b >= Coal && b <= Plaster) || (b>=Redwood && b<=MossStone) ? tex[b] : 0;
+}
 
 // Paints every block's pixel-art texture (textures.cpp) and uploads it.
 static void textures() {
-  glGenTextures(Count, tex);
+  glGenTextures(Count+1, tex);
   unsigned char pix[16 * 16 * 3];
   for (int b = 1; b <= winterPine; b++) {
+    paintBlockTexture(b, pix);
+    upload(b, pix);
+  }
+  for (int b : {int(Redwood),int(MossStone),int(SequoiaLeaves),redwoodEnd}) {
     paintBlockTexture(b, pix);
     upload(b, pix);
   }
@@ -58,7 +65,7 @@ static void landscape(World &w, ChunkKey k) {
           (zone == Biome::Mountain && (t.a[1] + t.b[1] + t.c[1]) / 3 >= 38 &&
            t.a[1] >= w.height(x, z) - 3))
         t.material = frost;
-      else if (zone == Biome::Meadow && t.material == Grass)
+      else if ((zone == Biome::Meadow || zone == Biome::Wildflowers) && t.material == Grass)
         t.material = pasture;
     }
   sort(faces.begin(), faces.end(),
@@ -201,6 +208,73 @@ static void prop(double x, double y, double z, int b) {
   glPopMatrix();
 }
 
+// Vines grow from exposed faces of moss stone. They are part of the
+// chunk mesh, so mining their anchor removes the whole hanging strand.
+static void hangingVines(World &w, int x, int y, int z) {
+  unsigned seed = positionHash(x, z, w.seed ^ (y * 439));
+  for (int face = 0; face < 4; face++) {
+    int dx = (face == 0) - (face == 1), dz = (face == 2) - (face == 3);
+    if (w.get({x + dx, y, z + dz}))
+      continue;
+    unsigned h = positionHash(x + dx, z + dz, seed);
+    glDisable(GL_TEXTURE_2D);
+    glBegin(GL_QUADS);
+    for (int strand = 0; strand < 2; strand++) {
+      double a = (h % 137) * .07;
+      int leaves = 5 + int(h % 16);
+      h = h * 1664525u + 1013904223u;
+      auto vertex = [&](double u, double v, double out) {
+        glVertex3d(x + .5 + dx * (.52 + out) - dz * u, y + 1 - v,
+                   z + .5 + dz * (.52 + out) + dx * u);
+      };
+      double last = strand * .46 - .23;
+      for (int j = 0; j < leaves; j++) {
+        double v = j * .155;
+        if (j && w.get({x + dx, int(floor(y + .98 - v)), z + dz}))
+          break;
+        double next = strand * .46 - .23 + .08 * sin(a + j * .8);
+        color(0x384822);
+        vertex(last - .023, v, 0);
+        vertex(last + .023, v, 0);
+        vertex(next + .023, v + .16, 0);
+        vertex(next - .023, v + .16, 0);
+        double sign = (j % 2 ? 1 : -1), size = .13 + .055 * sin(a + j * 2);
+        color((j + strand) % 3 ? 0x548438 : 0x86aa42);
+        vertex(next, v + .02, .01);
+        vertex(next + sign * size, v + .04, .06);
+        vertex(next + sign * size * 1.25, v + .21, .09);
+        vertex(next + sign * .03, v + .16, .055);
+        last = next;
+      }
+    }
+    glEnd();
+    glEnable(GL_TEXTURE_2D);
+  }
+}
+
+// Wildflowers form colour patches across the hills, with crossed petals
+// visible from ground level and overhead. Called during the grass pass.
+static void blossom(double x, double y, double z, int seed) {
+  unsigned h = positionHash(floor(x / 5), floor(z / 5), seed);
+  int colors[] = {0xc996ff, 0xffbb44, 0xff7891, 0xf7eed7, 0x9a9bff};
+  double top = y + .38 + .1 * sin(x * 8 + z * 3);
+  for (int k = 0; k < 5; k++) {
+    double a = k * 1.256637, dx = cos(a), dz = sin(a);
+    color(0x4c7636);
+    glVertex3d(x - .022 * dz, y, z + .022 * dx);
+    glVertex3d(x + .022 * dz, y, z - .022 * dx);
+    glVertex3d(x, top, z);
+    color(colors[h % 5]);
+    glVertex3d(x, top - .04, z);
+    glVertex3d(x + .14 * dx - .08 * dz, top + .06, z + .14 * dz + .08 * dx);
+    glVertex3d(x + .14 * dx + .08 * dz, top + .06, z + .14 * dz - .08 * dx);
+    color(0xffd049);
+    glVertex3d(x, top + .065, z);
+    glVertex3d(x + .06 * dx - .04 * dz, top, z + .06 * dz + .04 * dx);
+    glVertex3d(x + .06 * dx + .04 * dz, top, z + .06 * dz - .04 * dx);
+  }
+}
+
 // Tapered, uneven conifer boughs and bark, built from the saved tree cells.
 static void vegetation(World &w, ChunkKey k) {
   for (int x = ChunkSize * k[0]; x < ChunkSize * (k[0] + 1); x++)
@@ -213,6 +287,8 @@ static void vegetation(World &w, ChunkKey k) {
             floorY += clamp(density(w, {x + .5, floorY, z + .5}), -.25, .25);
           prop(x, floorY, z, b);
         }
+        if (b == MossStone)
+          hangingVines(w, x, y, z);
         if (b != Log && b != PineLeaves)
           continue;
         bool pine = b == PineLeaves;
@@ -261,12 +337,17 @@ static void vegetation(World &w, ChunkKey k) {
       y += clamp(density(w, {x, y, z}), -.25, .25);
     if (abs(density(w, {x, y, z})) > .025)
       continue;
+    auto biome = w.biome(floor(x), floor(z));
+    if (biome == Biome::Wildflowers && i % 3 &&
+        sin(x * .49) + cos(z * .37) > -.68)
+      blossom(x, y, z, w.seed);
+    bool ferns = biome == Biome::Sequoia;
     for (int j = 0; j < 6; j++) {
       double a = j * 2.4, dx = cos(a), dz = sin(a), r = (rng() % 100) * .0014;
       color(0x474926);
       glVertex3d(x + dx * r - .03 * dz, y - .05, z + dz * r + .03 * dx);
       glVertex3d(x + dx * r + .03 * dz, y - .05, z + dz * r - .03 * dx);
-      color(i % 4 ? 0xa3a55a : 0xc5ac60);
+      color(ferns ? 0x59914b : i % 4 ? 0xa3a55a : 0xc5ac60);
       glVertex3d(x + dx * (r + .08), y + .08 + (rng() % 100) * .002,
                  z + dz * (r + .08));
     }
@@ -287,10 +368,11 @@ static GLuint compileChunk(World &w, ChunkKey k) {
   glNewList(id, GL_COMPILE);
   int prev = 0;
   for (auto &q : quads) {
-    if (q.block != prev) {
+    int texture = q.block == Redwood && q.side/2 == 1 ? redwoodEnd : q.block;
+    if (texture != prev) {
       if (prev)
         glEnd();
-      prev = q.block;
+      prev = texture;
       glBindTexture(GL_TEXTURE_2D, tex[prev]);
       glBegin(GL_QUADS);
     }
@@ -305,7 +387,11 @@ static GLuint compileChunk(World &w, ChunkKey k) {
       Cell p = q.origin;
       for (int j = 0; j < 3; j++)
         p[j] += a * q.u[j] + b * q.v[j];
-      glTexCoord2i(p[q.side / 2 == 0 ? 2 : 0], p[q.side / 2 == 1 ? 2 : 1]);
+      double u = p[q.side / 2 == 0 ? 2 : 0], v = p[q.side / 2 == 1 ? 2 : 1];
+      if (texture == Redwood)
+        glTexCoord2d(u*.8,v*.23);
+      else
+        glTexCoord2d(u,v);
       glVertex3iv(p.data());
     }
   }

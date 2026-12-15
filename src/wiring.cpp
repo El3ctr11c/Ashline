@@ -22,6 +22,8 @@ void Player::wiringAction(World &w, Action action) {
     feedback = 0;
     return;
   }
+  if (!hasTool(Tool::Wiring))
+    return;
   Cell p, q;
   if (!target(w, p, q, 9) || !w.machines.contains(p)) {
     feedback = 1;

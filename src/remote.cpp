@@ -35,7 +35,7 @@ void receiveFromServer(RemoteSession &r, Game &g, ClientState &c) {
     s >> type;
     if (type == 'W')
       s >> g.w.seed >> g.w.allowCreative >> g.w.rivers >> g.w.biomes >>
-          g.w.varied >> g.w.richTerrain;
+          g.w.varied >> g.w.richTerrain >> g.w.groves;
     if (type == 'E') {
       Cell p;
       int b;
@@ -96,6 +96,7 @@ void receiveFromServer(RemoteSession &r, Game &g, ClientState &c) {
 void sendInput(RemoteSession &r, const Input &in) {
   ostringstream s;
   s << in.keys << " " << in.yaw << " " << in.pitch << " " << int(in.action)
-    << " " << in.slot << "\n";
+    // Empty hands use the same non-material placeholder as tools on the wire.
+    << " " << (in.slot == Air ? Bench : in.slot) << " " << in.creativeSpeed << "\n";
   r.link.output += s.str();
 }

@@ -45,7 +45,9 @@ struct Recipe {
   const char *description;
 };
 extern const Recipe recipes[Count - Generator];
+const Recipe &recipeFor(int id); // valid block or tool recipe
 std::string cost(int type); // e.g. "4 ROCK + 2 IRON", for the HUD
+int forgeOre(int product);
 bool hasRecipe(int type);   // can `type` be built from materials?
 // --- Wildlife, projectiles and explosions (field.cpp) ---------------------
 // Animals are not stored: wildlife() works out where each one is from the
@@ -118,6 +120,10 @@ enum class Cue : int {
   CometRocket = 22,
   EmberRocket = 23,
   FluxCannon = 28,
+  Rifle = 29,
+  RifleImpact = 30,
+  Spear = 31,
+  Sword = 32,
 };
 // --- Airships (flight.cpp) ------------------------------------------------
 constexpr int PlatesPerAirship = 24; // plates a shipyard needs per ship
@@ -132,9 +138,9 @@ struct Airship {
 unsigned positionHash(int x, int z, int seed);
 
 // --- Landscape (worldgen.cpp) ---------------------------------------------
-enum class Biome { Forest, Snow, Desert, Mountain, Meadow };
+enum class Biome { Forest, Snow, Desert, Mountain, Meadow, Sequoia, Wildflowers };
 inline constexpr const char *regionNames[] = {"FOREST", "SNOWFIELDS", "DESERT",
-                                              "MOUNTAINS", "MEADOW"};
+                                              "MOUNTAINS", "MEADOW", "SEQUOIA GROVE", "WILDFLOWER VALE"};
 // The original river: its centre line x and its width, both at a given z.
 inline double riverCenter(double z) {
   return 27 + 5 * std::sin(z * .054) + 3 * std::sin(z * .104);
@@ -155,9 +161,21 @@ struct World {
   // the seed, and airships that must be built. Off unless a new save
   // switches it on (store.cpp), so tests and old saves keep their terrain.
   bool richTerrain = false;
+  bool groves = false; // terrain v6: sequoias and wildflower valleys
   bool allowCreative = true;
   bool raids = false; // Sky Front: airships bomb the ground (flight.cpp)
   bool chase = false; // local view preference, never replicated
+  // Solo daylight can shift independently of weather and elapsed timers.
+  int sunOffset = 0;
+  int sunTime(int tick) const { return (tick + sunOffset) % dayTicks; }
+  bool isNight(int tick) const {
+    int t = sunTime(tick);
+    return t >= dayTicks / 4 && t < 3 * dayTicks / 4;
+  }
+  void toggleDaylight(int tick) {
+    int target = isNight(tick) ? 0 : dayTicks / 2;
+    sunOffset = (target + dayTicks - tick) % dayTicks;
+  }
   int time = 0;       // clock of the latest advance()
 
   // --- Landscape (worldgen.cpp) -------------------------------------------
