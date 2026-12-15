@@ -238,8 +238,7 @@ int main() {
     for (int dy = 0; dy < 14; dy++)
       otherLeaves +=
           forest.get({other[0] + 1, other[1] + dy, other[2]}) == PineLeaves;
-    auto felled = forest.fellTree({4, h + 1, -5});
-    CHECK(felled.logs == trunk && felled.redwood == 0);
+    CHECK(forest.fellTree({4, h + 1, -5}) == trunk);
     for (int y = h + 1; y < h + trunk + 4; y++)
       for (int dx = -2; dx <= 2; dx++)
         for (int dz = -2; dz <= 2; dz++) {
@@ -257,7 +256,7 @@ int main() {
     Cell wall{10, h + 30, 10};
     for (int dy = 0; dy < 3; dy++)
       forest.put({wall[0], wall[1] + dy, wall[2]}, Log);
-    CHECK(forest.fellTree(wall).logs == 1 &&
+    CHECK(forest.fellTree(wall) == 1 &&
           forest.get({wall[0], wall[1] + 1, wall[2]}) == Log);
   }
   cout << "Simulation passed\n";

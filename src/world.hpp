@@ -305,12 +305,10 @@ struct World {
   void checkSupport(Cell removed); // drop blocks left unsupported
   // Cutting a tree: the cell `cut` held one of a generated tree's logs.
   // Takes away every log joined to it at its height or above, and the
-  // leaves around them, and returns how many Log and Redwood blocks came
-  // down. Player-built blocks (in `edits`) are never part of a tree.
-  struct Felled {
-    int logs = 0, redwood = 0;
-  };
-  Felled fellTree(Cell cut);
+  // leaves around them, and returns how many logs came down. Sequoias
+  // (Redwood) are not felled this way. Player-built blocks (in `edits`)
+  // are never part of a tree.
+  int fellTree(Cell cut);
 
   // --- Airships (flight.cpp) ----------------------------------------------
   std::array<Airship, 2> ships{

@@ -391,8 +391,8 @@ static void clearAbove(World &w, Cell p) {
 // Creative mode: remove the block at once and collect nothing.
 void Player::breakInstantly(World &w, Cell p) {
   int b = w.get(p);
-  if ((b == Log || b == Redwood) && !w.edits.contains(p))
-    w.fellTree(p); // the whole tree comes down
+  if (b == Log && !w.edits.contains(p))
+    w.fellTree(p); // the whole tree comes down (not sequoias: see mine())
   w.put(p, Air);
   w.checkSupport(p);
   emit(Cue::Break, p);
@@ -425,12 +425,11 @@ void Player::mine(World &w, Cell p, int b) {
     return;
   }
   clearAbove(w, p);
-  if ((b == Log || b == Redwood) && !w.edits.contains(p)) {
-    // A tree's log: the whole tree comes down, and all its wood goes in
-    // the bag (including this log, counted by fellTree).
-    auto felled = w.fellTree(p);
-    bag[Log] += felled.logs;
-    bag[Redwood] += felled.redwood;
+  // A tree's log: the whole tree comes down, and all its wood goes in the
+  // bag (including this log, counted by fellTree). Giant sequoias are the
+  // exception: their redwood is cut one block at a time.
+  if (b == Log && !w.edits.contains(p)) {
+    bag[Log] += w.fellTree(p);
     w.checkSupport(p);
     return;
   }

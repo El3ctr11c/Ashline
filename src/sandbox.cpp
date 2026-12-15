@@ -41,9 +41,9 @@ void World::checkSupport(Cell removed) {
   }
 }
 
-World::Felled World::fellTree(Cell cut) {
-  Felled out;
-  auto wood = [](int b) { return b == Log || b == Redwood; };
+int World::fellTree(Cell cut) {
+  // Only Log: a sequoia's Redwood is never felled whole (Player::mine).
+  auto wood = [](int b) { return b == Log; };
   auto natural = [&](Cell c) { return !edits.contains(c); };
   // 1. The logs: everything wooden joined to the cut (also diagonally, for
   //    branches and leaning palms), never going below it.
@@ -91,11 +91,9 @@ World::Felled World::fellTree(Cell cut) {
   }
   for (Cell q : leaves)
     put(q, Air);
-  for (Cell q : logs) {
-    (get(q) == Redwood ? out.redwood : out.logs)++;
+  for (Cell q : logs)
     put(q, Air);
-  }
-  return out;
+  return logs.size();
 }
 
 // Creative effects share terrain edits with the sky events.
