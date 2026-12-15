@@ -182,6 +182,7 @@ struct World {
   bool richTerrain = false;
   bool groves = false; // terrain v6: sequoias and wildflower valleys
   bool coasts = false; // terrain v7: oceans, beaches, islands, marsh, savanna
+  bool climate = false; // terrain v8: biomes follow heat, rain and ruggedness
   bool allowCreative = true;
   bool raids = false; // Sky Front: airships bomb the ground (flight.cpp)
   bool chase = false; // local view preference, never replicated

@@ -2,6 +2,7 @@
 #include <chrono>
 #include <filesystem>
 #include <iostream>
+#include <set>
 using namespace std;
 #define CHECK(x)                                                               \
   do {                                                                         \
@@ -35,7 +36,10 @@ int main() {
     Game g;
     Store db(file.string(), g, 73);
     auto &world = g.w;
-    CHECK(world.biomes && world.groves);
+    CHECK(world.biomes && world.groves && world.coasts && world.climate);
+    // These checks cover the fixed landmarks of terrain version 6 (newer
+    // terrain places biomes by climate), so look at the world as v6.
+    world.coasts = world.climate = false;
     CHECK(world.biome(-160, -160) == Biome::Sequoia);
     CHECK(world.biome(160, 160) == Biome::Wildflowers);
     int base = world.height(-160, -160);
@@ -105,7 +109,8 @@ int main() {
       beach = z;
   CHECK(beach > 300);
   CHECK(coast.get({0, coast.height(0, beach), beach}) == Sand);
-  CHECK(coast.biome(0, 450) == Biome::Ocean || coast.biome(0, 450) == Biome::Island);
+  CHECK(coast.biome(0, 450) == Biome::Ocean ||
+        coast.biome(0, 450) == Biome::Island);
   CHECK(coast.water(0.5, 450.5) && coast.swimming(0.5, 15, 450.5));
   // Islands rise out of the sea somewhere within a kilometre.
   int islands = 0;
@@ -118,4 +123,29 @@ int main() {
   World old;
   old.richTerrain = old.groves = true;
   CHECK(old.sea(0, 450) == 0 && !old.water(0.5, 450.5));
+
+  // Terrain 8: biomes follow climate instead of a 160 m grid.
+  for (int seed : {73, 12345, -4242}) {
+    World atlas;
+    atlas.richTerrain = atlas.groves = atlas.coasts = atlas.climate = true;
+    atlas.seed = seed;
+    CHECK(atlas.biome(0, 0) == Biome::Forest &&
+          atlas.biome(40, -30) == Biome::Forest);
+    set<Biome> nearby;
+    bool snowMeetsDesert = false;
+    for (int x = -600; x <= 600; x += 6)
+      for (int z = -600; z <= 600; z += 6) {
+        Biome b = atlas.biome(x, z);
+        nearby.insert(b);
+        // Climate changes gradually: no snowfield touches a desert.
+        if (b == Biome::Snow)
+          for (auto [dx, dz] : {pair{6, 0}, {0, 6}, {-6, 0}, {0, -6}}) {
+            Biome n = atlas.biome(x + dx, z + dz);
+            snowMeetsDesert |= n == Biome::Desert || n == Biome::Savanna;
+          }
+      }
+    CHECK(!snowMeetsDesert);
+    CHECK(nearby.size() >= 9); // plenty of variety within 600 m
+    CHECK(atlas.generate({7, -3}) == atlas.generate({7, -3}));
+  }
 }

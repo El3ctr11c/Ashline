@@ -120,6 +120,74 @@ static double islandLift(const World &w, double x, double z) {
   double t = clamp((n - .6) / .16, 0., 1.);
   return t * t * (3 - 2 * t);
 }
+// --- Climate (terrain version 8) ---------------------------------------------
+// Older worlds deal biomes out on a 160 m grid, which looks like a patchwork
+// of same-sized squares. Newer ones work like a real atlas: three smooth
+// maps lie over the world (temperature, rainfall and ruggedness) and each
+// place's biome follows from its climate. So regions come in natural sizes
+// and shapes, and neighbours make sense: deserts border savanna, not snow.
+
+// Value noise bunches up around 0.5; stretch it to use the whole 0..1 range.
+static double stretch(double n) { return clamp((n - .5) * 1.6 + .5, 0., 1.); }
+
+static Region climateRegion(const World &w, double x, double z) {
+  // Ragged borders: look the climate up at a slightly shifted spot.
+  double wx = x + 50 * (smoothNoise(x, z, 61, w.seed ^ 0xc1) - .5),
+         wz = z + 50 * (smoothNoise(x, z, 61, w.seed ^ 0xc2) - .5);
+  auto map = [&](int salt, double scale) {
+    return stretch(.72 * smoothNoise(wx, wz, scale, w.seed ^ salt) +
+                   .28 * smoothNoise(wx, wz, scale / 3.7, w.seed ^ salt * 7));
+  };
+  double heat = map(0x7e1, 340), rain = map(0x3a7, 290),
+         rough = map(0x90c, 260);
+  // One side of the world is warmer than the other (the south on seed 73),
+  // like moving toward the equator.
+  double a = w.seed == 73 ? 1.5708 : (positionHash(8, 17, w.seed) % 628) * .01;
+  heat += .14 * clamp((wx * cos(a) + wz * sin(a)) / 700, -1., 1.);
+  // Spawn has a mild, damp, flat climate: forest, fading out by ~200 m.
+  double f = clamp((hypot(x, z) - 60) / 140, 0., 1.);
+  heat = lerp(.5, heat, f), rain = lerp(.55, rain, f),
+  rough = lerp(0, rough, f);
+
+  // Pick the biome. `margin` is how far the climate is from the nearest
+  // border with another biome; it becomes the blend strength, so the land
+  // shapes fade into each other instead of stepping at the border.
+  Biome kind;
+  double margin;
+  if (rough > .8) {
+    kind = Biome::Mountain;
+    margin = rough - .8;
+  } else {
+    margin = .8 - rough;
+    if (heat < .23) {
+      kind = Biome::Snow;
+      margin = min(margin, .23 - heat);
+    } else if (heat > .66) { // hot: desert where dry, savanna where not
+      kind = rain < .45 ? Biome::Desert : Biome::Savanna;
+      margin = min({margin, heat - .66, abs(rain - .45)});
+    } else {
+      margin = min({margin, heat - .23, .66 - heat});
+      if (rain > .6) { // very wet: sequoias where cool, marsh where warm
+        kind = heat < .46 ? Biome::Sequoia : Biome::Marsh;
+        margin = min({margin, rain - .6, abs(heat - .46)});
+      } else if (rain < .42) { // dry: open meadow, flowers where warmer
+        kind = heat > .52 ? Biome::Wildflowers : Biome::Meadow;
+        margin = min({margin, .42 - rain, abs(heat - .52)});
+      } else {
+        kind = Biome::Forest;
+        margin = min({margin, rain - .42, .6 - rain});
+      }
+    }
+  }
+  double t = clamp(margin / .09, 0., 1.);
+  return {kind, t * t * (3 - 2 * t)};
+}
+// The region at (x, z) for this world's terrain version.
+static Region zoneAt(const World &w, int x, int z) {
+  return w.climate ? climateRegion(w, x, z)
+                   : region(x, z, w.seed, w.varied, w.groves, w.coasts);
+}
+
 Biome World::biome(int x, int z) const {
   if (!biomes)
     return Biome::Forest;
@@ -130,7 +198,7 @@ Biome World::biome(int x, int z) const {
     if (s > .2)
       return Biome::Beach;
   }
-  return region(x, z, seed, varied, groves, coasts).kind;
+  return zoneAt(*this, x, z).kind;
 }
 // The top solid cell of column (x, z).
 int World::height(int x, int z) const { return int(round(relief(x, z))); }
@@ -154,7 +222,7 @@ double World::relief(int x, int z) const {
              clamp((hypot(x + 6, z + 14) - 8) / 15., 0., 1.);
   double ground = 18 + d * (23 * noise(48) + 6 * noise(11) - 12);
   if (biomes) {
-    auto [kind, f] = region(x, z, seed, varied, groves, coasts);
+    auto [kind, f] = zoneAt(*this, x, z);
     if (kind == Biome::Mountain) {
       double ridge = 1 - abs(sin(.052 * x + .021 * z + 1.9 * noise(43)));
       ground = lerp(ground,
